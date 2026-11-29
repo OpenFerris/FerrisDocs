@@ -105,11 +105,26 @@ declaración inválida falla `describe()`: no queda una app a medio registrar.
 | `handle-datagram` | un datagrama UDP/raw/ICMP, con el peer que lo envió |
 | `handle-job` | un trabajo con su `job-type` y su payload JSON |
 | `ui-asset` | bytes de un asset servidos en `/plugins/<app>/asset/<path>` |
-| `ui-widget` | HTML SSR de un widget, con los parámetros de la instancia |
+| `ui-widget` | HTML de un widget, que el host publica en `/plugins/<app>/widget/<name>` |
 
 El host solo llama a los exports cuya superficie declaraste: sin rutas no hay
 `handle-request`; sin DocTypes no hay `doctype-event`; sin widgets no hay
 `ui-widget`.
+
+## Sustituir un método publicado
+
+Una app no solo añade métodos: puede **reemplazar** uno que ya existe —el de una
+base del framework o el de otra app—. Declara el método con `overrides: true` en
+`descriptor.methods` (la capacidad `overrides` es obligatoria) y el host no crea
+un método nuevo: sustituye el handler del método con ese `name` en una cadena
+ordenada `base → apps`.
+
+Desde el handler, `data::call-method(name, params)` ejecuta la implementación
+**siguiente** de la cadena: la base si tu app es la primera, o la app siguiente
+si hay más de una. Recibe y devuelve JSON, igual que el cuerpo de
+`handle-request`. La llamada está limitada a tu propia entrada: un método que no
+sobrescribes es `permission-denied` y no puedes reentrar en ti mismo. Así una
+app puede envolver un método publicado, no solo duplicarlo.
 
 ## El host ejecuta; la app controla
 

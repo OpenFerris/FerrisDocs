@@ -14,7 +14,8 @@ respuesta a "¿por qué no hay `print`?" es el comando de build, no `ferris.toml
 | Feature | Añade | Por defecto |
 |---|---|---|
 | `api` | Rutas `/api/*`; es la base, no se apaga | siempre |
-| `web` | Desk (Leptos, SSR) | sí |
+| `web` | Desk SPA (estático; implica `cms`) | sí |
+| `cms` | Sitio público/CMS de `ferris-website`, sin Desk | sí |
 | `realtime` | Rol socket.io y eventos | sí |
 | `jobs` | Worker y cola durable | sí |
 | `scheduler` | Rol de cron | sí |

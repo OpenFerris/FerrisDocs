@@ -172,6 +172,84 @@ Un hook que necesite el usuario completo (roles, email) puede usar
   documento, aunque el future sí lo sea; usa el runtime con cuidado y no retengas
   locks `std::sync` a través de un `.await`.
 
+## Server Script: los mismos hooks, declarados como dato
+
+Un hook Rust se registra al arrancar y exige recompilar. Para el comportamiento
+que un administrador necesita cambiar sin tocar el binario, el DocType
+`Server Script` guarda un script **Rhai** y el host lo instala en los hooks del
+motor. El script no es un plugin ni un hook de usuario: es una fila más del
+catálogo, y sus eventos se despachan por el mismo registro y las mismas
+prioridades que cualquier otro hook.
+
+### Eventos y orden
+
+| `event_type` | Punto del motor | Nota |
+|---|---|---|
+| `Before Insert` | `BeforeInsert` | Alta, antes de validar y escribir. |
+| `After Insert` | `AfterInsert` | El alta ya está escrita. |
+| `Before Save` | `BeforeSave` | Edición; también se instala en `BeforeInsert`. |
+| `After Save` | `AfterSave` | Edición; también se instala en `AfterInsert`. |
+| `Before Submit` | `BeforeSubmit` | Antes del submit. |
+| `After Submit` | `OnSubmit` | El motor no tiene un `AfterSubmit` separado. |
+| `Before Cancel` | `BeforeCancel` | Antes de cancelar. |
+| `After Cancel` | `OnCancel` | Cancelación aplicada. |
+| `Before Delete` | `BeforeDelete` | Antes del borrado. |
+| `After Delete` | `OnTrash` | El motor llama `OnTrash` tras borrar. |
+
+Frappe trata `Before Save`/`After Save` como el envoltorio de **toda** escritura,
+incluida la creación; este motor emite puntos de inserción distintos y no emite
+`BeforeSave`/`AfterSave` en un alta, así que el mismo script se instala además en
+`BeforeInsert`/`AfterInsert`. No corre dos veces en la misma escritura: son
+puntos distintos del mismo alta.
+
+Varias filas del mismo `reference_doctype` y `event_type` corren en orden de
+`name`, y la siguiente ve los campos que cambió la anterior. El catálogo solo
+carga filas `enabled` con `script` no vacío, tiene un tope de 1 000 filas y se
+recarga al guardar o borrar una fila; una fila inválida heredada se omite con un
+aviso en el log, no tumba al resto.
+
+### Qué puede hacer el script
+
+El script recibe `doc` (el documento como mapa) y dispone de `get_value(field)`,
+`set_value(field, value)`, `log(value)` y `abort(message)`. La asignación directa
+(`doc.status = "closed"`) también se honra: al terminar, el motor compara el mapa
+final con el de entrada y persiste los campos que cambiaron. Los `Before*` son
+los que sirven para calcular o validar; los `After*` solo observan lo ya
+guardado.
+
+No hay base de datos, red, ficheros, imports ni runtime para el script. Los
+límites son los del sandbox: 256 KiB de fuente, 1 000 000 de operaciones,
+profundidad de llamada 32, 1 MiB de cadena, 2 s de reloj de pared y 1 000 líneas
+de log por ejecución.
+
+### Abortar, fallar y validar al guardar
+
+- `abort("motivo")` detiene la escritura y devuelve `400`, igual que un resultado
+  inválido o un límite agotado.
+- Un error en un punto `Before*` aborta la operación; un fallo posterior a la
+  escritura no revierte la fila (ya está confirmada).
+- La sintaxis se valida **al guardar** la fila, con el mismo parser y la misma
+  lista de símbolos prohibidos que la ejecución: un error es un `400` en el
+  guardado, no en la siguiente escritura del documento. Una fila deshabilitada
+  no se valida y un script vacío es un campo requerido.
+- Una función no resuelta sigue siendo un error de ejecución: el parser no puede
+  demostrar que existe.
+
+### Permisos
+
+Crear o editar un `Server Script` exige `System Manager`. Un script de evento
+muta el documento que el motor le entrega con la autoridad del hook: **no**
+recibe un usuario, no comprueba permisos de campo y no puede leer nada que no
+esté en ese documento. Por eso la autoría es de administrador.
+
+El otro `script_type`, `API`, no es un hook: se publica como
+`/api/method/script.<script_name>` y pasa por el pipeline normal de
+`/api/method`, con su autorización, su CSRF y sus límites; el script recibe
+`params` y devuelve un valor JSON.
+
+El detalle de eventos, límites, ejemplos y el `Client Script` del navegador está
+en [scripts](/guias/scripts/).
+
 ## Reenvío a WASM
 
 Los plugins no registran `HookFn` en Rust: el host registra **un hook global por

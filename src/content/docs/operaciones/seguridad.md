@@ -102,7 +102,9 @@ comprueba), porque abrirlos permitiría exfiltración a cualquier host.
 
 ```text
 Content-Security-Policy: default-src 'self';
-  script-src 'self' 'nonce-<aleatorio>' 'wasm-unsafe-eval';
+  script-src 'self' 'nonce-<aleatorio>' 'wasm-unsafe-eval' blob:;
+  worker-src 'self' blob:;
+  child-src 'self' blob:;
   style-src 'self' 'unsafe-inline';
   img-src 'self' data: blob: https://tile.openstreetmap.org;
   font-src 'self' data:;
@@ -116,10 +118,18 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 X-XSS-Protection: 0
 ```
 
-- El **nonce** se genera por respuesta y se inyecta en los scripts inline del
-  SSR. Sin él, la política estricta bloquearía el bootstrap de Leptos.
-- `'wasm-unsafe-eval'` permite instanciar el bundle wasm same-origin.
-- `style-src 'unsafe-inline'` es necesario porque el SSR emite estilos inline.
+- El **nonce** se genera por respuesta y se estampa en los `<script>` inline que
+  emite el servidor: el bootstrap del sitio público y los globales de documento.
+  El bundle del Desk es un módulo `same-origin` y no necesita nonce.
+- `script-src` **no** incluye `'unsafe-eval'`. Lo que sí lleva es
+  `'wasm-unsafe-eval'`, que permite instanciar el wasm same-origin (`pkg/*.wasm`)
+  sin abrir `eval` de JavaScript.
+- `blob:` en `script-src` existe para una sola cosa: el módulo de **Client
+  Script**, que el Desk carga con `import()` de un blob. `worker-src`/`child-src`
+  lo cubren para los workers y los adjuntos que el navegador materializa.
+- `style-src 'unsafe-inline'` es necesario porque el Desk fija custom properties
+  de tema y de geometría de dashboard en atributos `style`; no habilita hojas
+  externas.
 - `img-src` nombra un host concreto para las teselas del widget de geolocalización;
   no hay un comodín `https:`.
 

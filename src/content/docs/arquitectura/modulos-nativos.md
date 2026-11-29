@@ -53,8 +53,8 @@ pub trait Module: Send + Sync {
 
 - **`ModuleState`** contiene `Arc<ApiState>` y `AuthState`. Un handler sigue
   extrayendo `State<Arc<ApiState>>` o `AuthenticatedUser`; el estado del módulo
-  los resuelve con `FromRef`. No ve Leptos, el plugin store ni el servicio de
-  ficheros.
+  los resuelve con `FromRef`. No ve el estado de ninguna UI, el plugin store ni
+  el servicio de ficheros.
 - **`mount()` + rutas relativas.** `PrintModule` declara `mount() = "/api"` y
   rutas `/print/...`; el host las anida y la URL pública sigue siendo
   `/api/print/...`.
@@ -88,7 +88,7 @@ así que el contrato no lo permite.
 
 `ServiceContext` lleva lo que un módulo necesita para arrancar: `Db`, `AuthState`,
 `Arc<Config>`, `FeatureFlags` y los roles activos (`api`, `web`, `realtime`,
-`worker`, `scheduler`). No lleva Leptos, el plugin store ni tipos del
+`worker`, `scheduler`). No lleva estado de la UI, el plugin store ni tipos del
 servidor.
 
 El orden es:
@@ -193,10 +193,20 @@ global; es el siguiente bloque declarativo que puede entrar en el trait.
    de composición comprueba que la ruta responde, que sin autenticación da `401`
    y que su path aparece en `/api/openapi.json`.
 
-Hoy el contrato lo implementan `ferris-print` y `ferris-report`; el resto de
-verticales conserva su propio montaje. `jobs` y `scheduler` no encajan en
-`routes()`: necesitan un ciclo de vida (`boot`/`shutdown`) que el trait no
-expone, así que no se fuerzan a un router.
+Hoy el contrato lo implementan `files`, `print`, `report`, `email` e
+`integrations`; el resto conserva su montaje. `jobs` y `scheduler` no encajan en
+`routes()`: necesitan `boot`/`shutdown`, que el trait no expone.
+
+## Superficies nativas mínimas
+
+Un módulo nativo aporta la **superficie mínima** de su vertical (ADR 0014):
+portal y Web Forms con `html`/`javascript`/`css` crudos (sin `Web Form Field`
+ni preview; el editor es el formulario genérico); Print como motor + formatos,
+preview y render + visor simple (sin builder ni `Letterhead`); Email como API
+`/api/email/*` sobre los DocTypes (sin inbox ni composer). Una app WASM extiende
+u sobrescribe **métodos publicados** (`descriptor.method.overrides` +
+`data::call-method`); no duplica la superficie nativa, y sin `overrides` falla
+al cargar.
 
 ## Qué sigue siendo framework
 

@@ -15,10 +15,10 @@ guardado en la base de datos y visible en el navegador.
 
 ### 1. Prepara el entorno
 
-Necesitas Rust **1.98.1** (el pin de `rust-toolchain.toml`), el target
-`wasm32-wasip2`, una base de datos y, para el Desk, Node con sus dependencias.
-El repositorio trae un dev container con todo eso instalado; fuera de él, la
-instalación es la misma que la de cualquier proyecto Rust.
+Necesitas Rust **1.100.0** (el pin de `rust-toolchain.toml`), los targets
+`wasm32-unknown-unknown` y `wasm32-wasip2`, Bun **1.4.5** para el Desk y una base
+de datos. El repositorio trae un dev container con todo eso instalado; fuera de
+él, la instalación es la misma que la de cualquier proyecto Rust, más Bun.
 
 → [Instalación](/getting-started/instalacion/)
 
@@ -26,9 +26,9 @@ instalación es la misma que la de cualquier proyecto Rust.
 
 `ferris new` construye un **bench**: la app en `apps/<name>/`, una única
 `config/ferris.toml`, el catálogo de apps y `sites/` para los despliegues.
-`ferris migrate` crea el esquema y `ferris dev --app <name>` levanta API, Desk y
-realtime en un solo puerto. `ferris dev` además siembra un operador de desarrollo
-para que el login funcione sin configurar nada.
+`ferris migrate` crea el esquema y `ferris dev --app <name>` levanta API, Desk
+SPA y realtime en un solo puerto. `ferris dev` además siembra un operador de
+desarrollo para que el login funcione sin configurar nada.
 
 → [Inicio rápido](/getting-started/inicio-rapido/)
 
@@ -48,13 +48,17 @@ y por el Desk sin escribir HTML.
 | Motor de documentos | Valida, autoriza, nombra y ejecuta hooks | `ferris-document` |
 | Metadatos | Registro de DocTypes y contrato de wire | `ferris-schema` |
 | API HTTP | REST, JSON-RPC, batch y GraphQL | `/api/*` |
-| Desk | Aplicación Leptos (SSR + hidratación) | `/desk`, `/login` |
+| Desk | SPA Solid 2 (`ferris-desk-web`, CSR) sobre el núcleo Rust en wasm | `/desk`, `/login` |
 | Plugins | Apps WASM con capacidades declaradas | `apps/<app>/`, `sites/<site>/plugins/<app>/` |
 | CLI | `new`, `dev`, `serve`, `migrate`, `doctor` | `ferris` |
 
+El Desk no se renderiza en el servidor: es una SPA que el binario sirve desde
+`ferris-desk-web/dist` (o `FERRIS_DESK_DIR`). Los datos y las reglas siguen en el
+servidor; el navegador pinta lo que `/api` responde.
+
 :::tip[Lee el código, no solo la guía]
-La fuente de verdad es este repositorio. Si una página y el código discrepan,
-gana el código: `ferris-api/src/router/routes.rs` es la tabla de rutas completa y
+La fuente de verdad es el repositorio. Si una página y el código discrepan, gana
+el código: `ferris-server/src/router/` es la tabla de rutas completa y
 `ferris-schema/src/fieldtype.rs` la lista canónica de fieldtypes.
 :::
 
@@ -86,3 +90,5 @@ política completa está en [Versionado](/referencia/versionado/).
   porque el sitio se publica como estático con rutas de directorio.
 - Todo lo que se afirma sobre endpoints sale de las rutas realmente montadas en
   `ferris-server` y `ferris-api`; lo que no existe se dice explícitamente.
+- Los comandos del frontend usan **Bun** (`bun run build`, `bun run test`); no
+  hay paso de npm en el Desk.

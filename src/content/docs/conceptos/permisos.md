@@ -66,7 +66,7 @@ maneras:
 
 ```text
 Resource::new(doctype, "*")       // "¿puede este rol tocar este DocType?"
-Resource::new("doctype", doctype) // sonda a nivel de DocType (SSR, realtime)
+Resource::new("doctype", doctype) // sonda a nivel de DocType (servidor, realtime)
 ```
 
 Una sola alcanzaría solo la mitad del framework. En una regla con

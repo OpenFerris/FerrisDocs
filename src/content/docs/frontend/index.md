@@ -1,99 +1,81 @@
 ---
 title: El frontend de Ferris
-description: Los tres crates del Desk, la dirección de dependencias entre ellos y cómo elegir qué mirar primero.
+description: Cómo se reparte el Desk entre la SPA Solid, el núcleo Rust compilado a wasm y la API, y por dónde empezar a leer.
 ---
 
-El Desk es una aplicación Leptos 0.8 que se renderiza en el servidor y se hidrata
-en el navegador. Está partida en **tres crates** con una dirección de dependencias
-estricta, y esa partición es lo que mantiene el tiempo de compilación y el tamaño
-del bundle bajo control.
+El Desk de producto es una **SPA SolidJS 2** (`ferris-desk-web/`) sobre un núcleo
+Rust puro (`ferris-desk-core`) compilado a WebAssembly por feature. El servidor
+no renderiza el Desk: sirve un `index.html`, los assets con hash y los `.wasm`,
+y el navegador resuelve la ruta y habla con `/api`. No hay SSR ni hidratación.
 
 ```text
-ferris-web  →  ferris-web-ui  →  ferris-web-shared
-   (Desk)      (componentes)      (contrato y helpers)
+ferris-desk-web/src/          SPA Solid 2 (CSR, Vite)
+        │  import() de /pkg/desk_{form,list}.js
+        ▼
+pkg/desk_form.wasm  ──────►  ferris-desk-core  (estado, comandos, reglas)
+pkg/desk_list.wasm  ──────►  ferris-desk-core  (el mismo, otra feature)
+        │
+        │  efectos (HTTP) por lib/effects.ts
+        ▼
+     /api/*  ──────────────►  ferris-server (axum) + ferris-api (motor)
 ```
 
-Nunca se invierte. `ferris-web` reexporta los otros dos bajo sus rutas de módulo
-(`crate::components::ui::…`), así que una vista sigue compilando cuando un
-componente se muda de crate.
+## El reparto de responsabilidades
 
-## Qué vive en cada crate
-
-| Crate | Contiene | No contiene |
+| Pieza | Responsabilidad | No hace |
 |---|---|---|
-| `ferris-web-shared` | DTOs del contrato, helpers de metadatos, tablas de locale, percent-encoding (`route`) y escapado de HTML (`html`) | Leptos, `web-sys`, nada de red |
-| `ferris-web-ui` | ~90 componentes en `components/ui/`, hooks en `components/hooks/`, `catalog` con las clases `.ferris-*` | rutas, fetch, puente al motor |
-| `ferris-web` | `app/` (shell, estado, rutas), `views/`, `api/` (`DocStore`, cliente y servidor), `desk/`, `ext/`, `theme.rs` | primitivas visuales nuevas |
+| `ferris-desk-core` | Estado, comandos, reducers, validación, `depends_on`, payload, proyección de la vista. Rust puro, sin I/O ni runtime. | Red, DOM, autorización. |
+| `ferris-desk-ports` | Los traits que implementa el adaptador: HTTP, persistencia local, realtime, reloj y catálogo de mensajes. Sin runtime. | Ejecutarlos. |
+| `ferris-desk-wasm` | Fachada wasm-bindgen del core: dos artefactos, `form` y `list`, sobre la feature interna `rules`. | Decidir nada por su cuenta. |
+| `ferris-desk-web` | Shell, rutas, componentes Solid, pintado de la vista proyectada y ejecución de efectos. | Validar, autorizar o inventar datos. |
+| `ferris-server` / `ferris-api` | Autenticación, permisos, escritura, consultas y la respuesta canónica de cada endpoint. | Renderizar la interfaz. |
 
-`ferris-web-shared` es el único de los tres que compila sin Leptos: es la parte
-que el servidor nativo y el módulo wasm comparten tal cual.
+La dirección de dependencias es estricta: la UI depende del core compilado y de
+la API; el core no conoce Solid, ni `fetch`, ni el DOM. La prueba
+`ferris-desk-core/tests/architecture.rs` falla si el núcleo gana una dependencia
+de Leptos, `web-sys`, `tokio` o `reqwest`.
 
-## Las features del crate del Desk
-
-`ferris-web/Cargo.toml` no enciende nada por defecto:
-
-| Feature | Qué añade | Para qué |
-|---|---|---|
-| *(nada)* | Leptos + `ferris-schema/contract` | typecheck neutral del Desk |
-| `ssr` | `ferris-core`, `ferris-db`, `ferris-api`, `ferris-document`, `ferris-auth`, `leptos_axum` | render en el servidor con el motor en proceso |
-| `hydrate` | `leptos/hydrate`, `ferris-web-ui/hydrate` | bundle wasm del navegador |
-| `wasm-runtime` | `ssr` + `ferris-wasm`, `axum`, `tokio`, `tower-http` | solo el binario `ferris-web-ssr` |
-
-```toml
-# ferris-web/Cargo.toml (extracto)
-[features]
-default = []
-ssr = ["dep:ferris-api", "ferris-schema/native", "leptos/ssr", "ferris-web-ui/ssr"]
-hydrate = ["leptos/hydrate", "ferris-web-ui/hydrate"]
-wasm-runtime = ["ssr", "dep:ferris-wasm", "dep:axum", "dep:tokio"]
-```
-
-:::caution
-`wasm-runtime` está fuera de `ssr` a propósito. `ferris-wasm` arrastra wasmtime y
-cranelift (~40 crates); si estuviera en el conjunto por defecto, cada `cargo
-check` del Desk cargaría ese grafo entero. La librería nunca toca wasmtime: solo
-`src/bin/ssr.rs` lo hace.
-:::
-
-## Los módulos de `ferris-web`
+## Qué hay dentro de `ferris-desk-web`
 
 ```text
-ferris-web/src/
-  app/          shell de la aplicación: rutas, estado, breadcrumbs, móvil
-  views/        páginas: form, list, kanban, calendar, report, dashboard, widget_host, settings
-  api/          DocStore (SSR/cliente), DTOs, hooks (list, mutation, engagement)
-  desk/         chrome: sidebar, top bar, búsqueda global, notificaciones, login, tema
-  ext/          extensiones de apps: UiCtx, slots OpenUI, montaje de elementos
-  components/   reexport de ferris-web-ui + vistas compuestas (form, list, common)
-  shell.rs      documento HTML completo del SSR
-  theme.rs      temas en el cliente y pintado de tokens
+ferris-desk-web/
+├── index.html            # el único HTML: un <div id="root">
+├── src/
+│   ├── index.tsx         # render() de Solid; pinta el tema guardado y monta
+│   ├── App.tsx           # tabla de rutas (createRouter) + shell
+│   ├── app/              # sesión, preferencias, tema, sidebar, barra superior, diálogos
+│   ├── pages/            # una página por ruta: Desk, lista, formulario, ajustes…
+│   ├── components/
+│   │   ├── ui/           # primitivas Solid UI (copy-and-own)
+│   │   ├── form/         # cuerpo, pestañas, campos, layout, tours, versiones
+│   │   ├── list/         # tabla virtual, filtros, columnas, importar/actualizar
+│   │   ├── collections/  # kanban, calendario, árbol, gantt, informes
+│   │   ├── dashboard/    # rejilla de 12 columnas, widgets, builder
+│   │   ├── workspace/    # bloques de una página de workspace
+│   │   └── settings/     # secciones de /settings
+│   ├── lib/              # lógica pura: effects.ts, wasm.ts, meta, filtros, csv…
+│   └── styles/           # tokens.css, app.css, components.css, solid-ui.css
+├── scripts/              # build-wasm.sh, i18n-audit.mjs, e2e-cdp.mjs
+├── package.json          # bun.lock es el lockfile
+└── dist/                 # salida del build (no se commitea)
 ```
 
-## El puerto único de datos
+`ferris-desk-web` **no** es miembro del workspace de Cargo: consume el núcleo por
+los dos artefactos wasm y los DTO de TypeScript que genera `ts-rs` en
+`../bindings/`, y obtiene los datos por REST.
 
-Toda vista habla con `DocStore`, nunca con `fetch` ni con `reqwest`:
+## Tres reglas que sostienen el diseño
 
-```rust
-use crate::api::{DocStore, ListParams};
-
-async fn cargar(doctype: &str) {
-    let Ok(store) = DocStore::runtime() else { return };
-    let meta = store.meta(doctype).await;
-    let rows = store.list(doctype, &ListParams::default()).await;
-    // …
-}
-```
-
-`DocStore::runtime()` devuelve `DocStore::Server` cuando la feature `ssr` está
-activa (motor en proceso, sin HTTP contra sí mismo) y `DocStore::Client` en
-cualquier otro caso. La bifurcación es por **feature**, no por `target_arch`: un
-`cargo check` nativo del Desk no necesita el motor si nadie pidió SSR.
-
-:::danger
-Una vista que llame a `fetch` directamente rompe la paridad SSR/hidratación: el
-servidor pintaría una cosa y el navegador otra. Ver
-[SSR e hidratación](/frontend/ssr-hidratacion/).
-:::
+1. **La UI pinta la vista, no la calcula.** El core devuelve la vista ya
+   proyectada (campos, secciones, flags, errores, acciones disponibles) y la
+   página solo la dibuja. Una comprobación de formulario en TypeScript sería una
+   segunda fuente de verdad.
+2. **Un solo `fetch`.** `src/lib/effects.ts` ejecuta los `Effect[]` que emite el
+   core; ninguna página ni componente llama a la red por su cuenta. Ver
+   [la API del Desk](/frontend/api-desk/).
+3. **Descartar no es actualizar.** Cada respuesta de lista lleva una generación:
+   una página lenta se tira en vez de pisar otra más nueva. El core reclama el
+   token y el ejecutor lo devuelve tal cual.
 
 ## Por dónde empezar
 
@@ -101,24 +83,35 @@ servidor pintaría una cosa y el navegador otra. Ver
   [Formularios](/frontend/formularios/).
 - Si vas a **tocar la interfaz**: [Biblioteca de componentes](/frontend/componentes-ui/)
   y [Theming](/frontend/theming/).
+- Si vas a **entender el build y el servido**: [el Desk SPA y su build](/frontend/ssr-hidratacion/).
 - Si vas a **extenderlo desde una app**: [Widgets](/guias/widgets/) y
   [Temas y UI](/guias/temas-y-ui/).
 
-Los gates del frontend se ejecutan dentro del contenedor, nunca en el host:
+## Gates del frontend
+
+Se ejecutan dentro del contenedor de desarrollo, desde `ferris-desk-web/`:
 
 ```bash
-cargo check -p ferris-web --features hydrate --target wasm32-unknown-unknown
-cargo check -p ferris-web --features ssr
-cargo check -p ferris-web --bin ferris-web-ssr --features ssr,wasm-runtime
-cd ferris-web && node_modules/.bin/tailwindcss -i style/tailwind.css -o style/desk.css --minify
+bun install --frozen-lockfile
+bun run typecheck          # tsc --noEmit
+bun run test               # Vitest (lib + componentes jsdom)
+bun run build              # typecheck + vite build -> dist/
+bun scripts/i18n-audit.mjs # paridad en/es y claves presentes
 ```
 
-:::note
-El *binario* SSR no entra en `--all-targets`: necesita `ssr,wasm-runtime`, que no
-son features por defecto. Si tocas el puente SSR, ese gate es obligatorio. Lo
-mismo con `desk.css` si cambiaste clases.
-:::
+Para el producto completo —los dos `.wasm`, la SPA y el binario que la sirve—
+hay un script en la raíz del repositorio:
+
+```bash
+sh ./build                 # necesita cargo, bun y wasm-bindgen en el contenedor
+```
+
+Los artefactos wasm se generan aparte con
+`sh ferris-desk-web/scripts/build-wasm.sh`; sin ellos el build de Vite sigue
+funcionando, pero las páginas muestran la pantalla de "motor no construido" en
+lugar de datos.
 
 ## Versiones
 
-Ferris `0.4.0`, Leptos `0.8`, Rust `1.98.1`. La edición es 2024.
+Ferris `0.4.0`, SolidJS `2.0`, `@solidjs/router` `2`, Rust `1.100.0` y Bun
+`1.4.5`. La edición de Rust es 2024.

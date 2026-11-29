@@ -152,7 +152,7 @@ Con la feature `wasm`, el servidor publica:
 | Rutas declaradas (`path`) | `handle-request` con el `route-id` de la ruta. | Sí. |
 | `/plugins/{app}` | Descriptor proyectado de la app. | Sí. |
 | `/plugins/{app}/asset/{*path}` | Assets estáticos, same-origin. | Sí. |
-| `/plugins/{app}/widget/{widget}` | Markup SSR de un widget. | Sí. |
+| `/plugins/{app}/widget/{widget}` | HTML de un widget renderizado por el guest. | Sí. |
 | `/api/plugins/{app}/{*rest}` | Superficie de API declarada por la app. | Sí. |
 | `/plugins/{app}/{*rest}` | Reenvío directo al guest. | **Solo en `ferris dev`.** |
 | `/api/method/{method}` | Método del registro; una app puede sustituir uno base. | Sí. |

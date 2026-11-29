@@ -1,32 +1,120 @@
 ---
 title: Informes e impresión
-description: Query Reports (run y export) y Print Formats con plantillas Jinja/Typst y salida PDF, SVG, PNG o HTML, con sus permisos y límites.
+description: Query, List y Script Reports con CSV y totales, y el Print Format mínimo con su motor Jinja/Typst, tres rutas y un visor simple.
 ---
 
-Dos verticales distintos que suelen confundirse:
+Dos verticales que suelen confundirse:
 
-- **Report** ejecuta una consulta SQL parametrizada y devuelve filas;
-- **Print** renderiza **un documento** con una plantilla (Typst) y devuelve un
-  fichero.
+- **Report** ejecuta una definición guardada y devuelve filas;
+- **Print** renderiza **un documento** con una plantilla y devuelve un fichero.
 
-## Report: consulta guardada
+Ninguno de los dos tiene constructor visual. La definición es una fila del
+DocType y el editor es su formulario genérico.
 
-Un `Report` es una fila con SQL y su DocType de origen:
+## Report: una definición guardada
+
+Un `Report` declara `report_name`, `ref_doctype`, `report_type`, `query` y
+`script`. `ref_doctype` es obligatorio en todos los tipos ejecutables.
+
+| `report_type` | Fuente | Dónde se ejecuta |
+|---|---|---|
+| `Query Report` | SQL con `:placeholders` en `query` | servidor (`ferris-report`) |
+| `List Report` | definición JSON versionada en `query` | Desk, sobre el endpoint de lista |
+| `Script Report` | Rhai en `script` | servidor, con `query(sql)` de solo lectura |
+| `Custom Report` | — | **no** se ejecuta |
+
+`GET /api/report` lista las definiciones que el llamante puede leer y
+`GET /api/report/{name}` devuelve una. Ninguna de las dos publica el SQL ni el
+script: son código de administrador y se quedan en el servidor. Lo que sí se
+publica son los filtros declarados por los `:placeholders` de un Query Report;
+un Script Report y un List Report devuelven `filters: []` porque no los tienen.
+
+### Query Report
 
 ```json
 {
   "name": "Notas abiertas",
+  "report_name": "Notas abiertas",
   "ref_doctype": "Nota",
-  "query": "SELECT name, titulo FROM tab_nota WHERE estado = :estado"
+  "report_type": "Query Report",
+  "query": "SELECT name, titulo FROM tabNota WHERE estado = :estado"
 }
 ```
 
 Los **filtros se derivan de los placeholders**: `:estado` se convierte en el
-filtro `estado`. Un cliente solo puede pasar las claves que el SQL declara; una
-clave no declarada es 400. Los valores siempre van **bindeados**, nunca
-interpolados.
+filtro `estado`. El cliente solo puede pasar las claves que la SQL declara; una
+clave no declarada es `400`. Los valores siempre van **bindeados**, nunca
+interpolados. El motor valida la consulta como una sola sentencia de solo
+lectura (`SELECT`/`WITH`), aplica un tope de 10 000 filas y un deadline de 30 s.
 
-### Ejecutar
+Se ejecuta con `POST /api/report/{name}/run`, con `{ "filters": { … } }`; la
+respuesta trae `columns` y `rows`, y la exportación se pide aparte. Un Query
+Report exige permiso **`Report` sobre el `ref_doctype`** además de poder leer la
+fila `Report`; no basta con `Read` sobre el DocType.
+
+### List Report
+
+Un `List Report` guarda en `query` una definición JSON versionada —columnas,
+filtros, orden y límite— que crea el constructor del Desk. Se ejecuta con el
+endpoint de lista del DocType, no con el runner SQL: sirve para guardar una
+vista de colección reutilizable, no para escribir SQL.
+
+```json
+{
+  "version": 1,
+  "columns": ["name", "estado", "prioridad"],
+  "filters": [],
+  "sort": { "field": "modified", "direction": "desc" },
+  "limit": 100
+}
+```
+
+El CSV de un List Report se construye en el navegador sobre la página
+filtrada, igual que el de la vista de lista, con el mismo escapado y la misma
+protección contra fórmulas.
+
+### Script Report
+
+Un `Script Report` es Rhai. El script recibe `params` (los filtros que envió el
+llamante), puede llamar `query(sql)` y devuelve `#{ columns, rows }` o un array
+de filas. Corre en `spawn_blocking` porque Rhai es síncrono.
+
+```text
+let rows = query(
+    "SELECT name, estado, prioridad FROM tabTarea ORDER BY modified DESC"
+);
+
+let abiertas = [];
+for fila in rows {
+    if fila.estado != "Cerrada" {
+        abiertas.push(fila);
+    }
+}
+
+#{
+    columns: [
+        #{ fieldname: "name", label: "Tarea", fieldtype: "Link" },
+        #{ fieldname: "estado", label: "Estado", fieldtype: "Data" },
+        #{ fieldname: "prioridad", label: "Prioridad", fieldtype: "Data" }
+    ],
+    rows: abiertas
+}
+```
+
+Cada llamada a `query(sql)` pasa por el mismo motor que un Query Report, con el
+`ref_doctype` del informe: una sola sentencia de solo lectura, tope de filas,
+deadline y permiso `Report`. Una mutación (`DELETE`, `UPDATE`, …) nunca llega a
+la base de datos. El script no cambia el DocType que autoriza la lectura ni abre
+otra conexión. El lexer de solo lectura no es un sandbox por tabla: una consulta
+que nombre otra tabla puede leerla, y por eso la fila es de administrador.
+
+Un Script Report no declara `:placeholders`, así que el Desk envía
+`{ "filters": {} }`; un llamante de la API puede pasar un objeto y leerlo en
+`params`. La ejecución y la exportación comparten el runner y `export_rows`, y
+la fuente no sale del servidor. El detalle de Rhai, sus límites y su validación
+está en [Scripts](/guias/scripts/).
+
+### Ejecutar y exportar
 
 ```http
 POST /api/report/Notas%20abiertas/run
@@ -34,11 +122,6 @@ Content-Type: application/json
 
 { "filters": { "estado": "abierta" } }
 ```
-
-La respuesta trae columnas y filas; `columns` se construye con los placeholders y
-el tipo declarado.
-
-### Exportar
 
 ```http
 GET /api/report/Notas%20abiertas/export?format=csv&filters=%7B%22estado%22%3A%22abierta%22%7D
@@ -52,18 +135,29 @@ GET /api/report/Notas%20abiertas/export?format=csv&filters=%7B%22estado%22%3A%22
 | `html` | tabla HTML |
 | `json` | filas serializadas |
 
-`filters` viaja como un **único parámetro** con JSON codificado en URL.
+`filters` viaja como un **único parámetro** con JSON codificado en URL. No hay
+ruta de informe preparado: el motor no encola un `Prepared Report`, así que la
+ruta no se monta en lugar de fingir un job.
 
+### Totales
+
+La vista de informe de la lista pinta **contadores por estado**. Son tres
+llamadas de lista con `limit_page_length=1`: el número sale del `total` de la
+respuesta, no de contar las filas visibles. El conjunto que describen es el
+filtrado **sin** el filtro de estado del operador; la tabla sí honra todos los
+filtros. El CSV de esa página se genera en el navegador; el de un Query o Script
+Report, en el servidor.
 
 ## Print: un documento, un formato
 
-Un **`Print Format`** es la unidad que renderiza el motor. Referencia el DocType
-que imprime y lleva todo lo demás en la misma fila:
+Un **`Print Format`** es la única fuente del layout. Referencia el DocType que
+imprime y lleva todo lo demás en la misma fila:
 
 | Campo | Significado |
 |---|---|
 | `format_name` | nombre legible del formato |
 | `doc_type` | DocType al que se aplica (`Link` a `DocType`) |
+| `description` | texto libre para el selector |
 | `engine` | `Jinja` o `Typst` |
 | `template` | fuente del formato en el lenguaje del motor |
 | `template_dir` | subcarpeta relativa de la raíz `FERRIS_PRINT_TEMPLATE_DIR` para includes/extends |
@@ -74,7 +168,13 @@ que imprime y lleva todo lo demás en la misma fila:
 | `enabled` | si el formato se ofrece |
 
 `Print Settings` (Single) es el fallback de instalación para `paper_size`,
-`orientation` y `scale`; los valores de la fila ganan.
+`orientation` y `scale`; los valores de la fila ganan. La geometría se edita en
+el **formulario genérico** del `Print Format`; el diálogo de impresión no la
+duplica.
+
+No hay `Letterhead`, ni cabecera/pie/logo, ni marca de agua, ni presets. Un
+layout con membrete se escribe en la propia plantilla o se implementa en una
+app.
 
 ### Los dos motores terminan en Typst
 
@@ -139,9 +239,144 @@ de la raíz; una carpeta insegura o inexistente es un `validation-failed`. Sin
 raíz configurada, una plantilla que pida `template_dir` o use un include falla
 con un error que dice que falta `FERRIS_PRINT_TEMPLATE_DIR`.
 
-### Métodos base
+### Contexto de la plantilla
 
-La app puede sustituir el comportamiento de impresión declarando un método con
+| Variable | Contenido |
+|---|---|
+| `doc` / `document` | el documento completo |
+| `params` | `parameters` del formato, con los `params` de la petición encima |
+| `meta` | metadatos del DocType, cuando el llamante los tiene |
+| `user` | usuario que pide la impresión |
+| `now`, `today`, `now_unix` | fecha/hora del render |
+| `format` | `name`, `doctype`, `engine`, `description` |
+
+Filtros disponibles: `typst` (escapa markup), `typst_str` (literal de cadena),
+`typst_value` (literal de código, para arrays/objetos), `date`/`datetime`,
+`money`, `number`, `percent` y `json`.
+
+:::caution[Escapa siempre el texto del documento]
+La plantilla es Typst. Un `#`, `*`, `[` o `$` dentro de un campo cambia el
+significado del documento o rompe la compilación. Usa `{{ doc.campo | typst }}`
+para texto, `| typst_str` dentro de una cadena y `| typst_value` para construir
+código.
+:::
+
+### Las tres rutas
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| `GET` | `/api/print/formats/{doctype}` | formatos guardados más el `builtin` |
+| `POST` | `/api/print/preview/{doctype}` | render de preview contra el servidor |
+| `POST` | `/api/print/{doctype}/{name}` | render real del documento |
+
+`GET /api/print/formats/{doctype}` lista los formatos del DocType más
+`builtin`, la tabla genérica de dos columnas que se usa cuando no hay ninguno
+habilitado. Cada entrada incluye `engine`, `parameters`, `sample_data` y
+`valid`; una fila malformada se lista con `valid: false` y su `error` en vez de
+romper la lista.
+
+### Renderizar
+
+```http
+POST /api/print/Nota/N-1
+Content-Type: application/json
+
+{
+  "format": "pdf",
+  "print_format": "Carta",
+  "paper_size": "a4",
+  "orientation": "portrait",
+  "scale": 1.0,
+  "params": { "total": 27.5 }
+}
+```
+
+| `format` | Salida |
+|---|---|
+| `pdf` (por defecto) | documento PDF |
+| `svg` | vector |
+| `png` | imagen |
+| `html` | HTML renderizado |
+
+`print_format` ausente usa el primer formato habilitado del DocType o el
+`builtin`. `paper_size`, `margins`, `orientation`, `scale` y `params` se
+aplican; `margins` es `{ "top": 20, "bottom": 20, "left": 20, "right": 20 }` en
+milímetros. Un valor desconocido es un error tipado, no un no-op silencioso.
+`watermark` y `letterhead` no existen en el motor: enviarlos no cambia el render.
+
+La respuesta es el fichero con su `Content-Type` y un `Content-Disposition`
+`inline` con un nombre saneado.
+
+### Vista previa
+
+```http
+POST /api/print/preview/Nota
+Content-Type: application/json
+
+{
+  "format": "html",
+  "template": "#text[{{ doc.titulo | typst }}]",
+  "engine": "jinja",
+  "data": { "titulo": "Borrador" },
+  "params": { "sufijo": "!" }
+}
+```
+
+También acepta `print_format` en lugar de `template`/`engine`; en ese caso usa
+el `sample_data` de la fila si no se envía `data`. `template` y `print_format`
+son mutuamente excluyentes. No lee ningún documento: el gate es el permiso
+`print` **del DocType**. `template_dir` permite probar una carpeta de parciales.
+
+### El visor del Desk
+
+El diálogo de impresión es simple:
+
+1. elige un `Print Format` guardado o el `builtin`;
+2. elige salida **PDF** o **HTML**;
+3. previsualiza;
+4. imprime o descarga.
+
+La API admite además `svg` y `png`; el diálogo nativo no los ofrece. No hay
+Print Format Builder ni editor visual: la plantilla, los parámetros y la
+geometría se editan en el formulario genérico del DocType. Un constructor de
+layout es una app que lee y escribe la misma fila y llama a estas rutas.
+
+### Permisos
+
+El render de un documento usa `Permission::Print` **sobre el documento**, no
+`Read`. Un usuario que puede ver una nota no puede automáticamente producir una
+copia imprimible.
+
+La fila `Print Format` se lee con contexto de sistema: una plantilla es una
+definición de layout, no datos por usuario. Exigir `Read` sobre `Print Format`
+convertiría imprimir en una operación de administrador. La preview se autoriza
+con el permiso `print` del DocType, porque no lee ningún documento.
+
+### Límites
+
+Una plantilla es editable desde el Desk, así que el motor la trata como entrada
+no confiable:
+
+| Límite | Valor por defecto |
+|---|---|
+| tamaño de la plantilla | 256 KiB |
+| tamaño de la fuente Typst generada | 4 MiB |
+| fuel de MiniJinja | 20 000 000 |
+| recursión de MiniJinja | 100 |
+
+Superarlos es un `validation-failed`, nunca un render a medias. Los valores se
+pueden cambiar construyendo `PrintEngine` con otro `PrintConfig`/`TemplateLimits`;
+el servidor usa los de por defecto.
+
+:::note[Typst es síncrono]
+El render corre en `spawn_blocking`. Un formato muy pesado ocupa un hilo de
+bloqueo durante toda la generación; no lo uses como motor de informes masivos.
+Para lotes, encola un job por documento.
+:::
+
+## Métodos base
+
+Una app puede sustituir el comportamiento de impresión declarando un método con
 `overrides = true`; el host registra estas bases:
 
 | Método | Para qué |
@@ -167,118 +402,11 @@ El llamante se toma del **usuario ambiente** de la petición, nunca de los
 parámetros. Una app que declare `print.render` puede llamar a la base con
 `data::call-method("print.render", params)` (el `super` explícito).
 
-### Contexto de la plantilla
-
-| Variable | Contenido |
-|---|---|
-| `doc` / `document` | el documento completo |
-| `params` | `parameters` del formato, con los `params` de la petición encima |
-| `meta` | metadatos del DocType, cuando el llamante los tiene |
-| `user` | usuario que pide la impresión |
-| `now`, `today`, `now_unix` | fecha/hora del render |
-| `format` | `name`, `doctype`, `engine`, `description` |
-
-Filtros disponibles: `typst` (escapa markup), `typst_str` (literal de cadena),
-`typst_value` (literal de código, para arrays/objetos), `date`/`datetime`,
-`money`, `number`, `percent` y `json`.
-
-:::caution[Escapa siempre el texto del documento]
-La plantilla es Typst. Un `#`, `*`, `[` o `$` dentro de un campo cambia el
-significado del documento o rompe la compilación. Usa `{{ doc.campo | typst }}`
-para texto, `| typst_str` dentro de una cadena y `| typst_value` para construir
-código.
-:::
-
-### Renderizar
-
-```http
-POST /api/print/Nota/N-1
-Content-Type: application/json
-
-{
-  "format": "pdf",
-  "print_format": "Carta",
-  "paper_size": "a4",
-  "orientation": "portrait",
-  "scale": 1.0,
-  "watermark": "BORRADOR",
-  "params": { "total": 27.5 }
-}
-```
-
-| `format` | Salida |
-|---|---|
-| `pdf` (por defecto) | documento PDF |
-| `svg` | vector |
-| `png` | imagen |
-| `html` | HTML renderizado |
-
-`paper_size`, `margins`, `orientation`, `scale`, `watermark`, `format` y `params`
-se aplican. `margins` es `{ "top": 20, "bottom": 20, "left": 20, "right": 20 }`
-en milímetros.
-
-`GET /api/print/formats/{doctype}` lista los formatos del DocType más `builtin`,
-la tabla genérica que se usa cuando no hay ninguno habilitado. Cada entrada
-incluye `engine`, `parameters`, `sample_data` y `valid`; una fila malformada se
-lista con `valid: false` y su `error` en vez de romper la lista.
-
-### Vista previa
-
-```http
-POST /api/print/preview/Nota
-Content-Type: application/json
-
-{
-  "format": "html",
-  "template": "#text[{{ doc.titulo | typst }}]",
-  "engine": "jinja",
-  "data": { "titulo": "Borrador" },
-  "params": { "sufijo": "!" }
-}
-```
-
-También acepta `print_format` en lugar de `template`/`engine`; en ese caso usa
-el `sample_data` de la fila si no se envía `data`. `template` y `print_format`
-son mutuamente excluyentes. No lee ningún documento: el gate es el permiso
-`print` **del DocType**.
-
-### Permisos
-
-El render de un documento usa `Permission::Print` **sobre el documento**, no
-`Read`. Un usuario que puede ver una nota no puede automáticamente producir una
-copia imprimible.
-
-La fila `Print Format` se lee con contexto de sistema: una plantilla es una
-definición de layout, no datos por usuario. Exigir `Read` sobre `Print Format`
-convertiría imprimir en una operación de administrador.
-
-### Límites
-
-Una plantilla es editable desde el Desk, así que el motor la trata como entrada
-no confiable:
-
-| Límite | Valor por defecto |
-|---|---|
-| tamaño de la plantilla | 256 KiB |
-| tamaño de la fuente Typst generada | 4 MiB |
-| fuel de MiniJinja | 20 000 000 |
-| recursión de MiniJinja | 100 |
-
-Superarlos es un `validation-failed`, nunca un render a medias. Los valores se
-pueden cambiar construyendo `PrintEngine` con otro `PrintConfig`/`TemplateLimits`;
-el servidor usa los de por defecto.
-
-:::note[Typst es síncrono]
-El render corre en `spawn_blocking`. Un formato muy pesado ocupa un hilo de
-bloqueo durante toda la generación; no lo uses como motor de informes masivos.
-Para lotes, encola un job por documento.
-:::
-
 ## Feature gates
 
 | Vertical | Rutas |
 |---|---|
-| `report` | `/api/report`, `/api/report/{name}/run`, `/export` |
+| `report` | `/api/report`, `/api/report/{name}`, `/api/report/{name}/run`, `/api/report/{name}/export` |
 | `print` | `/api/print/{doctype}/{name}`, `/api/print/formats/{doctype}`, `/api/print/preview/{doctype}` |
 
 Sin el feature, las rutas no existen. Con `[features] print = true` en un binario
@@ -288,8 +416,13 @@ sin `print`, el arranque falla diciendo qué recompilar.
 
 - [ ] `report`/`print` compilados y activados en `[features]`.
 - [ ] El `Report` declara `ref_doctype` y el llamante tiene `Report` sobre él.
-- [ ] Los placeholders de la SQL coinciden con los filtros que envía el cliente.
-- [ ] El DocType tiene una `Print Format` habilitada, o se acepta `builtin`.
-- [ ] El formato referencia el `doc_type` correcto y declara `engine` y `template`.
+- [ ] En un Query Report, los placeholders coinciden con los filtros enviados.
+- [ ] En un Script Report, `query(sql)` es de solo lectura y devuelve
+      `columns`/`rows`.
+- [ ] El DocType tiene un `Print Format` habilitado, o se acepta `builtin`.
+- [ ] El formato referencia el `doc_type` correcto y declara `engine` y
+      `template`.
+- [ ] La geometría (papel, orientación, escala) está en el `Print Format` o en
+      `Print Settings`, no en un builder.
 - [ ] El texto del documento se escapa con `| typst` (o `| typst_str`).
 - [ ] Para volúmenes, un job por documento en lugar de una petición gigante.

@@ -205,8 +205,8 @@ Toda colección pinta **cargando**, **vacío** y **error**, y los distingue:
 - truncado cuando la página se corta, en lugar de mostrar una lista incompleta
   como si fuera todo.
 
-`loading` arranca en `true`: es lo que permite que SSR y la primera pasada de
-hidratación pinten la misma rama.
+`loading` arranca en `true`: la SPA pinta el estado de carga antes del primer
+`fetch` y no muestra una tabla vacía como si ya hubiera respondido.
 
 ## Comprobación manual
 

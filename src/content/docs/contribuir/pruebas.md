@@ -162,37 +162,36 @@ submódulo ni lo cablees al workspace raíz.
 
 ## Frontend
 
-```bash
-# Hidratación en el navegador
-docker compose run --rm ferris \
-  cargo check -p ferris-web --features hydrate --target wasm32-unknown-unknown
-
-# SSR y su binario
-docker compose run --rm ferris cargo check -p ferris-web --features ssr
-docker compose run --rm ferris \
-  cargo check -p ferris-web --bin ferris-web-ssr --features ssr,wasm-runtime
-
-# Test de paridad del sistema de diseño
-docker compose run --rm ferris cargo test -p ferris-web --test design_system
-```
-
-El binario SSR no entra en `--all-targets` porque necesita `ssr,wasm-runtime`.
-Si tocas el puente, ese check es obligatorio: hay tipos que solo compilan ahí.
-
-El test `design_system` falla si `:root`/`.dark`, el fallback del cliente y
-`@theme inline` se separan. Si añades un token, añádelo en los tres sitios.
-
-## Estilo
+El Desk es una SPA Solid y se prueba en dos capas: la lógica pura en Bun y los
+componentes en jsdom.
 
 ```bash
-docker compose run --rm ferris bash -lc \
-  'cd ferris-web && node_modules/.bin/tailwindcss \
-   -i style/tailwind.css -o style/desk.css --minify'
-git diff --exit-code -- ferris-web/style/desk.css
+cd ferris-desk-web
+bun install --frozen-lockfile
+bun run typecheck                     # tsc --noEmit
+bun run test                          # vitest run (lib + .test.tsx en jsdom)
+bun run test:components               # solo src/components y src/pages
+bun run build                         # typecheck + vite build -> dist/
+bun scripts/i18n-audit.mjs            # paridad en/es y claves presentes
 ```
 
-`desk.css` se commitea. La CI comprueba que el fichero generado coincide con el
-que produciría la build; un cambio de clases sin regenerarlo deja el diff sucio.
+- Los tests de `src/lib/**` no tocan el DOM ni la red: el ejecutor de efectos se
+  prueba con dobles del transporte.
+- Un test de componente declara `// @vitest-environment jsdom` en el docblock;
+  sin esa línea corre en Node.
+- `scripts/e2e-cdp.mjs` queda **fuera** de `bun run test`: necesita un
+  `ferris serve`, el servidor de Vite y un navegador.
+- Los artefactos wasm no son necesarios para typecheck, tests ni build. Sin
+  `pkg/*.wasm`, la SPA pinta la pantalla de "motor no construido"; ninguna suite
+  depende de que existan.
+
+El núcleo puro tiene su propia prueba de arquitectura
+(`ferris-desk-core/tests/architecture.rs`): falla si aparece una dependencia de
+Leptos, `web-sys`, `tokio` o `reqwest`. Si tocas el core, ejecútala:
+
+```bash
+docker compose run --rm ferris cargo test -p ferris-desk-core
+```
 
 ## Matriz de features
 
@@ -217,7 +216,9 @@ docker compose run --rm ferris cargo check-cli
 docker compose run --rm ferris cargo test --workspace -j 2 -- --test-threads=1
 ```
 
-Y, si aplica, hydrate, SSR, binario SSR, matriz de features y `desk.css`.
+Y, si aplica, la matriz de features, los gates del Desk
+(`bun run typecheck`, `bun run test`, `bun run build`,
+`bun scripts/i18n-audit.mjs`) y el build del sitio de docs.
 
 ## Lo que no se puede verificar
 

@@ -33,7 +33,7 @@ le pide sale por ahí.
 | `handle-datagram` | un datagrama UDP, raw o ICMP con el peer que lo envió |
 | `handle-job` | un trabajo en segundo plano |
 | `ui-asset` | el Desk pide un asset de la app |
-| `ui-widget` | el Desk pide el HTML SSR de un widget |
+| `ui-widget` | el host pide el HTML de un widget para `/plugins/<app>/widget/<name>` |
 
 ## Qué declara una app
 
@@ -47,7 +47,7 @@ compila en tu lenguaje. Con él la app declara:
 | `routes` | endpoints HTTP que el host monta y te entrega |
 | `methods` | handlers en `/api/method/<name>` |
 | `workspaces`, `folders`, `themes` | navegación y paleta del Desk |
-| `ui-extensions`, `dashboards`, `widgets`, `website` | superficie visual |
+| `ui-extensions`, `dashboards`, `widgets`, `website` | superficie visual (`ui-extensions` solo aporta `form.view` al Desk) |
 | `capabilities` | privilegios **específicos** que la app pide |
 | `subscriptions` | canales de pubsub a los que publica |
 | `config` | esquema de ajustes que el Desk renderiza |
@@ -96,11 +96,31 @@ Una app cargada consigue, sin configurar nada:
 - **capacidades** primordiales (rutas, HTTP saliente, document store, config,
   schema, scheduler, notificaciones, pubsub, mundo) y las específicas que
   declare;
-- **widgets, dashboards, workspaces y páginas** dentro del Desk.
+- **widgets, dashboards, workspaces y páginas** dentro del Desk;
+- **una vista de documento propia** (`form.view`) que sustituye el cuerpo del
+  formulario sin tocar su chrome ni su guardado.
 
 `/plugins/<app>/*` (el reenvío directo al guest) solo existe en `ferris dev`; en
 producción se sirven el descriptor, los assets y los widgets. La entrada es la
 ruta declarada o `/api/plugins/<app>/*`.
+
+## La superficie visual no tiene slots
+
+El Desk es una SPA Solid, así que no hay anclas de extensión declaradas por el
+host. Una app extiende el producto por cuatro vías:
+
+| Vía | Qué consigue |
+|---|---|
+| Página de app (`website.routes`) | Una ruta propia con su elemento, con o sin chrome. |
+| Dashboard | Una página de rejilla con widgets. |
+| Widget de código | Un `ferris-*` con script y CSS guardados en el `Widget` DocType. |
+| `form.view` | Sustituye el **cuerpo** del formulario de un DocType; la barra, el guardado y los permisos siguen siendo del host. |
+
+Para cualquier otro cambio —un botón en la barra, una columna, un panel— la app
+escribe su propio JavaScript sobre el DOM del Desk, con los ganchos estables
+(`#root`, `[data-slot="…"]`, `[data-name="…"]`, `ferris-document`) que documenta
+[UI extensions](/apps/ui-extensions/#ganchos-dom-estables). No hay `UiSlot` ni un
+punto de montaje que el host deba mantener.
 
 ## El recorrido de una petición
 
@@ -143,7 +163,7 @@ log al arrancar y sirve los assets con el origen del Desk a propósito.
 | [Ciclo de vida](/apps/ciclo-de-vida/) | eventos, orden, abortos y `write-disposition` |
 | [Mundo, rutas y métodos](/apps/mundo-y-rutas/) | `/world`, namespaces y cadena de métodos |
 | [Documentos](/apps/data/) | leer, escribir, listar, contar y agregar |
-| [UI extensions](/apps/ui-extensions/) | slots, widgets, dashboards y website |
+| [UI extensions](/apps/ui-extensions/) | páginas, dashboards, widgets, `form.view` y ganchos DOM |
 | [Construir](/apps/building/) | comandos exactos por toolchain |
 | [Distribuir](/apps/distribution/) | empaquetado, versión, actualización y rollback |
 | [Lenguajes](/apps/languages/) | comparativa y guía por lenguaje |

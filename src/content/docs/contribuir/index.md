@@ -3,8 +3,8 @@ title: Contribuir
 description: Entorno Docker, gates obligatorios, flujo de pull request y organización del proyecto.
 ---
 
-Ferris se desarrolla en Rust 2024 con un toolchain fijado en **1.98.1**. El
-entorno canónico es el contenedor que define `Dockerfile`: tiene Rust, Node, los
+Ferris se desarrolla en Rust 2024 con un toolchain fijado en **1.100.0**. El
+entorno canónico es el contenedor que define `Dockerfile`: tiene Rust, Bun, los
 targets de WebAssembly y las herramientas de componentes en las versiones
 exactas. Compilar fuera de él introduce versiones distintas y artefactos que no
 sirven para el resto del equipo.
@@ -17,7 +17,7 @@ que construye la misma imagen y monta el repositorio en `/workspace`:
 1. Abre el repositorio en VS Code.
 2. Ejecuta **Dev Containers: Reopen in Container**.
 3. Espera al `postCreateCommand`, que imprime `cargo --version`,
-   `rustc --version` y `node --version`.
+   `rustc --version` y `bun --version`.
 
 La alternativa sin editor es Docker Compose:
 
@@ -29,19 +29,19 @@ docker compose run --rm ferris bash
 Dentro de la shell, el directorio de trabajo es `/workspace`:
 
 ```bash
-rustc -V && cargo -V && node -v
-cargo check -p ferris-core
+rustc -V && cargo -V && bun --version
+cargo check -p ferris-desk-core
 ```
 
-`rustc -V` y `cargo -V` deben imprimir `1.98.1`; `node -v`, una versión `v24.x`.
+`rustc -V` y `cargo -V` deben imprimir `1.100.0`; `bun --version`, `1.4.5`.
 El detalle de la imagen, los volúmenes y los permisos está en
 [entorno de desarrollo](/contribuir/entorno/).
 
 Para no repetir el prefijo, define una función en la shell del host:
 
 ```bash
-dc() { docker compose run --rm ferris "$@"; }
-dc cargo check -p ferris-core
+dx() { docker compose run --rm ferris sh -lc "$*"; }
+dx cargo check -p ferris-desk-core
 ```
 
 ## Gates
@@ -55,22 +55,21 @@ ejecutan dentro del contenedor.
 | Lint | `cargo clippy --all-targets` | Siempre. |
 | Typecheck | `cargo check --all-targets` | Siempre. |
 | Crates pesadas | `cargo check-cli` | Si tocas `ferris-cli`, `ferris-server` o `ferris-wasm`. |
-| Matriz de features | `cargo check -p ferris-cli --no-default-features --features api` y `--features full` | Si tocas features. |
-| Hydrate | `cargo check -p ferris-web --features hydrate --target wasm32-unknown-unknown` | Si tocas código del Desk en navegador. |
-| SSR | `cargo check -p ferris-web --features ssr` | Si tocas el puente SSR. |
-| Binario SSR | `cargo check -p ferris-web --bin ferris-web-ssr --features ssr,wasm-runtime` | Si tocas `src/bin/ssr/**`. |
+| Matriz de features | `cargo check -p ferris-cli --no-default-features --features api` y `--features full` | Si tocas `[features]` o `features.rs`. |
+| Desk SPA | `cd ferris-desk-web && bun run typecheck && bun run test && bun run build` | Si tocas la UI del producto. |
+| Desk i18n | `bun ferris-desk-web/scripts/i18n-audit.mjs` | Siempre que cambie un texto de UI o un catálogo de Core. |
 | Tests | `cargo test --workspace -j 2 -- --test-threads=1` | Siempre. |
 | Versión | `cargo test -p ferris-wasm --test wit_version` | Siempre; obligatorio al subir la versión. |
 | Módulos nativos | `cargo test -p ferris-api --test architecture` y `cargo test -p ferris-server --lib router::tests::modules` | Si tocas `ferris-api`, un adaptador `http` o el registro de módulos. |
-| Estilo | `bash -lc 'cd ferris-web && node_modules/.bin/tailwindcss -i style/tailwind.css -o style/desk.css --minify'` | Si cambias clases o tokens. |
-| Sitio de docs | `bash -lc 'cd ../FerrisDocs && npm run build'` | Si cambias una página, el sidebar o el tema. |
+| Sitio de docs | `cd ../FerrisDocs && npm run build` | Si cambias una página, el sidebar o el tema. |
 | Diff | `git diff` | Siempre; relee tu propio cambio. |
 
-Con la función anterior, cada fila se lanza como `dc <comando>`, por ejemplo:
+Con la función anterior, cada fila se lanza como `dx '<comando>'`, por ejemplo:
 
 ```bash
-dc cargo test --workspace -j 2 -- --test-threads=1
-dc cargo test -p ferris-document --lib
+dx 'cargo test --workspace -j 2 -- --test-threads=1'
+dx 'cargo test -p ferris-document --lib'
+dx 'bun ferris-desk-web/scripts/i18n-audit.mjs'
 ```
 
 Los tests se ejecutan con `-j 2 -- --test-threads=1` para acotar la memoria y el
@@ -102,7 +101,7 @@ wip: trabajo en curso
 El cuerpo explica el **porqué** y el alcance del cambio.
 
 7. **Abre el PR** contra `develop`. La CI ejecuta formato, check, clippy
-   (grupo correctness), matriz de features, hydrate/SSR, tests y estilo.
+   (grupo correctness), matriz de features, la SPA del Desk y los tests.
 
 :::note
 Este checkout puede no tener remoto configurado. Los repositorios canónicos
@@ -160,9 +159,11 @@ mismo cambio. Las reglas editoriales están en
 
 ## Antes de decir "hecho"
 
-- [ ] Todo se ejecutó dentro del contenedor (`rustc -V` y `cargo -V` dan `1.98.1`).
+- [ ] Todo se ejecutó dentro del contenedor (`rustc -V` y `cargo -V` dan
+      `1.100.0`; `bun --version`, `1.4.5`).
 - [ ] Formato, clippy, check y tests en verde (o limitación declarada).
-- [ ] Si tocaste el frontend, `desk.css` regenerado y commiteado.
+- [ ] Si tocaste el Desk, `bun run typecheck`, `bun run test` y `bun run build`
+      pasan, y `scripts/i18n-audit.mjs` no reporta claves ausentes.
 - [ ] Si tocaste el contrato WIT, las dos copias de `ferris.wit` son idénticas.
 - [ ] Si moviste la versión, los dos `Cargo.toml`, el paquete WIT y
       `FerrisDocs/project.json` comparten cifra y

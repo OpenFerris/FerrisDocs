@@ -7,7 +7,7 @@ description: El binario ferris, cómo invocarlo desde Docker, sus flags globales
 `ferris-cli` (la misma versión que `[workspace.package]`), que arranca el
 servidor, compila apps WASM, migra bases de datos y diagnostica el proyecto.
 Todo lo que hay en esta sección describe el comportamiento del código de este
-repositorio con el toolchain **Rust 1.98.1**.
+repositorio con el toolchain **Rust 1.100.0**.
 
 ## Invocación canónica
 
@@ -134,8 +134,9 @@ Dos comprobaciones ocurren en cada arranque, para cualquier comando:
 
 El filtro de log se construye como `ferris=<nivel>,warn`: `info` por defecto,
 `debug` con `--verbose`, y `warn` para el resto de crates. `RUST_LOG` **no** se
-lee; el nivel se cambia con `--verbose`. En `dev --hot-reload front|both` el
-proceso cede el control a cargo-leptos, que instala su propio logger.
+lee; el nivel se cambia con `--verbose`. `ferris dev` arranca el servidor en
+proceso y sirve el bundle de la SPA construido con Bun; no delega en un segundo
+servidor de desarrollo.
 
 | Código | Cuándo |
 |---|---|

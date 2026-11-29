@@ -21,8 +21,8 @@ Un PR que las incumple se devuelve aunque compile.
   `#[from]` por dominio (`Config`, `Database`, `Tenant`, `Auth`, `Authz`,
   `Validation`, `Document`, `Schema`, `Migration`, `Job`, `Realtime`, `Email`…).
 - Los errores de dominio usan `thiserror`. **`anyhow` solo en la capa de
-  binario/orquestación**: `ferris-cli`, `ferris-server`, el host wasmtime de
-  `ferris-wasm` y `ferris-web/src/bin/ssr.rs`.
+  binario/orquestación**: `ferris-cli`, `ferris-server` y el host wasmtime de
+  `ferris-wasm`.
 - Las crates de librería (`ferris-core`, `ferris-db`, `ferris-document`,
   `ferris-api`, `ferris-schema`, `ferris-auth`, `ferris-web*`) no importan
   `anyhow`: devuelven errores tipados para que el llamador haga `match`.
@@ -74,8 +74,8 @@ silencioso que esta regla prohíbe.
 - Dispatch estático y genéricos cuando el conjunto de tipos es cerrado; `dyn`
   solo para puntos de extensión abiertos (hooks, backends, traits de documento).
 - Abstrae en la costura que **de verdad** varía: el contrato wire
-  (`ferris_schema::contract`), la fachada `DocStore`, el dialecto. No añadas un
-  trait con una sola implementación "por si acaso".
+  (`ferris_schema::contract`), el dialecto, el `Module`. No añadas un trait con
+  una sola implementación "por si acaso".
 - **Nunca dupliques una política entre capas.** Dos APIs sobre el mismo concepto
   garantizan que una se salte. Unifica y delega.
 
@@ -143,23 +143,32 @@ pub use baz::*;
 
 ## Frontend (Desk)
 
-- Reutiliza los componentes de `ferris-web-ui/src/components/ui/`. Un primitivo
-  nuevo va **dentro** de esa carpeta y se exporta desde `ui/mod.rs`, nunca
-  inline en una vista.
-- Los botones se declaran con `variants!` y clases literales en `button.rs`. No
-  se concatenan clases en runtime ni se reestiliza un variant desde fuera.
+El Desk es una SPA **SolidJS 2** (`ferris-desk-web`) sobre un núcleo Rust puro
+compilado a wasm. Las reglas de código de la UI:
+
+- Reutiliza las primitivas de `src/components/ui/`. Son **copy-and-own**: si
+  necesitas una API que no tienen, extiende el componente en su sitio. Un
+  primitivo nuevo va dentro de esa carpeta y se exporta desde donde lo consuma
+  el Desk, nunca inline en una página.
+- Las variantes se declaran con `cva` dentro del componente (`button.tsx`). No
+  se concatenan clases en runtime ni se reestiliza una variante desde fuera.
+- `cn(...)` (`clsx` + `tailwind-merge`) es la forma de aceptar una `class`; sirve
+  para layout o tamaño, no para recolorear.
 - Solo tokens semánticos (`bg-background`, `text-foreground`, `bg-primary`…).
-  Prohibidos `#hex`, `rgb()`, `oklch()`, estilos inline y clases de paleta con
-  sombra (`bg-zinc-200`).
-- Los estados de color viven en `components.css` con `var(--token)`, no en el
-  Rust ni en variantes `dark:`.
-- Los datos se leen **solo** por `DocStore`; nada de `fetch`/`reqwest` en una
-  vista.
-- Nada de DocTypes o campos hardcodeados: se leen del contrato `/api/*`.
-- SSR e hydrate comparten markup; los globales del navegador viven en efectos o
-  detrás del store de cliente.
+  Prohibidos `#hex`, `rgb()`, `oklch()`, estilos inline de color y clases de
+  paleta con tono (`bg-zinc-200`).
+- Los estados de color viven en `src/styles/components.css` con
+  `var(--token)`, no en el componente.
+- Los datos se leen **solo** por `src/lib/effects.ts`; ninguna página llama a
+  `fetch` ni a un cliente HTTP propio.
+- Nada de DocTypes o campos hardcodeados: se leen del contrato (`bindings/`,
+  `/api/*`).
+- JSX de Solid 2: tipos de `@solidjs/web`, atributos HTML en minúscula,
+  `ariaBool`/`boolAttr` para ARIA y booleanos, `class` pero nunca `classList`
+  ni `class:`. Los efectos nuevos usan `createEffect(compute, apply)`.
 - Accesibilidad y estados de carga/vacío/error son parte de "hecho".
-- Si cambias clases o tokens, regenera `style/desk.css` y commitéalo.
+- Si cambias textos de UI, ejecuta `bun scripts/i18n-audit.mjs`; si cambias
+  clases o tokens, `bun run build` debe seguir pasando.
 
 ## Tests
 

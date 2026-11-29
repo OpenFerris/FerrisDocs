@@ -55,17 +55,39 @@ declara en código o en el DocType `Workspace`.
 
 **Desk**
 La aplicación de administración de Ferris: formularios, listas, kanban,
-calendario, dashboards, permisos y personalización. Es una app Leptos con SSR e
-hidratación, servida en `/desk`.
+calendario, dashboards, permisos y personalización. Es una **SPA SolidJS 2**
+(`ferris-desk-web`, CSR con Vite) sobre el núcleo Rust compilado a wasm; el
+servidor la sirve en `/desk` y `/login`.
+
+**Desk SPA / bundle**
+La salida de `bun run build` en `ferris-desk-web/dist`: `index.html`, `assets/`
+con hash y `pkg/*.wasm`. El servidor la resuelve desde `FERRIS_DESK_DIR`,
+`./desk` o el checkout (`ferris-desk-web/dist`).
+
+**Núcleo del Desk**
+`ferris-desk-core`: estado, comandos, reducers, validación y proyección de la
+vista, en Rust puro y sin I/O. Se publica al navegador como `pkg/desk_form.js` y
+`pkg/desk_list.js` (+ sus `.wasm`), generados con `wasm-bindgen`.
 
 **Desk route**
 Una ruta del Desk: `/desk/{module}/{doctype}` para la lista y
 `/desk/{module}/{doctype}/{name}` para el documento. El tercer segmento también
-puede ser `list`, `kanban`, `calendar` o `layout`.
+puede ser `layout`, `list`, `kanban`, `calendar`, `tree`, `gantt` o `report`.
+
+**Effect**
+La orden que el núcleo emite para que el host haga el I/O (una petición HTTP, un
+toast, persistir una vista). `ferris-desk-web/src/lib/effects.ts` es el único
+ejecutor y el único `fetch` del frontend.
+
+**Client Script**
+Script de navegador que escribe un administrador. El servidor lo entrega por
+`GET /api/scripts/client/{doctype}` y el Desk lo carga como módulo blob (nunca
+con `eval`), con una API mínima sobre el formulario.
 
 **DocStore**
-La fachada de acceso a datos del frontend. `DocStore::Server` en SSR,
-`DocStore::Client` en el navegador. Una vista nunca llama a `fetch` directamente.
+El repositorio de documentos del **servidor** (`ferris_api::DocStore`): lee,
+escribe, valida y versiona contra la base. El navegador no tiene esa fachada;
+habla por efectos contra `/api`.
 
 ## Plugins y extensibilidad
 

@@ -294,11 +294,12 @@ despachador por `Host` en un solo puerto. Los límites (TLS delante, HTTP/2) est
 en [ferris serve y run](/cli/serve-y-run/).
 
 :::note[Bundle del Desk]
-El Desk hidratado carga `/pkg/ferris-web.js`. El servidor busca `./pkg`; si no
-existe, usa `FERRIS_HOME/ferris-web/pkg` (o el `pkg/` del workspace con el que se
-compiló la CLI). En un binario empaquetado, define `FERRIS_HOME` o copia el
-bundle junto al proyecto; si falta, el API y el SSR responden pero el navegador
-no hidrata.
+El Desk es la SPA Solid de `ferris-desk-web/dist`: `index.html`, `assets/` y
+`pkg/*.wasm`. El servidor resuelve el directorio desde `FERRIS_DESK_DIR`, luego
+`./desk` junto al binario y por último el checkout (`ferris-desk-web/dist`); en
+un despliegue empaquetado copia el contenido como `desk/` o define la variable.
+Si falta, el API y el CMS siguen respondiendo, pero las rutas del Desk no
+sirven la interfaz.
 :::
 
 ## Variables de entorno

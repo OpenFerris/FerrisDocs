@@ -116,7 +116,7 @@ aislada que se sirve sola, no para un bench con varios sitios.
   independiente del workspace del framework.
 - **`.cargo/config.toml`** — `[build] target = "wasm32-wasip2"`, para que un
   `cargo build` normal produzca el módulo correcto.
-- **`rust-toolchain.toml`** — canal `1.98.1`, componentes `rust-analyzer`,
+- **`rust-toolchain.toml`** — canal `1.100.0`, componentes `rust-analyzer`,
   `clippy` y `rustfmt`, y el target `wasm32-wasip2`.
 - **`wit/ferris.wit`** — copia byte a byte del contrato del host. Si no se
   encuentra el WIT de origen, `ferris new` falla **antes** de crear nada.
@@ -164,6 +164,7 @@ compilar.
 - No crea la base de datos: solo escribe la configuración; el fichero SQLite
   aparece en el primer uso.
 - No migra el esquema: eso es `ferris migrate`.
-- No instala dependencias de Node ni compila el Desk.
+- No instala dependencias del Desk ni lo compila: el bundle de la SPA es cosa de
+  `ferris dev` o de `sh ./build` (Bun + Vite).
 - No añade el proyecto a un workspace existente; `[workspace]` lo mantiene
   aislado a propósito.

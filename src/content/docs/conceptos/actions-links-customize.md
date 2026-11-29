@@ -77,11 +77,10 @@ registro  →  CustomizationStore::apply  →  Custom DocPerm  →  DynMeta::fro
           →  + actions  + links  + custom_permissions
 ```
 
-El handler REST y el puente SSR llaman a la misma función, así que el Desk
-hidratado y el renderizado en servidor reciben exactamente el mismo payload. Los
-tres conjuntos de filas son **opcionales**: una base que nunca creó sus DocTypes de
-metadata devuelve listas vacías, no un error. Una fila corrupta sí falla: es
-metadata rota, no ausencia.
+El handler REST y el Desk llaman a la misma función, así que el servidor y la
+SPA trabajan con exactamente el mismo payload. Los tres conjuntos de filas son
+**opcionales**: una base que nunca creó sus DocTypes de metadata devuelve listas
+vacías, no un error. Una fila corrupta sí falla: es metadata rota, no ausencia.
 
 ## Customize Form
 
@@ -170,17 +169,24 @@ revisable y no una foto de todas las personalizaciones previas.
 
 ## Client Script y Server Script
 
-Ferris declara los DocTypes `Client Script` y `Server Script` (módulo Build,
-visibles en el workspace, con `script_type` y `event_type`), y los guarda como
-cualquier documento. **No los ejecuta**: no hay intérprete de JavaScript ni de
-Python embebido, ni un cargador que los enchufe al ciclo de vida. Sus campos
-`script` se almacenan como texto y ningún componente del árbol los consume.
+Los dos DocTypes existen y **se ejecutan**, en lados distintos:
 
-El motivo es concreto: una plataforma que evalúa cadenas de código de la base de
-datos necesita un sandbox, un límite de tiempo y un modelo de capacidades; sin eso
-es una vulnerabilidad, no una feature. El equivalente real son los **plugins
-WASM**, que sí tienen sandbox, capacidades declaradas, límites y un contrato
-versionado.
+- **`Client Script`** es JavaScript del navegador y solo lo crea un
+  `System Manager`. `GET /api/scripts/client/{doctype}` devuelve los scripts
+  habilitados y el formulario los carga una vez por apertura como módulo blob con
+  `import()`, nunca con `eval`/`new Function`. La API `ferris` expone `doc`,
+  `get_value`, `set_value`, `refresh`, `call`, `notify` y `log`; un script que
+  falla se registra y se salta sin tumbar el documento. El servidor no ejecuta
+  ese JavaScript.
+- **`Server Script`** es Rhai en el servidor: las filas `DocType Event` corren en
+  los hooks Before/After Insert/Save/Submit/Cancel/Delete, en orden de `name`, y
+  las filas `API` se publican en `/api/method/script.<script_name>`. `abort(...)`
+  o un resultado inválido detienen la escritura con `400`; la sintaxis se valida
+  al guardar. No tiene base de datos, red, ficheros ni runtime.
+
+El reparto de eventos, los límites del sandbox y los ejemplos están en
+[ciclo de vida](/conceptos/controladores/#server-script-los-mismos-hooks-declarados-como-dato)
+y en [scripts](/guias/scripts/).
 
 Para lógica de negocio, el camino es:
 
@@ -188,11 +194,7 @@ Para lógica de negocio, el camino es:
 |---|---|
 | Lógica in-process del framework | Un hook `HookFn` ([controladores](/conceptos/controladores/)). |
 | Comportamiento de una app externa | Un plugin WASM con `doctype-event`. |
+| Lógica de documento editable por un administrador | `Server Script` en Rhai. |
+| Personalización de formulario en el navegador | `Client Script` en JavaScript. |
 | Un botón que llame a algo | `DocType Action` con `action_type = Server Action`. |
 | Un enlace en el panel Connections | `DocType Link`. |
-
-:::note[No prometas lo que no hay]
-Si vienes de Frappe y buscas el editor de Server Script, aquí encontrarás el
-DocType y su almacenamiento, pero no ejecución. Escribir un script ahí no cambia
-ningún comportamiento.
-:::

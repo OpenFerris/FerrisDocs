@@ -22,11 +22,11 @@ concreta con datos tomados del código, y enlaza a la guía que explica el porqu
 | Dato | Valor |
 |---|---|
 | Versión de Ferris | la de `[workspace.package] version` en `FerrisCore/Cargo.toml` y `FerrisFramework/Cargo.toml`, copiada a `FerrisDocs/project.json` |
-| Toolchain | Rust `1.98.1` |
+| Toolchain | Rust `1.100.0` |
 | Contrato de plugins | el mismo número, `ferris:framework@<versión>` |
-| Crates del workspace | 21 |
+| Crates del workspace | 25 |
 | Fieldtypes canónicos | 46 |
-| Interfaces WIT | `types`, `data`, `io`, `platform`, `descriptor` |
+| Interfaces WIT | `types`, `data`, `schema`, `io`, `platform`, `descriptor` |
 
 La versión no se repite aquí: `astro.config.mjs` la lee de `project.json` (el
 dato que el release sincroniza con los dos `Cargo.toml` y el WIT) y la inyecta

@@ -26,9 +26,9 @@ Esta página agrupa por familia. No lista campos: para eso, la fuente es
 | `Permission Type` | Declara derechos de acción como `approve` |
 | `Module Def` | Módulo con el que una app agrupa sus DocTypes |
 | `Global Search Settings` (Single) | Activa la búsqueda global y su `max_results` |
-| `Client Script` / `Server Script` | Scripts almacenados |
+| `Client Script` / `Server Script` | Scripts almacenados: `Client Script` guarda JavaScript en `script` para que lo cargue el Desk; `Server Script` guarda Rhai en `script` y declara `script_name`, `script_type` (`DocType Event`/`API`), `event_type` y `reference_doctype` |
 | `Navbar Settings` (Single) | Anuncio, enlace de ayuda y logo de la barra |
-| `Report` | Informe de consulta guardado |
+| `Report` | Informe guardado: un `Query Report` guarda SQL en `query`; un `Script Report` guarda Rhai en `script` con `query(sql)` de solo lectura |
 | `Dashboard` / `Dashboard Widget` | Dashboard y sus tarjetas |
 | `Widget` / `Widget Param` | Widget del Desk (custom element) y sus parámetros |
 | `Kanban Board`, `Calendar View`, `List Filter`, `Page` | Vistas y páginas guardadas |
@@ -103,7 +103,7 @@ como DocType de informe.
 
 | DocType | Para qué |
 |---|---|
-| `Print Format` | Plantilla de un DocType: motor (`Jinja`/`Typst`), fuente, parámetros, datos de muestra y página |
+| `Print Format` | Plantilla de un DocType: motor (`Jinja`/`Typst`), fuente, parámetros, datos de muestra y geometría de página |
 | `Print Settings` (Single) | Fallback de página para los formatos |
 
 ## File — archivos
@@ -130,7 +130,7 @@ como DocType de informe.
 |---|---|
 | `Website Settings` (Single) | Título, página de inicio y ajustes del sitio |
 | `Website Theme`, `Website Script` | Tema y scripts del sitio |
-| `Web Page`, `Web Form`, `Portal Settings` | Páginas, formularios y portal |
+| `Web Page`, `Web Form` | Página pública y formulario de alta con `html`, `javascript` y `css` crudos; sin campos generados ni builder |
 
 ## System — operación
 

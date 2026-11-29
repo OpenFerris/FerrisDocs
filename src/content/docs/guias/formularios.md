@@ -128,13 +128,13 @@ publica la lista: los valores creados en un efecto pertenecen a su arena y se
 disponen en la siguiente ejecución, dejando el botón apuntando a algo muerto.
 
 Para una acción que forma parte de la app en lugar del ciclo de vida del
-documento, declárala en un `Action` del DocType (aparece como botón de documento)
-o en un slot `form.toolbar.right`.
+documento, declárala en un `Action` del DocType: aparece como botón de
+documento.
 
 ## 5. Un formulario completo, custom
 
-Si el formulario de metadata no llega, una app puede sustituirlo declarando el
-slot `form.view` para **ese** DocType. El elemento recibe el documento ya cargado:
+Si el formulario de metadata no llega, una app puede sustituirlo declarando
+`form.view` para **ese** DocType. El elemento recibe el documento ya cargado:
 
 ```html
 <app-task-editor
@@ -156,9 +156,48 @@ Dentro, reutiliza los componentes del catálogo en lugar de inventar inputs:
 :::caution
 `form.view` sin `doctype` nunca coincide: es la protección para que un plugin no
 reemplace todos los formularios por accidente. Y si la app falla al montar, el
-Desk no vuelve al formulario de metadata —por eso el slot es un reemplazo
+Desk no vuelve al formulario de metadata —por eso `form.view` es un reemplazo
 explícito, no un parche.
 :::
+
+## 6. Client Script
+
+Un `Client Script` es JavaScript que el Desk ejecuta **una vez por apertura**
+del formulario, después de `form_open`, de los efectos y del prefill de
+`?field=value`. Se declara como una fila con `dt` (el DocType), `enabled` y
+`script`; solo `System Manager` la crea o edita.
+
+El servidor no lo ejecuta: `GET /api/scripts/client/{doctype}` devuelve las
+filas habilitadas como `{ "scripts": [{ "name", "script" }] }`. El Desk envuelve
+cada fuente en `export default async function (ferris) { … }` y la importa como
+módulo blob con `import()`; no usa `eval` ni `new Function`. Un script que falla
+se registra con su nombre y se salta: el documento sigue siendo usable.
+
+La API `ferris` es pequeña y estable:
+
+| Miembro | Qué hace |
+|---|---|
+| `doc` | instantánea de solo lectura del documento |
+| `get_value(field)` | texto del campo, o el flag de un `Check` |
+| `set_value(field, value)` | escribe por los comandos del core |
+| `refresh()` | relee el documento |
+| `call(method, params)` | `POST /api/method/{method}`; `null` si falla |
+| `notify(level, message)` | toast: `info`, `success`, `warning` o `error` |
+| `log(message)` | consola, etiquetada con el script |
+
+```js
+// Client Script sobre el DocType Task
+const prioridad = ferris.get_value("prioridad");
+if (prioridad === "Alta" && !ferris.get_value("responsable")) {
+  ferris.notify("warning", "Una tarea alta necesita responsable.");
+}
+```
+
+No hay eventos por campo ni por ciclo de vida: para validar o mutar en
+`Before Save` usa un `Server Script`. Sus llamadas a `/api` se autorizan con la
+sesión del usuario, así que esconder un control no es una medida de seguridad.
+La guía completa —eventos, métodos, Script Report, límites y errores— está en
+[Scripts](/guias/scripts/).
 
 ## Ejemplo completo
 

@@ -156,6 +156,24 @@ reaccionar a un documento propio sin llamarte a ti mismo. Ver
 Requiere `schema` (primordial). Úsalo para construir formularios o validar
 opciones sin duplicar el esquema en tu código.
 
+## Sustituir un método publicado
+
+`data` también resuelve la cadena de métodos. Si tu app declara un método con
+`overrides: true` (y la capacidad `overrides`), no crea uno nuevo: reemplaza el
+handler del método con ese nombre. Desde el tuyo,
+`data::call-method(name, params)` ejecuta el siguiente de la cadena —la base del
+framework o la app que estaba debajo—, con JSON de entrada y salida.
+
+```text
+respuesta = data::call-method("metodo.publicado", params)
+```
+
+La llamada solo alcanza la posición de tu app: un método que no sobrescribes es
+`permission-denied` y no puedes reentrar en tu propia entrada. El detalle del
+contrato está en [el WIT](/apps/wit/#sustituir-un-método-publicado); el namespace
+y la autorización de `/api/method`, en
+[mundo, rutas y métodos](/apps/mundo-y-rutas/).
+
 ## Por HTTP
 
 ```http

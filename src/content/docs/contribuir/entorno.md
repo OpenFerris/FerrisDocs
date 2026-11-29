@@ -12,31 +12,30 @@ basta con [instalación](/getting-started/instalacion/) y
 ## La imagen, etapa por etapa
 
 ```text
-node:24-bookworm-slim  ──►  solo binarios de Node
-                                    │
-rust:1.98.1-bookworm   ──►  base + sistema + toolchain + Node
-                                    │
-                              usuario no-root + /workspace
+oven/bun:1.4.5-slim        ──►  solo el binario de Bun
+                                      │
+rust:1.100.0-bookworm      ──►  base + sistema + toolchain + Bun
+                                      │
+                                usuario no-root + /workspace
 ```
 
-1. **Etapa `node`.** Parte de `node:24-bookworm-slim` únicamente para copiar
-   `/usr/local/bin/node` y `/usr/local/lib/node_modules` a la imagen final. Así
-   el Desk, el sitio de documentación y `cargo-leptos` usan Node 24 en lugar del
-   paquete, más antiguo, de Debian.
-2. **Etapa final.** Parte de `rust:1.98.1-bookworm`, que ya trae `rustup` y el
-   toolchain **1.98.1**. Añade `build-essential`, `ca-certificates`, `curl`,
+1. **Etapa `bun`.** Parte de `oven/bun:1.4.5-slim` únicamente para copiar
+   `/usr/local/bin/bun` a la imagen final. Bun es el runtime y el gestor de
+   paquetes del Desk: `bun install`, `bun run typecheck`, `bun run test`,
+   `bun run build` y los scripts `.mjs` del repositorio.
+2. **Etapa final.** Parte de `rust:1.100.0-bookworm`, que ya trae `rustup` y el
+   toolchain **1.100.0**. Añade `build-essential`, `ca-certificates`, `curl`,
    `git`, `libsqlite3-dev`, `libssl-dev`, `pkg-config` y `sqlite3`.
 3. **Targets.** `rustup target add wasm32-unknown-unknown wasm32-wasip2`: el
-   primero es el bundle de hidratación del Desk, el segundo el componente de app.
-4. **Herramientas.** `cargo install wasm-bindgen-cli --version 0.2.128 --locked`,
-   `cargo install cargo-leptos --locked` y `cargo install wasm-tools --locked`.
-   Se instalan en `/usr/local/cargo/bin`, fuera del workspace, y quedan
-   congeladas en la capa de la imagen.
+   primero produce `pkg/desk_{form,list}.wasm`, el segundo el componente de app.
+4. **Herramientas.** `wasm-bindgen-cli` **0.2.130** y `wasm-tools` **1.263.0**,
+   instalados con `--locked` en `/usr/local/cargo/bin`, fuera del workspace y
+   congelados en la capa de la imagen.
 
 `CARGO_HOME` y `RUSTUP_HOME` apuntan a `/usr/local/cargo` y `/usr/local/rustup`,
 y el `PATH` antepone esos binarios. Por eso `cargo`, `rustc`, `wasm-bindgen`,
-`cargo-leptos` y `wasm-tools` resuelven a las versiones de la imagen y no a las
-del sistema base.
+`bun` y `wasm-tools` resuelven a las versiones de la imagen y no a las del
+sistema base.
 
 ## Usuario, montaje y propietarios
 
@@ -95,7 +94,7 @@ comando (`docker compose run --rm ferris cargo check`).
 | `workspaceFolder` | `/workspace` |
 | `workspaceMount` | bind del checkout local a `/workspace` |
 | `remoteUser` | `ferris` |
-| `postCreateCommand` | imprime `cargo`, `rustc` y `node --version` |
+| `postCreateCommand` | imprime `cargo`, `rustc` y `bun --version` |
 | `forwardPorts` | `8000`, `4321`, `5432`, `6379` |
 
 Añade las extensiones de Rust, TOML, Tailwind y Astro, y configura
@@ -109,16 +108,17 @@ en el `Dockerfile` afecta a ambos y hay que reconstruir.
 
 | Servicio | Imagen | Puertos | Notas |
 |---|---|---|---|
-| `ferris` | `ferris-dev` (build local) | `8000`, `4321` | Shell de desarrollo; `RUST_BACKTRACE=1` |
-| `postgres` | `postgres:17-alpine` | `5432` | Usuario, contraseña y base `ferris`; volumen `postgres-data` |
-| `redis` | `redis:7-alpine` | `6379` | Sin persistencia (`--save "" --appendonly no`) |
+| `ferris` | `ferris-dev` (build local) | `127.0.0.1:8000`, `127.0.0.1:4321` | Shell de desarrollo; `RUST_BACKTRACE=1` |
+| `postgres` | `postgres:17-alpine` | `127.0.0.1:5432` | Usuario, contraseña y base `ferris`; volumen `postgres-data` |
+| `redis` | `redis:7-alpine` | `127.0.0.1:6379` | Sin persistencia (`--save "" --appendonly no`) |
 
 `postgres` y `redis` declaran `healthcheck`, así que `docker compose ps` muestra
 `healthy` cuando aceptan conexiones. `docker compose up -d postgres redis` los
 arranca sin levantar el servicio de desarrollo.
 
 Los puertos del servicio `ferris` solo se publican al usar `docker compose up` o
-`docker compose run --service-ports`; un `run` normal no los mapea.
+`docker compose run --service-ports`; un `run` normal no los mapea. Están
+atados a loopback a propósito: el servidor de desarrollo no tiene TLS.
 
 ## Diagnóstico
 
@@ -133,7 +133,8 @@ docker compose ps
 docker compose images
 
 # Versiones realmente disponibles dentro del contenedor
-docker compose run --rm ferris bash -lc 'id && rustc -V && cargo -V && node -v'
+docker compose run --rm ferris bash -lc \
+  'id && rustc -V && cargo -V && bun --version'
 
 # Logs de un servicio
 docker compose logs --tail=100 postgres
@@ -146,9 +147,9 @@ reconstruye sin caché:
 docker compose build --no-cache
 ```
 
-Es lento (recompila `wasm-bindgen-cli`, `cargo-leptos` y `wasm-tools`); úsalo
-como último recurso. Un `docker compose build` normal basta cuando cambia el
-`Dockerfile` o los argumentos de UID/GID.
+Es lento (recompila `wasm-bindgen-cli`, `wasm-tools` y las dependencias del
+sistema); úsalo como último recurso. Un `docker compose build` normal basta
+cuando cambia el `Dockerfile` o los argumentos de UID/GID.
 
 :::tip[Errores de permisos]
 Si aparecen ficheros de otro propietario, comprueba `id` dentro del contenedor y
@@ -161,10 +162,11 @@ los ficheros afectados desde el host. No ejecutes comandos como `root` para
 
 Docker Desktop ejecuta el motor en una máquina virtual, lo que cambia dos cosas:
 
-- **Rendimiento del bind mount.** `target/` contiene decenas de miles de
-  ficheros; en un montaje compartido, los enlaces y las lecturas son más lentos
-  que en Linux. Mantén el checkout en el sistema de ficheros nativo (no en una
-  carpeta sincronizada por la nube) y no muevas `target/` fuera del proyecto.
+- **Rendimiento del bind mount.** `target/`, `node_modules/` y `dist/` contienen
+  decenas de miles de ficheros; en un montaje compartido, los enlaces y las
+  lecturas son más lentos que en Linux. Mantén el checkout en el sistema de
+  ficheros nativo (no en una carpeta sincronizada por la nube) y no muevas
+  `target/` fuera del proyecto.
 - **Recursos.** Asigna al motor Docker suficiente memoria y CPU; la suite de
   tests y los enlaces de Rust son intensivos. Si el motor mata procesos, sube el
   límite antes de culpar al código.
@@ -190,6 +192,10 @@ docker compose run --rm ferris rm -rf target/wasm32-unknown-unknown
 # O un perfil completo
 docker compose run --rm ferris rm -rf target/debug
 ```
+
+Los artefactos del Desk (`ferris-desk-web/dist`, `pkg/`, `node_modules/`) son
+salida de build: se pueden borrar y regenerar con `bun run build` y
+`sh ferris-desk-web/scripts/build-wasm.sh`.
 
 Para el entorno:
 

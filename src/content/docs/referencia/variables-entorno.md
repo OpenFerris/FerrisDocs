@@ -83,12 +83,31 @@ se aplica a medias.
 
 | Variable | Efecto | Default |
 |---|---|---|
-| `FERRIS_PRINT_TEMPLATE_DIR` | Raíz de la que cuelgan las carpetas `template_dir` de los `Print Format`; habilita `{% include %}`, `{% extends %}` y los `read()` de Typst | `templates/print` si existe; si no, solo plantillas inline |
+| `FERRIS_PRINT_TEMPLATE_DIR` | Raíz de la que cuelgan las carpetas `template_dir` de los `Print Format`; habilita `{% include %}`, `{% extends %}` y los `read()`/`image()` de Typst | `templates/print` si existe; si no, solo plantillas inline |
 | `FERRIS_PRINT_FONT_DIR` | Directorio con fuentes extra para Typst | solo las incluidas |
+
+`FERRIS_PRINT_TEMPLATE_DIR` **solo** resuelve el `template_dir` declarado en cada
+`Print Format`. No hay rutas de logo ni de cabecera/pie: el motor únicamente
+resuelve plantillas y no pinta watermark.
 
 El servidor valida la raíz al arrancar (`ferris-print` falla en `boot` si no es
 legible) y cada formato resuelve su subcarpeta relativa sin permitir `..`, rutas
 absolutas ni symlinks fuera de la raíz.
+
+## Desk (SPA)
+
+El Desk de producto es un bundle estático de Solid: `index.html`, `assets/` con
+hash y `pkg/*.wasm`. El rol `web` lo sirve y **nunca** renderiza una ruta de
+documento en el servidor.
+
+| Variable | Efecto | Default |
+|---|---|---|
+| `FERRIS_DESK_DIR` | Directorio del bundle que sirve el rol `web`; debe contener un `index.html` legible | se resuelve por orden: `FERRIS_DESK_DIR`, `./desk`, `ferris-desk-web/dist` (relativo y junto al binario compilado) y `FERRIS_HOME`/`FERRIS_DATA_DIR` + `ferris-desk-web/dist` |
+
+Un bundle ausente es un aviso de arranque, no una caída: la API sigue
+respondiendo y cada ruta del navegador explica qué falta. Una ruta con extensión
+que no existe (un `.js`, un `.wasm`) es un `404`, nunca el `index.html`; el resto
+de rutas del cliente reciben la entrada de la SPA.
 
 ## TLS, mTLS y PKI
 

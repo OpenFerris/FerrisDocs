@@ -1,148 +1,129 @@
 ---
 title: Listas y tablas
-description: ListView sobre ViewCore, columnas y filtros por metadata, orden, paginación con scroll virtual, selección múltiple y engagement.
+description: La lista sobre el núcleo wasm, columnas y filtros por metadata, la tabla virtual, la selección múltiple y las vistas de colección.
 ---
 
 La lista es la vista índice de un DocType (`/desk/:module/:doctype`). Todo lo que
-muestra sale de la metadata: columnas, filtros rápidos, campos de filtro
-avanzado y modos de vista.
+muestra sale de la metadata: columnas, filtros rápidos, campos del filtro
+avanzado y modos de vista. La página no filtra ni ordena en memoria: manda los
+comandos al núcleo y pinta la `ListView` que vuelve.
 
 ## Composición
 
 ```text
-ListView (views/list_view.rs)
-  └── ListService (views/services/list_service.rs)
-        └── ViewCore + ViewService (views/services/view_core.rs)
-              └── DocStore  (SSR en proceso | cliente REST)
+ListPage (pages/ListPage.tsx)
+  ├── use-list-view        handle del core: list_open, comandos, efectos, vista guardada
+  ├── ListToolbar          filtros rápidos, columnas, orden, importar/exportar
+  ├── ListTable            cabecera sticky + cuerpo virtualizado
+  └── ListBanners          error, lote en curso, fallo de lote
 ```
 
-`ListService` añade solo lo que tiene sentido en una tabla: orden por columna,
-visibilidad de columnas, filtros rápidos y engagement. **No** reimplementa la
-carga, el filtrado ni la selección: eso vive en `ViewCore` y se alcanza por el
-trait `ViewService`.
-
-```rust
-pub struct ListService {
-    pub core: ViewCore,
-    pub order_by: RwSignal<String>,          // "creation desc"
-    pub visible_cols: RwSignal<HashSet<String>>,
-    pub quick_filters: RwSignal<Vec<Filter>>,
-    pub only_liked: RwSignal<bool>,
-    pub engagement: RwSignal<EngagementPage>,
-    pub all_columns: Memo<Vec<Column>>,
-    pub visible_columns: Memo<Vec<Column>>,
-    pub standard_filters: Memo<Vec<Column>>,
-    // …
-}
-```
-
-Los filtros rápidos y los avanzados son señales **distintas** a propósito: uno no
-borra al otro. Ambos se persist en la vista guardada (`SavedView`).
+El núcleo (`ferris-desk-core`) posee la máquina de estados: `list_open` recibe la
+metadata y la primera página; `list_dispatch` recibe los comandos (`SetFilters`,
+`SetQuickFilters`, `SetOrder`, `Select`, `LoadMore`, …) y devuelve `ListView` más
+los efectos. El ejecutor (`lib/effects.ts`) hace las peticiones y le devuelve el
+resultado como el comando que el reducer espera.
 
 ## Columnas por metadata
 
-`all_columns` viene de `list_columns(meta)`; `visible_columns` filtra por el
-conjunto guardado. Sin nada guardado, el conjunto está vacío y se muestran las
-columnas por defecto de la metadata (`in_list_view`). El menú **Columnas**
-(`ListColumnPicker`) es su único escritor: materializa el «todas» implícito antes
-de ocultar una y nunca deja la tabla sin columnas. El orden por defecto es
-`creation desc`: una lista que arranca en orden de creación descendente es la que
-el usuario espera tras crear algo.
+`list_columns(meta)` propone las columnas y la lista guardada decide cuáles se
+ven. Sin nada guardado se usan las de `in_list_view`.
 
-`split_order("creation desc")` devuelve `("creation", true)`; sin dirección,
-ascendente. El orden se envía al motor en el `ListParams`, nunca se aplica en
-memoria sobre la página cargada.
+- El menú **Columnas** (`ColumnPicker`) es el único escritor: materializa el
+  "todas" implícito antes de ocultar una y nunca deja la tabla sin columnas.
+- El orden por defecto es `creation desc`; el orden viaja al servidor en la
+  petición, no se aplica sobre la página ya cargada.
+- El ancho de cada columna se mide una vez y se convierte en una plantilla
+  `minmax(<medido>px, 1fr)`. Cabecera y filas reciben **la misma** plantilla: con
+  `max-content` cada grid resolvería por su cuenta y la tabla se desalinearía en
+  un móvil. La primera columna se limita en móvil para que el título siga
+  visible.
 
 ## Filtros
 
-| Origen | Dónde se edita | Persistencia |
+| Origen | Dónde se edita | Qué los guarda |
 |---|---|---|
-| Filtros rápidos | fila sobre la tabla (`ListQuickFilters`) | `ListExtra.quick_filters` |
-| Filtro avanzado | agrupador (`ListFilterGroup`) | `SavedView::filters` |
-| Orden | menú de columna (`ListOrderByGroup`) | `ListExtra.order_by` |
-| Solo favoritos | corazón de la cabecera | estado de sesión |
+| Filtros rápidos | fila sobre la tabla (`QuickFilters`) | la vista guardada |
+| Filtro avanzado | panel con borrador y "Apply filters" (`FilterBuilder`) | la vista guardada |
+| Orden | menú de columna (`OrderBy`) | la vista guardada |
+| Solo favoritos | corazón de la cabecera | estado de la sesión |
 
-Los campos que ofrece el constructor avanzado son
-`filter_fields(meta)`; los rápidos son `standard_filter_fields(meta)` más los
-`Select`/`Check` del DocType. Un campo que la metadata no declare no aparece.
+Rápidos y avanzados son estados **distintos** a propósito: aplicar uno no borra
+el otro. El borrador del avanzado existe para que una fila a medio escribir no
+llegue al core; solo se envía al aplicar. Los operadores son los siete del
+contrato: `equals`, `like`, `in`, `gt`, `gte`, `lt` y `lte`, con el flag `or`
+para empezar un grupo nuevo.
 
-:::tip
-Cada cambio de filtro entra en el mismo `ListParams` que la paginación, así que
-filtrar **resetea** la página: pedir "página 3 del filtro nuevo" devolvería filas
-de otro conjunto.
-:::
+Un cambio de filtro entra en la misma petición que la paginación, así que
+filtrar **resetea** la página: "página 3 del filtro nuevo" devolvería filas de
+otro conjunto.
+
+La vista guardada (orden, columnas y filtros) se persiste en el almacén local
+con la clave `ferris.view.<module>.<doctype>.<view>` y se restaura al abrir.
 
 ## Paginación y scroll virtual
 
-`LIST_PAGE_SIZE` es 20. La tabla (`components/views/list/table.rs`) virtualiza el
-cuerpo: solo construye las filas alrededor del viewport, y al acercarse al final
-del conjunto cargado pide la página siguiente.
-
+- La tabla virtualiza el cuerpo (`lib/virtual.ts`): solo construye las filas
+  alrededor del viewport y, al acercarse al final del conjunto cargado, pide la
+  página siguiente.
 - La cabecera es sticky y queda **fuera** de la ventana virtual.
-- `LOAD_MORE_THRESHOLD` (4 filas) da el margen de antelación para que el append no
-  se note.
-- El scroll se lee con `use_virtual_scroll`, que expone `start_index`/`end_index`
-  como señales.
+- El total y la página se leen de la respuesta (`rows`, `total`). No se cuentan
+  filas en el cliente.
 
-El total y la página se leen del `ApiResponse` del servidor (`rows`, `total`). No
-se cuentan filas en el cliente.
+## Selección y operaciones masivas
 
-## Selección y acciones masivas
+La selección es un conjunto de nombres. Con filas marcadas, la barra ofrece:
 
-La selección es un conjunto de nombres; las acciones se publican en la top bar
-como `TopBarAction` y, cuando hay filas marcadas, en el menú de selección
-(`SelectionMenuSpec`):
+- **recargar** la página actual (una consulta nueva, no un `location.reload()`);
+- **exportar** la página o la selección con las columnas visibles, si el DocType
+  declara `allow_export`;
+- **importar** desde CSV o JSON (`DataImportDialog`), si declara `allow_import`;
+- **actualizar en bloque** (`BulkUpdateDialog`, `POST /api/data/bulk-update/{doctype}`);
+- **eliminar** la selección, con confirmación.
 
-- **recargar** la página actual;
-- **exportar** la página cargada o solo la selección (con las columnas visibles);
-- **eliminar** la selección, con diálogo de confirmación;
-- acciones adicionales declaradas por plugins en `list.toolbar.bulk`.
-
-Los `Callback` de esas acciones se crean **en el cuerpo del componente**, una sola
-vez. Un `Callback` creado dentro del efecto que publica la barra pertenece a la
-arena de esa ejecución: en el siguiente re-render, el botón visible apuntaría a un
-valor muerto.
+Importar y actualizar son operaciones **del servidor**: la UI manda el lote y el
+servidor autoriza fila a fila y devuelve un informe con los fallos. La UI no
+escribe en bucle ni reintenta por su cuenta. Los diálogos se cargan con `lazy()`
+para no meter sus editores en el chunk de la lista.
 
 ## Engagement
 
-`engagement` trae en **una** petición el estado de "me gusta" y el número de
-comentarios de todas las filas visibles (`DocStore::engagement`). Pedirlo por fila
-sería un N+1 sobre la tabla entera. El corazón de la cabecera filtra por
-`only_liked`.
+Los "me gusta" y los comentarios se piden **una vez por página** a
+`POST /api/engagement/{doctype}` con los nombres recién cargados; un append pide
+solo el sufijo. Pedirlo por fila sería un N+1 sobre la tabla entera. El corazón
+solo refleja el resultado que devuelve el servidor.
 
 ## Estados
 
 Toda lista pinta tres estados y no los confunde:
 
-1. **cargando** — `ListLoadingSkeleton`, que es también lo que el SSR deja hasta
-   que el cliente resuelve;
-2. **vacío** — `ListEmptyBlock`, que distingue "no hay documentos" de "el filtro
-   no devuelve nada";
-3. **error** — `ListErrorBanner` con el mensaje del servidor y un reintento.
+1. **cargando** — `ListSkeleton`, con `role="status"` y texto para lectores;
+2. **vacío** — distingue "no hay documentos" de "el filtro no devuelve nada";
+3. **error** — banner con el mensaje del servidor y un reintento real.
 
-`loading` arranca en `true`: si empezara en `false`, la primera pasada
-de hidratación pintaría el estado vacío donde el servidor reservó el skeleton y la
-estructura saltaría al hidratar.
-
-## Slots
-
-| Slot | Uso |
-|---|---|
-| `list.before_table` | banners o barras sobre el resultado |
-| `list.toolbar.bulk` | acciones masivas de la app |
-| `list.row.actions` | acciones por fila (`data-row` con el nombre) |
+`loading` empieza en `true`: una lista que arranca en "vacío" y salta a filas
+parpadea y, en una ruta con `restore`, pisa la selección restaurada.
 
 ## Otras vistas de colección
 
-- `KanbanView`: agrupa por un campo `Select` multi-valor de la metadata. Mover una
-  tarjeta **espera** la escritura y solo después recarga; un `docstatus` no se
-  mueve por `update`, así que ese grupo sale de solo lectura.
-- `CalendarView`: agrupa por el campo de fecha declarado (`date_field`), con
-  fallback a `creation` y un aviso cuando ocurre.
-- `ReportView`: filtros declarados en el informe y tabla de resultados.
+El mismo DocType y el mismo módulo, una URL por modo; el conmutador de la barra
+solo ofrece los modos que la definición enciende.
 
-Ninguna de las tres codifica un DocType: el `:doctype` de la ruta y su metadata lo
-deciden todo.
+- **Kanban** (`/kanban/:doctype` o `/desk/:module/:doctype/kanban`): agrupa por
+  un campo `Select`; mover una tarjeta espera la escritura y solo después
+  recarga. Un `docstatus` no se mueve por `update`, así que ese grupo sale de
+  solo lectura.
+- **Calendario** (`/calendar[/:doctype]`): agrupa por el campo de fecha
+  declarado, con `creation` como fallback y un aviso cuando ocurre.
+- **Árbol** (`/tree/:doctype`): exige `is_tree` y un `tree_parent_field` que sea
+  `Link` al mismo DocType; sin esa configuración lo dice, no dibuja un árbol
+  vacío.
+- **Gantt** (`/gantt/:doctype`): barras sobre las fechas declaradas.
+- **Informe** (`/report/:name` y el modo `report`): filtros declarados y tabla de
+  resultados; los informes de script se ejecutan en el servidor con Rhai.
+
+Ninguna codifica un DocType: el `:doctype` de la ruta y su metadata lo deciden
+todo.
 
 Siguiente: [Dashboards y widgets](/frontend/dashboards-y-widgets/) y la
 [receta de listas](/guias/listas-y-vistas/).

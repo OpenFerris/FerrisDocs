@@ -88,8 +88,8 @@ No construye SQL ni decide permisos.
 
 ## 4. `DocStore`: metadata efectiva y contexto
 
-`DocStore` vive en `ferris-api/src/store/` y es la fachada que también usa el
-puente SSR. Antes de tocar el motor:
+`DocStore` vive en `ferris-api/src/store/` y es la fachada que usan los
+handlers REST y los módulos nativos. Antes de tocar el motor:
 
 1. `validate_doctype` y `validate_name` validan los parámetros de ruta.
 2. `effective_meta(pool, doctype)` toma la metadata del registro y le aplica, en
@@ -148,26 +148,35 @@ Un `4xx` conserva su mensaje, porque describe la entrada del llamante. Un `5xx`
 **no**: se registra en el log con el error completo (SQL, rutas, tablas) y la
 respuesta dice solo `internal error`.
 
-## 8. SSR vs hydrate
+## 8. Las superficies que consumen la API
 
-El Desk consume los mismos datos por dos caminos y una sola definición:
+Hay dos consumidores y ninguno comparte proceso con el motor:
 
 ```text
-SSR      : petición HTTP → web_auth_guard → Leptos → DocStore::Server ─┐
-                                                                        ├─▶ effective_meta / DocumentEngine
-hydrate  : navegador → DocStore::Client → /api/doctype/meta, /api/resource┘
+Desk (SPA Solid)  : navegador → effects.ts → /api/doctype/meta, /api/resource ─┐
+CMS / portal      : navegador → ferris-server::cms_page → ferris-website ──────┤
+                                                                               ├─▶ DocStore → effective_meta / DocumentEngine
+                                                                               ┘
 ```
 
-- `web_auth_guard` envuelve todo el router del Desk: una `/desk/...` sin sesión
-  responde `302 /login?next=…`, y un `/login` ya autenticado vuelve al desk.
-  También resuelve el usuario para que el SSR pinte la identidad real.
-- Las vistas no llaman a `fetch` ni a `reqwest`: usan la fachada
-  `ferris-web/src/api/store.rs` (`DocStore::Server` o `DocStore::Client`). Eso es
-  lo que mantiene la paridad: si el servidor y el navegador hablaran por caminos
-  distintos, una pantalla podría autorizar distinto que la otra.
-- `effective_dyn_meta` es la función que usan el handler
-  `GET /api/doctype/meta/{doctype}` y el puente SSR, así que ambos reciben el
-  mismo payload byte a byte.
+- **El Desk es un SPA.** `ferris-desk-web` se sirve como estático (`index.html`,
+  `assets/` y `pkg/*.wasm`); la ruta la resuelve el router del navegador. Todo
+  dato pasa por `/api`, y la única superficie de red es
+  `ferris-desk-web/src/lib/effects.ts`: una vista despacha un comando, el núcleo
+  wasm decide y el efecto ejecuta el `fetch`. El SPA nunca habla con la base ni
+  con el motor.
+- **El CMS público lo sirve `ferris-website`.** Una `Web Page`/`Web Form`
+  publicada se resuelve en el catch-all de `pages.rs`: el `html` almacenado se
+  sirve tal cual (con el nonce CSP), un `Web Page` sin `html` cae a
+  `main_section` saneado, y el `POST` de un formulario crea **un** documento con
+  el motor. Una página en borrador es `404`, nunca un preview.
+- **La misma metadata y el mismo motor.** `GET /api/doctype/meta/{doctype}` y
+  la escritura del SPA pasan por `DocStore`; un formulario público con sesión
+  usa `DocStore::create`, y uno de invitado `effective_meta` + `DocumentEngine`
+  con `allow_anonymous` (solo `Lead`/`Contact`). Las reglas y el payload son
+  los mismos; lo que cambia es quién autoriza: el SPA lleva sesión y CSRF, y el
+  formulario público pasa por ruta → rate limit → cuerpo → CSRF → autorización
+  → motor.
 
 ## 9. Por qué una sola ruta para tipado y dinámico
 
