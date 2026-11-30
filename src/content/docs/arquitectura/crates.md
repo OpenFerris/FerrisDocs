@@ -139,10 +139,15 @@ macro genera el *literal*, el schema define el *tipo* y el registro lo publica.
 Cada vertical es opcional y aporta una feature Cargo con su nombre en
 `ferris-server` y `ferris-cli`: `email`, `files`, `print`, `report`,
 `integrations`, `wasm` (más `api`, `web`, `cms`, `realtime`, `jobs`, `scheduler` y
-el alias `full`). Un binario sin la feature no tiene el rol ni las rutas:
-`features.search = true` en la config de un build sin `search` no enciende nada, y
-un gate de `[features]` sobre un binario sin esa feature falla en el arranque con
-un mensaje que pide recompilar.
+el alias `full`). Un binario sin la feature no tiene el rol ni las rutas, y un
+gate de `[features]` sobre un binario sin esa feature falla en el arranque con un
+mensaje que pide recompilar.
+
+`search` y `webhooks` no son features de Cargo: son flags de ejecución de
+`[features]` cuyo código siempre se enlaza. `search = false` desmonta
+`/api/search` en runtime; no existe un `--features search` que compilar. La
+matriz completa está en [features](/configuracion/features/) y
+[features del host](/referencia/host-features/).
 
 `ferris-scheduler` y `ferris-email` implican `jobs`, porque ambos corren sobre la
 cola. `ferris-report` y `ferris-server` implican además `ferris-script`, que solo

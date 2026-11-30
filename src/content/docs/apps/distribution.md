@@ -146,12 +146,16 @@ delete = true
 
 [[permissions]]
 doctype = "Task"
-role = "All"       # todos los visitantes, incluidos los anónimos
+role = "All"       # todo llamante autenticado
 read = true
 ```
 
 Los derechos que no nombres valen `false`; `All` es el rol especial que el
-motor traduce a «todo el mundo». `ferris site install-app` aplica el fichero a
+motor traduce a «todo llamante autenticado». `Guest` es una fila aparte y solo
+se evalúa cuando el contexto presenta explícitamente `User::guest()`; los
+caminos `allow_anonymous` conservan su propio opt-in y no se abren a todo.
+`System Manager` y `Administrator` tienen bypass explícito, y todo
+`SystemUser` recibe automáticamente `Desk User`. `ferris site install-app` aplica el fichero a
 la **base de datos de ese sitio** con upsert, así que reinstalar es idempotente
 y quitar una entrada del fichero no revoca el permiso ya concedido: revocar es
 una acción explícita del operador (`ferris role-permissions delete`).

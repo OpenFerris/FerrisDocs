@@ -118,7 +118,9 @@ su valor es un array de objetos.
 `Attach`, `Attach Image`, `Attachment Gallery`, `Image`, `File`, `Signature`,
 `Barcode`, `Geolocation`.
 
-`Attach`/`Attach Image` exigen una cadena (ruta o URL de fichero). `Signature`
+`Attach`/`Attach Image` exigen una cadena (ruta o URL de fichero). `Image` no
+guarda un valor propio: muestra el fichero del campo que nombra `options` y es de
+solo lectura. `Signature`
 exige un data URL base64 (`data:<mime>;base64,…`). `Geolocation` espera una
 geometría o *feature collection* GeoJSON, y acepta también `"lat,lon"`.
 `Attachment Gallery` no es un input: los ficheros viven en el gestor de archivos.

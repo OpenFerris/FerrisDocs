@@ -67,6 +67,29 @@ sqlite3 /srv/ferris/mi-app.db "VACUUM INTO '/backup/mi-app-$(date +%F).db'"
 Copiar el `.db` con `cp` mientras el proceso escribe puede producir un fichero
 inconsistente. Usa `.backup`, `VACUUM INTO` o detén el proceso.
 
+### Backup integrado (solo SQLite)
+
+`ferris backup` hace un snapshot consistente con `VACUUM INTO`, copia los
+ficheros y el config, y escribe checksums en `manifest.json`:
+
+```bash
+ferris backup                    # backups/<YYYYMMDDTHHMMSSZ>/
+ferris backup --out /srv/backups
+ferris backup --verify /srv/backups/20260101T000000Z
+ferris restore --from /srv/backups/20260101T000000Z --yes
+```
+
+El directorio es el mismo que publica el servidor en
+`GET /backups/<backup>/<artifact>`. Solo `manifest.json` y `database.sqlite` son
+descargables, solo para `System Manager`/`Administrator`, y la ruta no admite
+`..`, nombres fuera del patrón de fecha ni ficheros arbitrarios. El servidor lee
+`FERRIS_BACKUPS_DIR` (por defecto `./backups`, relativo al directorio del
+proyecto); no crea ni modifica backups.
+
+No hay que exponer `backups/` con el proxy: la ruta del servidor ya aplica la
+autorización y `Cache-Control: private, no-store`. `config/ferris.toml` queda
+fuera de la lista blanca porque puede contener credenciales.
+
 ## Ficheros y objetos
 
 Con store local:

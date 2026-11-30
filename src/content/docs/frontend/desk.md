@@ -75,12 +75,13 @@ dueña del resto de la barra.
   real: al moverse con el teclado o con los botones ← / → se llega al mismo
   resultado que arrastrando.
 - **Una página de workspace** (`/workspace/:name`) es dato, no esquema:
-  `GET /api/workspace/{name}` devuelve flags, roles y las seis tablas de bloques
-  (`shortcuts`, `links`, `charts`, `number cards`, `quick lists`, `custom`).
-  Cada bloque pinta lo que declara su documento y, si el destino no existe, lo
-  dice en vez de inventar una serie. `PUT` guarda, `DELETE` borra una página no
-  estándar y `POST /api/workspace/{name}/reset` reaplica la declaración de la
-  app.
+  `GET /api/workspace/{name}` devuelve flags, roles y un objeto `blocks` con las
+  claves `links`, `shortcuts`, `charts`, `number_cards`, `quick_lists` y
+  `custom_blocks`. Cada bloque pinta lo que declara su documento y, si el destino
+  no existe, lo dice en vez de inventar una serie. `PUT` guarda (acepta tanto el
+  objeto `blocks` como las tablas planas `shortcuts`/`links`/…, que se normalizan
+  dentro), `DELETE` borra una página no estándar y
+  `POST /api/workspace/{name}/reset` reaplica la declaración de la app.
 
 `ferris-api` reconstruye `Workspace.content` desde las tablas hijas en cada
 escritura: el `content` que se lee es una caché, no un blob que se edite a mano.

@@ -26,8 +26,16 @@ todavía tiene que tomar.
   limpia.
 - Máximo de 5 sesiones concurrentes por usuario; un login extra se rechaza, no
   expulsa a la anterior.
-- Política de contraseñas configurable: longitud mínima y las clases
-  mayúscula/minúscula/dígito/símbolo.
+- Política de contraseñas configurable: longitud mínima, las clases
+  mayúscula/minúscula/dígito/símbolo y `password_min_score` (0–4, heurística
+  local de palabras comunes, repeticiones y variedad). `GET
+  /api/auth/password-policy` publica el umbral; la política se edita en
+  `[auth]`, no en el Desk.
+- LDAP opcional en `LDAP Settings`: bind directo con la contraseña enviada o
+  bind de servicio y búsqueda, `ldap://`/`ldaps://`, StartTLS y timeout. Es
+  **fail-closed**: un bind rechazado no cae a la contraseña local salvo que
+  `allow_local_fallback` esté encendido. Los roles no se copian del directorio
+  a una cuenta existente.
 - MFA TOTP opcional, con activación en dos pasos y **re-autenticación por
   contraseña** en `enable`/`activate`/`disable`.
 - Recuperación de contraseña, verificación de correo e invitaciones con tokens
@@ -199,7 +207,7 @@ lo verifica contra esa CA. Con `require_client_cert = true`, lo exige.
 |---|---|
 | App WASM | Mundo propio, capacidades, deadline de CPU, sin acceso al host. |
 | Petición | Sesión o certificado; permisos por DocType y rol. |
-| Ficheros | ACL por fichero; descargas firmadas con expiración y HMAC. |
+| Ficheros | ACL por fichero; `/private/files/<path>` con sesión y ACL; descargas firmadas con expiración y HMAC; `/backups/*` solo para administradores. |
 | Proceso | Una base de datos por proceso. |
 
 :::danger[Multi-tenant]

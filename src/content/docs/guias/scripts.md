@@ -11,7 +11,7 @@ servidor**. No hay intérprete de Python ni de JavaScript de servidor, y
 
 | Pieza | Lenguaje | Dónde corre | Para qué |
 |---|---|---|---|
-| `Client Script` | JavaScript | navegador, con la sesión del usuario | ajustar el formulario al abrirlo |
+| `Client Script` | JavaScript | navegador, con la sesión del usuario | ajustar y validar el formulario antes de guardar |
 | `Server Script` | Rhai | servidor, hooks del motor y `/api/method` | reaccionar a eventos y publicar métodos |
 | `Script Report` | Rhai + SQL de solo lectura | servidor, en un hilo de bloqueo | informe con consulta y proyección propias |
 
@@ -54,14 +54,35 @@ export default async function (ferris) {
 
 y se importa como **módulo blob** con `import()`; la URL se revoca en
 `finally`. No se usa `eval` ni `new Function`: la CSP admite `blob:` para este
-caso y sigue sin `unsafe-eval` de JavaScript. Si la ruta cambia durante la carga
-o la ejecución, la carga se marca como obsoleta y no escribe en el formulario
-siguiente. Un script que lanza se registra en la consola con su `name` y se
-salta; el documento sigue siendo usable.
+caso y sigue sin `unsafe-eval` de JavaScript.
 
-No hay eventos por campo ni por ciclo de vida. Un comportamiento que necesite
-`Before Save` pertenece a `Server Script`; una operación reutilizable, a un
-método de app WASM.
+El cuerpo del script es su **`onload`**: corre una vez al abrir el formulario.
+Para reaccionar después, el script registra manejadores con `ferris.on`:
+
+| Evento | Cuándo | Efecto de un `false` o un error |
+|---|---|---|
+| `validate` | al pulsar Guardar, antes de la petición | detiene el guardado y muestra el mensaje |
+| `before_save` | después de `validate`, antes de la petición | detiene el guardado y muestra el mensaje |
+| `after_save` | tras un guardado correcto, con el documento que devolvió el servidor | se registra en consola; no revierte nada |
+| `refresh` | al releer el documento (`ferris.refresh()`, recarga de la barra o refresco tras guardar) | se registra en consola |
+
+Los manejadores corren en orden de registro. Un `validate` o `before_save`
+que devuelve `false`, que llama a `ferris.abort("mensaje")` o que lanza un error
+impide la petición y pinta el mensaje en un toast; los manejadores posteriores
+de ese evento no corren. Un error en `after_save` o `refresh` se captura y se
+registra, porque ya no hay escritura que detener. Un script que falla al
+importarse o al ejecutarse se registra con su `name` y se salta; el documento
+sigue siendo usable y sus manejadores parciales se dan de baja.
+
+Cada apertura tiene su propio registro de manejadores. Si la ruta cambia
+durante la carga, la ejecución o un guardado, el registro anterior se descarta:
+un script de la pantalla anterior no escribe ni bloquea la siguiente. `onload`
+y los eventos son código del navegador, no una API de servidor: el servidor
+sigue validando y autorizando cada escritura.
+
+No hay eventos por campo. Un comportamiento que dependa de la base de datos o
+de otros documentos pertenece a `Server Script`; una operación reutilizable, a
+un método de app WASM.
 
 ### La API `ferris`
 
@@ -70,14 +91,19 @@ método de app WASM.
 | `doc` | instantánea de solo lectura del documento almacenado |
 | `get_value(field)` | texto del campo, o el flag booleano de un `Check`; un campo inexistente devuelve vacío |
 | `set_value(field, value)` | escribe por los comandos del core del formulario; un campo desconocido avisa y no escribe |
-| `refresh()` | relee el documento con la recarga del formulario |
+| `refresh()` | relee el documento con la recarga del formulario; dispara `refresh` |
 | `call(method, params)` | `POST /api/method/{method}`; devuelve `null` si falla |
+| `on(event, handler)` | suscribe a `validate`, `before_save`, `after_save` o `refresh`; devuelve la función para desuscribirse |
+| `off(event, handler)` | quita un manejador registrado |
+| `abort(message)` | lanza y detiene el guardado desde `validate`/`before_save`; el texto llega al usuario |
 | `notify(level, message)` | toast del Desk: `info`, `success`, `warning` o `error` |
 | `log(message)` | consola del navegador, etiquetada con el nombre del script |
 
 El script se ejecuta como función `async`, así que puede usar `await` en el
-nivel superior. Las escrituras pasan por el reducer del formulario: no mutar
-`doc` directamente.
+nivel superior. Los manejadores reciben el documento del momento del evento
+(la respuesta del guardado en `after_save`, la lectura nueva en `refresh`); para
+el valor actual de un campo se usa `get_value`. Las escrituras pasan por el
+reducer del formulario: no mutar `doc` directamente.
 
 ```js
 // Client Script sobre el DocType Tarea
@@ -94,6 +120,33 @@ const resumen = await ferris.call("script.resumen_tarea", {
 if (resumen) {
   ferris.set_value("resumen", resumen.texto);
 }
+```
+
+```js
+// El mismo Client Script, ahora con el ciclo de guardado.
+ferris.on("validate", () => {
+  if (
+    ferris.get_value("prioridad") === "Alta" &&
+    ferris.get_value("responsable") === ""
+  ) {
+    ferris.abort("Una tarea de prioridad alta necesita responsable.");
+  }
+});
+
+ferris.on("before_save", (doc) => {
+  // Devolver false también detiene el guardado, sin mensaje propio.
+  if (doc.docstatus === 1) {
+    return false;
+  }
+});
+
+ferris.on("after_save", (doc) => {
+  ferris.notify("success", `Tarea ${doc.name} guardada.`);
+});
+
+ferris.on("refresh", () => {
+  ferris.log("documento releído");
+});
 ```
 
 :::caution[No es un sandbox]
@@ -115,7 +168,7 @@ una fila `API`.
 
 | `event_type` | Punto del motor | Cuándo |
 |---|---|---|
-| `Before Insert` | `BeforeInsert` | alta, antes de validar y escribir |
+| `Before Insert` | `BeforeInsert` | alta, después de `BeforeValidate` y antes de la validación de esquema |
 | `After Insert` | `AfterInsert` | alta ya escrita |
 | `Before Save` | `BeforeSave` + `BeforeInsert` | edición; también rodea el alta |
 | `After Save` | `AfterSave` + `AfterInsert` | edición; también rodea el alta |
@@ -124,7 +177,7 @@ una fila `API`.
 | `Before Cancel` | `BeforeCancel` | antes de cancelar |
 | `After Cancel` | `OnCancel` | cancelación aplicada |
 | `Before Delete` | `BeforeDelete` | antes de borrar |
-| `After Delete` | `OnTrash` | después de borrar |
+| `After Delete` | `OnTrash` | después de borrar; el motor emite después `AfterDelete` para hooks Rust/WASM |
 
 Frappe trata `Before Save`/`After Save` como el envoltorio de **toda** escritura,
 incluido el alta. Este motor emite puntos de inserción distintos, así que el
@@ -327,12 +380,15 @@ el motor le entrega. Un `Client Script` no es una frontera de seguridad: su
 | `404` en `/api/method/script.x` | la fila no está habilitada, se borró o no es de tipo `API` |
 | `404` en `/api/scripts/client/{doctype}` | el DocType no está registrado |
 | el script de cliente no hace nada | lanzó al importar o al ejecutar; mira la consola con su nombre |
+| el guardado no ocurre y sale un aviso | un `validate`/`before_save` devolvió `false`, llamó a `ferris.abort(...)` o lanzó |
+| `after_save` no actualiza el formulario | el servidor rechazó la escritura: el evento solo corre tras un guardado correcto |
 | una fila heredada se ignora | no compila; el catálogo la omite con un aviso |
 
 ## Qué usar en cada caso
 
-1. **Cambiar el formulario al abrirlo** (avisos, valores iniciales, un botón que
-   llama a un método): `Client Script`.
+1. **Cambiar el formulario al abrirlo y validarlo en el navegador** (avisos,
+   valores iniciales, un botón que llama a un método, un `validate` que bloquea
+   el guardado): `Client Script`.
 2. **Validar o mutar un documento en su ciclo de vida**: `Server Script` con
    `DocType Event`.
 3. **Publicar una operación pequeña como API**: `Server Script` con `API`; si
@@ -352,7 +408,10 @@ El formulario y sus efectos se explican en [Formularios](/guias/formularios/).
 - [ ] El script de evento no asume un usuario ni permisos de campo.
 - [ ] El `Script Report` declara `ref_doctype` y devuelve `columns`/`rows`.
 - [ ] La SQL de `query(sql)` es una sola sentencia de solo lectura.
-- [ ] El `Client Script` no muta `doc` y no usa `eval`.
+- [ ] El `Client Script` no muta `doc`, no usa `eval` y da de baja sus
+      manejadores cuando ya no aplican.
+- [ ] Un `validate`/`before_save` que bloquea explica el motivo con
+      `ferris.abort("…")`; el servidor sigue siendo la autoridad.
 - [ ] El autor tiene `System Manager`.
-- [ ] El script se probó abriendo el formulario, ejecutando el método o
-      lanzando el informe, no solo guardándolo.
+- [ ] El script se probó abriendo el formulario, guardando con y sin error,
+      ejecutando el método o lanzando el informe, no solo guardándolo.

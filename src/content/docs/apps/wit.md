@@ -39,8 +39,8 @@ que la app puede llamar y nueve exports que el host puede llamar.
 | `types` | vocabulario común: `error`, `capability`, `http-policy`, TLS, `route-auth` | — |
 | `data` | documentos, consultas, agregados, naming, metadatos y `call-method` | `docstore-read`, `docstore-write`, `schema` |
 | `schema` | declaración de un DocType completo desde JSON | `schema` |
-| `io` | HTTP saliente, streams, datagramas, DNS, `publish`, `notify` | `http`, `streams`, `streams-listen`, `udp`, `raw-sockets`, `dns-server`, `pubsub`, `notifications` |
-| `platform` | usuario, permisos, config, scheduler, PKI, procesos y detección de features | `config`, `scheduler`, `pki`, `process`, `threads` |
+| `io` | HTTP saliente, streams, datagramas, DNS, `publish`, `notify` (`email`, `push`, `in-app`, `webhook`, `sms`, `all`) | `http`, `streams`, `streams-listen`, `udp`, `raw-sockets`, `dns-server`, `pubsub`, `notifications` |
+| `platform` | usuario, permisos, config, caché efímera, scheduler, PKI, procesos y detección de features | `config`, `scheduler`, `pki`, `process`, `threads` (la caché no pide ninguna) |
 | `descriptor` | la forma tipada de `describe()` | — |
 
 Las interfaces se declaran siempre para que el contrato sea estático, pero un
@@ -149,6 +149,59 @@ Los puertos no se configuran por app: `port` `none`/`0` es inferido y
 UDP y TCP en el mismo puerto (53 por defecto). `platform::process-run` y
 `process-spawn` capturan `stdout`/`stderr` y aplican `timeout-ms` (`0` = sin
 límite); `cwd` es relativo a `/world` y no puede salir de él.
+
+## Caché efímera por app
+
+`platform` expone cuatro funciones de caché de texto. El namespace es la app:
+una clave escrita por una app es invisible para las demás y el host nunca
+devuelve el valor de otra. El valor es texto libre —JSON es el caso habitual— y
+el host no lo interpreta.
+
+```wit
+cache-get: func(key: string) -> result<option<string>, error>;
+cache-set: func(key: string, value: string, ttl-seconds: option<u32>) -> result<_, error>;
+cache-delete: func(key: string) -> result<bool, error>;
+cache-clear: func() -> result<_, error>;
+```
+
+Es **primordial**: está disponible desde que la app se instancia, como
+`current-user` o `features`, y no añade una variante al enum `capability` (un
+cambio de cable incompatible con los guests ya compilados). Su frontera es el
+namespace de la app más los topes, no un grant.
+**No es Redis.** Vive en la memoria del proceso del host, no se comparte entre
+procesos ni sobrevive a un reinicio; úsala para resultados memoizados y estado
+corto, nunca para datos que deban persistir o ser visibles desde otra instancia.
+
+| Límite | Valor | Al superarlo |
+|---|---|---|
+| clave | 256 bytes | `validation-failed` |
+| valor | 64 KiB | `validation-failed` |
+| `ttl-seconds` | 86 400 s (24 h); `none`/`0` = sin caducidad | `validation-failed` |
+| entradas por app | 1 024 | se descarta la más antigua |
+| bytes por app (clave + valor) | 4 MiB | se descarta la más antigua |
+
+La limpieza es perezosa: una lectura de una clave caducada la elimina, y cada
+escritura purga primero las caducadas de esa app. Cuando aun así no cabe, el host
+descarta la entrada más antigua, así que `cache-set` nunca falla por falta de
+espacio. `cache-delete` devuelve `true` solo si la clave existía y no había
+caducado; `cache-clear` vacía únicamente el namespace de quien llama.
+
+## DocTypes y campos virtuales
+
+Una app puede aportar el proveedor de un DocType o de un campo virtual sin una
+función WIT nueva. Declara el DocType con `"is_virtual": true` (o el campo con
+`"virtual": true`) y responde en `handle-request` a una ruta reservada:
+
+| Ruta reservada | Cuándo la llama el host |
+|---|---|
+| `virtual-call` | cada `list`/`get`/`count`/`create`/`update`/`delete` del DocType virtual |
+| `virtual-field` | cada lectura del campo virtual de `(doctype, field)` |
+
+El host registra el proveedor al cablear la app y rechaza un `route-id` que
+declare esos nombres. `count` debe ser el total real ignorando `limit`/`offset`;
+si no, la lista paginada mentiría en `total`. El detalle de la petición y la
+respuesta está en [DocTypes virtuales](/conceptos/doctypes-virtuales/) y
+[Campos virtuales](/conceptos/campos-virtuales/).
 
 ## Tipos fundamentales
 

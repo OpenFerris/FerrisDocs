@@ -182,6 +182,9 @@ La API `ferris` es pequeña y estable:
 | `set_value(field, value)` | escribe por los comandos del core |
 | `refresh()` | relee el documento |
 | `call(method, params)` | `POST /api/method/{method}`; `null` si falla |
+| `on(event, handler)` | suscribe a `validate`, `before_save`, `after_save` o `refresh` |
+| `off(event, handler)` | da de baja un manejador |
+| `abort(message)` | detiene el guardado desde `validate`/`before_save` |
 | `notify(level, message)` | toast: `info`, `success`, `warning` o `error` |
 | `log(message)` | consola, etiquetada con el script |
 
@@ -193,13 +196,26 @@ if (prioridad === "Alta" && !ferris.get_value("responsable")) {
 }
 ```
 
-No hay eventos por campo ni por ciclo de vida: para validar o mutar en
-`Before Save` usa un `Server Script`. Sus llamadas a `/api` se autorizan con la
-sesión del usuario, así que esconder un control no es una medida de seguridad.
-La guía completa —eventos, métodos, Script Report, límites y errores— está en
-[Scripts](/guias/scripts/).
+El cuerpo del script es su `onload`; para el ciclo de guardado registra
+`validate`, `before_save`, `after_save` o `refresh` con `ferris.on`. Un `false`,
+un `ferris.abort("…")` o un error en un guard detiene la petición; un fallo en
+`after_save`/`refresh` se registra. No hay eventos por campo: para mutar el
+documento en el servidor usa un `Server Script`. Sus llamadas a `/api` se
+autorizan con la sesión del usuario, así que esconder un control no es una
+medida de seguridad. La guía completa —eventos, métodos, Script Report, límites y
+errores— está en [Scripts](/guias/scripts/).
 
-## Ejemplo completo
+## 7. Correo desde el documento
+
+El menú del formulario abre un diálogo mínimo de correo. No es un buzón: recoge
+destinatarios, asunto, cuerpo y los adjuntos que ya tiene el documento, y llama a
+`POST /api/email/send` con `reference_doctype`/`reference_name`. El servidor
+exige `Email` sobre el documento, encola el mensaje y archiva la `Communication`
+bajo ese documento; el timeline del formulario la muestra junto a comentarios,
+versiones y actividad. No hay inbox, carpetas, hilos ni composer de mensajes
+sueltos; eso sería otra app sobre la misma API. Ver [email](/guias/email/).
+
+## 8. Ejemplo completo
 
 Un DocType `Task` con prioridad editable y una acción propia en la cabecera:
 

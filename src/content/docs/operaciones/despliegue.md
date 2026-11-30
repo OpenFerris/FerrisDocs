@@ -126,8 +126,23 @@ lo cambia (por ejemplo `--to /srv/ferris-staging`).
 
 `--env` se convierte en un segmento de ruta, así que `../../etc` se rechaza. El
 comando termina recordando que un plugin no es un programa: el servidor que lo
-carga es el binario `ferris`. El destino acaba con `config/ferris.toml` y
-`plugins/<app>.wasm`.
+carga es el binario `ferris`. El destino acaba con:
+
+```text
+<destino>/
+├── config/ferris.toml       # sin .env, *.pem ni *.key
+├── plugins/<app>.wasm
+├── logs/                    # para los ficheros de supervisor
+├── nginx.conf               # ejemplo de proxy inverso
+└── supervisord.conf         # ejemplo web/worker/scheduler
+```
+
+`nginx.conf` y `supervisord.conf` son **ejemplos generados**, no un segundo
+orquestador: Ferris no arranca ni vigila esos procesos. Ajusta la ruta del
+binario, el puerto y TLS. El `supervisord.conf` separa `ferris serve --api --web
+--realtime`, `--worker` y `--scheduler` porque dos schedulers ejecutarían el
+mismo cron dos veces. En Docker/Kubernetes no se generan: el orquestador ya
+declara esos procesos.
 
 ## `--target serverless`
 

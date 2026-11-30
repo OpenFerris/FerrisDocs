@@ -129,8 +129,8 @@ Alrededor del núcleo viven las verticales: `ferris-auth`, `ferris-jobs`,
 todo desde fuera del proceso servidor, y `ferris-macro` genera la metadata que
 el registro publica.
 
-Las decisiones que sostienen este mapa (blob único, extracción del Desk, SolidJS
-2, DocType-first, scripts Rhai, superficies mínimas) están resumidas en
+Las decisiones que sostienen este mapa (columnas, no blob; extracción del Desk;
+SolidJS 2; DocType-first; scripts Rhai; superficies mínimas) están resumidas en
 [Decisiones de arquitectura](/arquitectura/decisiones/); el detalle de cada
 crate está en [las 25 crates](/arquitectura/crates/).
 

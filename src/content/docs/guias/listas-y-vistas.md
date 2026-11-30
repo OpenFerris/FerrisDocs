@@ -69,6 +69,21 @@ Un filtro nuevo se declara una vez y aparece en las dos superficies. Filtrar
 resetea la página: pedir “página 3 del filtro nuevo” devolvería filas de otro
 conjunto.
 
+## 2.1 Búsqueda, paginación y tamaño
+
+La lista tiene buscador propio: el término viaja como `search` y el servidor lo
+aplica con el mismo filtro de `Permission::Read` que el resto de la consulta, así
+que no revela filas ajenas. La barra inferior ofrece página anterior/siguiente y
+un selector de tamaño; `page`, `page_size` y el total salen del sobre de la
+respuesta (`data`, `total`, `limit`, `offset`, `page`, `page_size`). Cambiar de
+página no reinicia los filtros, y cambiar de filtro o de búsqueda vuelve a la
+página 1.
+
+La **búsqueda global** del Desk (la paleta) no es la de la lista: consulta
+`GET /api/search`, agrupa los resultados en páginas, informes y documentos, y
+añade comandos locales (Desk, Ajustes, Consola) filtrados por rol. Un `404` de esa
+ruta significa que `[features] search = false`, no “sin resultados”.
+
 ## 3. Enlazar la vista
 
 Desde la sidebar, un workspace declara el item:
@@ -159,23 +174,40 @@ coincidencia. Un padre desconocido o un ciclo no hace desaparecer filas: el
 documento se pinta como raíz. Sin campo padre, la vista explica qué falta y
 enlaza a los ajustes.
 
+El menú de cada fila permite **mover** el documento a otro padre o al nivel
+superior (permiso `write`) y **borrarlo** (permiso `delete`). No es una API de
+árbol: el movimiento es `PATCH /api/resource/{doctype}/{name}` con el campo padre
+y nada más, y el borrado es `DELETE /api/resource/{doctype}/{name}`. El
+movimiento pide confirmación con un selector que excluye el propio documento y
+todo su subárbol, y la jerarquía local solo cambia **después** de que el servidor
+acepte la escritura; si la rechaza, el árbol queda donde estaba. El borrado no
+cascada: los hijos conservan el enlace roto y se pintan como raíces, así que la
+rama nunca se oculta. El servidor sigue autorizando cada escritura.
+
 ## 8. Gantt
 
-Primera versión funcional: una rejilla de días con una barra por documento entre
-`gantt_start_field` y `gantt_end_field`. `gantt_progress_field` (Percent, Int o
-Float) rellena la barra y `gantt_dependency_field` muestra «después de …». No
-dibuja flechas de dependencia ni permite arrastrar la barra: mover fechas desde
-el Gantt sería una escritura que esta versión no hace.
+Una rejilla de días con una barra por documento entre `gantt_start_field` y
+`gantt_end_field`. `gantt_progress_field` (Percent, Int o Float) rellena la barra
+y `gantt_dependency_field` muestra «después de …». No dibuja flechas de
+dependencia.
+
+Con permiso `write`, las fechas se editan desde la propia vista: arrastrar la
+barra la mueve, arrastrar un borde cambia el inicio o el fin, y pulsar la barra
+abre un diálogo con las dos fechas (el camino de teclado). Cada gesto escribe
+`PATCH /api/resource/{doctype}/{name}` con los dos campos de fecha; un `Datetime`
+conserva su hora. La barra se mueve de inmediato y, si el servidor rechaza la
+escritura, vuelve a las fechas anteriores y la vista explica el motivo. El rango
+nunca queda invertido: el borde que se arrastra se detiene en el opuesto. El
+zoom y la ventana de 120 días se mantienen; una barra recortada por la ventana
+escribe su fecha real, no el recorte.
 
 ## 9. Acciones masivas
 
 El Desk ya trae recargar, exportar página, exportar selección y eliminar
-selección. Lo que añade una app va en `list.toolbar.bulk`:
-
-```rust
-// La app declara el slot para el doctype; el Desk lo monta en la barra.
-// El elemento recibe el doctype y la selección en sus atributos.
-```
+selección. No hay un slot de extensión `list.toolbar.bulk`: la barra de la
+colección es del host. Una app que necesite una acción propia la publica como
+página de app, widget o método y la ofrece desde su propia superficie; no inyecta
+un botón en esta barra.
 
 Mientras haya filas marcadas, el menú de selección de la top bar aparece; sin
 selección, el mismo botón no se dibuja.
@@ -183,18 +215,30 @@ selección, el mismo botón no se dibuja.
 Reglas:
 
 - una acción masiva es **una** petición al servidor, no N escrituras desde el
-  navegador;
+  navegador: el borrado va a `POST /api/data/bulk-delete/{doctype}` con
+  `{ "names": [...] }` y el servidor autoriza `Delete` por documento;
+- la opción de borrar solo aparece con `canDelete`; un `403` del servidor sigue
+  siendo la autoridad;
 - confirma antes de destruir (el borrado usa diálogo);
 - el resultado se anuncia en un toast y la lista recarga;
 - los `Callback` de las acciones se crean en el cuerpo de la vista, nunca en el
   efecto que publica la barra.
 
+Hay dos exportaciones y el diálogo las distingue. **Página/selección** se genera
+en el navegador con las columnas visibles y es deliberadamente pequeña.
+**Filtrado** respeta el filtro, la búsqueda y el orden activos, no solo la página
+visible: CSV o JSON salen de `GET /api/data/export/{doctype}` con esos mismos
+parámetros, pagina el conjunto completo y exige `Export` y `allow_export`. El
+servidor autoriza cada fila; la exportación no esquiva `User Permission`.
+
 ## 10. Acciones por fila
 
-`list.row.actions` se monta una vez por fila visible, en la celda final, con
-`data-row` en el nombre del registro. Es el sitio para "abrir en la app", "enviar
-a revisión" o un menú propio. Cuidado con el coste: la tabla está virtualizada, así
-que solo existen las filas del viewport.
+La fila no expone un slot de extensión (`list.row.actions` no existe). Abre el
+documento en su formulario y, desde ahí, las acciones declaradas en
+`DocType Action` o el menú del formulario. Una acción de negocio propia se
+publica como método (`/api/method`, `run_doc_method` o un método de app WASM) y la
+app la pinta en su página. La tabla está virtualizada: solo existen las filas del
+viewport, así que una acción por fila debe ser barata.
 
 ## 11. Estados y honestidad
 

@@ -75,11 +75,14 @@ con la clave `ferris.view.<module>.<doctype>.<view>` y se restaura al abrir.
 La selección es un conjunto de nombres. Con filas marcadas, la barra ofrece:
 
 - **recargar** la página actual (una consulta nueva, no un `location.reload()`);
-- **exportar** la página o la selección con las columnas visibles, si el DocType
-  declara `allow_export`;
-- **importar** desde CSV o JSON (`DataImportDialog`), si declara `allow_import`;
+- **exportar** la página o la selección con las columnas visibles (cliente), o el
+  conjunto **filtrado** CSV/JSON por `GET /api/data/export/{doctype}` (servidor);
+  ambas exigen `allow_export` y `Export`;
+- **importar** desde CSV o JSON (`DataImportDialog`), si declara `allow_import` y
+  el rol tiene `Import`;
 - **actualizar en bloque** (`BulkUpdateDialog`, `POST /api/data/bulk-update/{doctype}`);
-- **eliminar** la selección, con confirmación.
+- **eliminar** la selección con `POST /api/data/bulk-delete/{doctype}` y
+  confirmación; el servidor exige `Delete` por documento.
 
 Importar y actualizar son operaciones **del servidor**: la UI manda el lote y el
 servidor autoriza fila a fila y devuelve un informe con los fallos. La UI no

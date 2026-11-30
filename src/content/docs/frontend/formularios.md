@@ -111,17 +111,26 @@ formulario "guardando" para siempre.
 
 Si el DocType tiene filas `Client Script` habilitadas, `FormPage` las carga una
 vez por apertura (`useClientScripts.ts`) y las ejecuta contra un objeto `ferris`
-mínimo: `doc`, `get_value`, `set_value`, `refresh`, `call`, `notify` y `log`.
-Cada `set_value` entra por el mismo reducer que un clic del usuario. Un script
-que falla se registra y se salta. Ver [Scripts](/guias/scripts/).
+estable: `doc`, `get_value`, `set_value`, `refresh`, `call`, `on`, `off`,
+`abort`, `notify` y `log`. Cada `set_value` entra por el mismo reducer que un
+clic del usuario; `on` suscribe a `validate`, `before_save`, `after_save` y
+`refresh`, y `abort` detiene un guard. Un script que falla se registra y se
+salta. Ver [Scripts](/guias/scripts/).
 
 ## Extras del documento
 
 - **Tour**: los `Form Tour`/`Form Tour Step` del DocType llegan por
   `/api/doctype/form-tours/{doctype}` y el menú del formulario los lista. Nunca
-  hay un tour escrito en el código.
+  hay un tour escrito en el código. El `next_condition` de cada paso se evalúa
+  con el motor puro de reglas sobre el documento actual; una condición inválida
+  no avanza y muestra un aviso.
 - **Impresión**: el diálogo pide formatos a `/api/print/formats/{doctype}`,
   previsualiza y lanza el render; solo aparece con `allow_print`.
+- **Email**: el menú abre un diálogo mínimo (destinatarios, asunto, cuerpo y
+  los adjuntos ya cargados del documento) que llama a `POST /api/email/send`
+  con `reference_doctype`/`reference_name`. No es un cliente de correo: el
+  servidor exige `Email` sobre el documento y el ACL de cada adjunto, y el
+  `Communication` resultante aparece en la actividad del documento.
 - **Versiones**: el historial lee las versiones que guarda el servidor y muestra
   el diff; restaurar es una escritura normal, con su autorización.
 - **`form.view`**: una app puede reemplazar el cuerpo entero del formulario para

@@ -50,7 +50,7 @@ Los valores válidos son `api`, `web`, `realtime`, `worker`, `scheduler` y `all`
 | Rol | Qué monta |
 |---|---|
 | `api` | `/api/*`, sesiones públicas, OAuth, `/health`. Es la base de toda build. |
-| `web` | La SPA Solid del Desk: `/static/*`, `/pkg/*` y el bundle estático (`index.html`, `assets/`). También sirve el CMS. |
+| `web` | La SPA Solid del Desk: `index.html`, `/assets/*` y `/pkg/*`. No hay `/static/*`; `/assets/` y `/pkg/` se sirven con caché y el resto de la ruta del bundle no es cacheable. También sirve el CMS. |
 | `realtime` | Socket.IO en `/socket.io` sobre el mismo listener. |
 | `worker` | Consumidor de la cola de trabajos (`jobs`). |
 | `scheduler` | Cron y trabajos programados. |

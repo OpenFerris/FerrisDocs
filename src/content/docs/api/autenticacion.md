@@ -137,6 +137,19 @@ Un TOTP no se puede reutilizar: el último paso gastado se persiste en
 `User.mfa_last_step` con una actualización condicional atómica, compartida por
 todas las réplicas.
 
+## Política de contraseñas (solo lectura)
+
+`GET /api/auth/password-policy` devuelve el umbral de fuerza activo. Requiere
+sesión; no existe verbo de escritura porque el valor es configuración del
+despliegue (`[auth] password_min_score`), no un ajuste del Desk.
+
+```json
+{ "min_score": 3, "max_score": 4 }
+```
+
+Ajustes → Seguridad muestra estos números y la heurística que los produce. Un
+proceso sin política instalada responde `0` (solo composición).
+
 ## Sesión actual
 
 ```bash

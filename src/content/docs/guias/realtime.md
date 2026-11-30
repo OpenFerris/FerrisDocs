@@ -162,12 +162,39 @@ io::notify(
 )?;
 ```
 
-Canales: `email`, `push`, `in-app`, `webhook`, `all`. La infraestructura de
-entrega es del host; la app nunca gestiona un servidor. `in-app` y `push`
+Canales: `email`, `push`, `in-app`, `webhook`, `sms`, `all`. La infraestructura
+de entrega es del host; la app nunca gestiona un servidor. `in-app` y `push`
 terminan en el mismo feed del Desk: se escribe un `Notification` para el
 destinatario y el servidor lo publica por SSE/socket.io. **No hay APNs ni FCM**;
 un `push` no despierta un móvil, solo una sesión abierta (y queda en el feed para
 la siguiente).
+
+### SMS
+
+`sms` envía `message` al destinatario por el proveedor configurado. El host
+incluye un webhook HTTP; no hay SDK de Twilio:
+
+```rust
+io::notify("+34600000000", "sms", "Alerta", "Tu pedido está listo")?;
+```
+
+Configuración por entorno (sin secretos en `ferris.toml`):
+
+| Variable | Uso |
+|---|---|
+| `FERRIS_SMS_WEBHOOK_URL` | Obligatoria. `POST` con `{"to","message","from"?}`; 2xx = entregado. |
+| `FERRIS_SMS_WEBHOOK_TOKEN` | Opcional; se envía como `Authorization: Bearer …`. |
+| `FERRIS_SMS_FROM` | Opcional; remitente que espera el proveedor. |
+| `FERRIS_SMS_TIMEOUT_SECS` | Opcional; por defecto 10. |
+
+El cuerpo de respuesta puede traer `id` o `message_id`; se guarda como
+`provider_id`. **Sin URL el canal falla cerrado**: `io::notify(..., "sms", ...)`
+devuelve error y no simula una entrega. Cada intento (éxito o fallo) se registra
+en el DocType `SMS Log` (`sms_to`, `title`, `message`, `status`, `provider`,
+`provider_id`, `error`), legible por `System Manager`.
+
+Una instalación con otro proveedor registra su propio `SmsPort`
+(`ferris_wasm::set_sms_port`) y el host lo usa sin cambiar la app.
 
 ## Reconexión
 

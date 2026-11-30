@@ -123,9 +123,11 @@ pintan como un aviso explícito.
 ## Páginas de workspace
 
 `/workspace/:name` no es un dashboard de widgets: es una página guardada por
-bloques. `GET /api/workspace/{name}` devuelve flags, roles y las tablas
-`shortcuts`, `links`, `charts`, `number cards`, `quick lists` y `custom`. Cada
-bloque pinta lo que declara su documento:
+bloques. `GET /api/workspace/{name}` devuelve flags, roles y un objeto `blocks`
+con `links`, `shortcuts`, `charts`, `number_cards`, `quick_lists` y
+`custom_blocks`. El `PUT` acepta ese objeto o las tablas planas con los mismos
+nombres; el servidor las mueve a `blocks` antes de escribir. Cada bloque pinta lo
+que declara su documento:
 
 - atajos → tiles que abren `link_type`/`link_to`/`url`;
 - enlaces → tarjetas agrupadas por sus `Card Break`;

@@ -123,8 +123,11 @@ responder de una app llama a la ruta de abajo.
 ## Las cuatro rutas
 
 Todas están dentro del router autenticado y del gate CSRF; el cuerpo va en JSON
-y la respuesta también. Exigen `System Manager` y, las de envío, usan siempre la
-cuenta configurada como remitente: la petición **no elige** un `From`.
+y la respuesta también. Sin documento de referencia exigen `System Manager`; un
+envío con `reference_doctype`/`reference_name` exige `Email` sobre ese documento
+(y poder leerlo), que es lo que permite enviar desde el formulario. Las rutas de
+envío usan siempre la cuenta configurada como remitente: la petición **no elige**
+un `From`.
 
 | Método | Ruta | Qué hace |
 |---|---|---|
@@ -158,6 +161,8 @@ X-CSRF-Token: 9f2c…
 | `in_reply_to`, `references` | identificadores de mensaje; se normalizan entre `<>` |
 | `template`, `template_context` | plantilla guardada y sus variables |
 | `html` | `true` si `body` es HTML; por defecto es texto plano |
+| `reference_doctype`, `reference_name` | documento del que trata el mensaje; deben ir juntos y el llamante necesita `Email` sobre él |
+| `attachments` | ids de `File` o URLs `/api/files/<id>`; el llamante debe poder leer cada archivo (máx. 20) |
 
 La respuesta es `202 Accepted`:
 
@@ -166,7 +171,11 @@ La respuesta es `202 Accepted`:
 ```
 
 Encolar no es entregar. El worker entrega después; el resultado final está en
-`Email Queue` (`status`, `attempts`, `error`, `sent_at`, `message_id`).
+`Email Queue` (`status`, `attempts`, `error`, `sent_at`, `message_id`). Con una
+referencia, la entrega crea además la `Communication` con ese
+`reference_doctype`/`reference_name`, que es la fila que aparece en la actividad
+del documento; sin referencia, la `Communication` queda ligada a su
+`Email Queue`.
 
 ### Responder
 

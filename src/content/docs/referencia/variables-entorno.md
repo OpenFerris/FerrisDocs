@@ -70,6 +70,11 @@ Si `DATABASE_URL` no se puede mapear (esquema desconocido o URL mal formada), se
 registra un warning y el valor queda disponible en `custom.database_url`; **no**
 se aplica a medias.
 
+`DATABASE_URL` y `REDIS_URL` ganan sobre `sites/<site>/site_config.json` y sobre
+`sites/common_site_config.json`: al servir con `--site`, el sitio no reescribe
+un endpoint que el entorno haya inyectado. La precedencia completa es
+entorno → `site_config.json` → `common_site_config.json` → defaults.
+
 ## Servidor
 
 | Variable | Efecto | Default |
@@ -132,6 +137,10 @@ leer el fichero; no se desactiva TLS en silencio.
 | `FERRIS_SECRET_PREVIOUS_KEYS` | Claves anteriores, separadas por comas | Permiten descifrar valores cifrados con ellas |
 | `FERRIS_ADMIN_PASSWORD` | Contraseña del admin para `ferris tenant create` | Evita pasarla por argv |
 | `FERRIS_UNLOCK_SOURCE` | `true` desbloquea el modo fuente del CLI | Booleano; un valor inválido se ignora |
+| `FERRIS_SMS_WEBHOOK_URL` | URL del proveedor del canal `sms` de `io.notify` | Sin ella, el canal falla cerrado |
+| `FERRIS_SMS_WEBHOOK_TOKEN` | Token opcional del webhook SMS | Se envía como `Authorization: Bearer …` |
+| `FERRIS_SMS_FROM` | Remitente opcional que se reenvía al proveedor | Cadena libre |
+| `FERRIS_SMS_TIMEOUT_SECS` | Timeout de la petición SMS | 10 s por defecto |
 
 :::note[Sin secreto de sesión]
 No hay `FERRIS_JWT_SECRET`: la sesión es una cookie respaldada por

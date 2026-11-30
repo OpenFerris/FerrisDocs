@@ -28,14 +28,14 @@ Esta página agrupa por familia. No lista campos: para eso, la fuente es
 | `Global Search Settings` (Single) | Activa la búsqueda global y su `max_results` |
 | `Client Script` / `Server Script` | Scripts almacenados: `Client Script` guarda JavaScript en `script` para que lo cargue el Desk; `Server Script` guarda Rhai en `script` y declara `script_name`, `script_type` (`DocType Event`/`API`), `event_type` y `reference_doctype` |
 | `Navbar Settings` (Single) | Anuncio, enlace de ayuda y logo de la barra |
-| `Report` | Informe guardado: un `Query Report` guarda SQL en `query`; un `Script Report` guarda Rhai en `script` con `query(sql)` de solo lectura |
+| `Report` | Informe guardado: un `Query Report` guarda SQL en `query`; un `Script Report` guarda Rhai en `script` con `query(sql)` de solo lectura; `allowed_roles` (array JSON) gatea los endpoints nativos |
 | `Dashboard` / `Dashboard Widget` | Dashboard y sus tarjetas |
 | `Widget` / `Widget Param` | Widget del Desk (custom element) y sus parámetros |
 | `Kanban Board`, `Calendar View`, `List Filter`, `Page` | Vistas y páginas guardadas |
 | `Dashboard Chart`, `Number Card`, `Custom HTML Block` | Definiciones que referencian `Workspace Chart`, `Workspace Number Card` y `Workspace Custom Block` |
 | `DocType Layout` | Layout de formulario referenciado por `Workspace Link` |
 | `Module Onboarding` | Flujo de incorporación referenciado por `Workspace` |
-| `Workspace` + `Workspace Link`, `Shortcut`, `Chart`, `Number Card`, `Quick List`, `Custom Block` | Navegación del Desk y sus bloques |
+| `Workspace` + `Workspace Link`, `Workspace Shortcut`, `Workspace Chart`, `Workspace Number Card`, `Workspace Quick List`, `Workspace Custom Block` | Navegación del Desk y sus bloques (`Shortcut`, `Chart`, etc. son las etiquetas de campo, no los DocTypes) |
 | `Domain` | Dominio al que se restringen un workspace o un shortcut |
 | `Country`, `Currency`, `Language`, `Translation` | Datos GEO (módulo `GEO`) |
 
@@ -72,11 +72,11 @@ documentos: viven en `POST /api/data/import/{doctype}`,
 
 | DocType | Para qué |
 |---|---|
-| `User` | Cuenta: email, username, roles, MFA, estado |
-| `Role`, `Has Role`, `User Type`, `Role Profile`, `Module Profile` | Modelo de roles y perfiles |
+| `User` | Cuenta: email, username, roles, MFA, estado, preferencias de Desk y `allow_modules` (whitelist de módulos visibles) |
+| `Role`, `Has Role`, `User Type`, `Role Profile`, `Module Profile` | Modelo de roles y perfiles. `Role Profile` y `Module Profile` se declaran, pero hoy no expanden roles ni módulos: la autoridad es `User.roles`/`Has Role` y `User.allow_modules` |
 | `User Group` | Agrupación de usuarios |
 | `User Permission` | Restricciones por usuario |
-| `DocPerm` / `Custom DocPerm` | Derechos por rol y DocType (el segundo los sobrescribe) |
+| `DocPerm` / `Custom DocPerm` | Derechos por rol y DocType, con `permlevel`, `set_user_permissions` y tipos personalizados (el segundo los sobrescribe) |
 | `API Key` | Clave `Authorization: token <key>:<secret>` |
 | `Activity Log`, `Access Log` | Registro de acciones y accesos |
 | `User Invitation` | Invitación pendiente |
@@ -130,14 +130,14 @@ como DocType de informe.
 |---|---|
 | `Website Settings` (Single) | Título, página de inicio y ajustes del sitio |
 | `Website Theme`, `Website Script` | Tema y scripts del sitio |
-| `Web Page`, `Web Form` | Página pública y formulario de alta con `html`, `javascript` y `css` crudos; sin campos generados ni builder |
+| `Web Page`, `Web Form` | Página pública y formulario de alta con `html`, `javascript` y `css` crudos; `Web Page` declara además `published_on`, `template` y `meta_image` (hoy sin lector en el servidor); sin campos generados ni builder |
 
 ## System — operación
 
 | DocType | Para qué |
 |---|---|
 | `System Settings` (Single) | Interruptores de instalación |
-| `Error Log`, `API Request Log`, `View Log`, `Path Log` | Diagnóstico y trazas |
+| `Error Log`, `API Request Log`, `View Log`, `Path Log`, `SMS Log` | Diagnóstico y trazas; `SMS Log` registra cada entrega del canal `sms` |
 | `Version` | Historial de cambios de un documento (timeline) |
 | `RQ Job`, `RQ Worker`, `Scheduled Job Type`, `Scheduled Job Log` | Cola y scheduler |
 

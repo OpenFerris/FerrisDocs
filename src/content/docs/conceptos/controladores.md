@@ -99,11 +99,14 @@ nulo", "el total debe ser la suma de las líneas". Devuelve
 `Validate` es para **comprobar**. Confundirlos produce un 400 que el autor no
 entiende, porque el campo que falta lo iba a calcular el propio hook.
 
-### `BeforeSave` y `OnSubmit`
+### `BeforeSave`, `OnSubmit` y el submit
 
 `BeforeSave` corre antes de escribir una actualización (también en el amend a
 draft). `OnSubmit` corre después de persistir el submit, así que el documento ya
-es la verdad almacenada.
+es la verdad almacenada. Un **submit es un save**: antes de la transición corre
+`BeforeValidate`/`Validate` (y después el `BeforeSubmit`), y tras persistir se
+emiten `OnSubmit`, `OnUpdate` y `OnChange`. Un **cancel** emite `OnChange`
+después de `OnCancel`, porque `docstatus` también cambia.
 
 ```rust
 HookRegistry::replace_global(
@@ -166,7 +169,8 @@ Un hook que necesite el usuario completo (roles, email) puede usar
 - **El registro se bloquea para leer y se libera antes del `await`**, así que un
   hook lento no bloquea a los demás lectores, pero sí la operación en curso.
 - **`OnChange` corre como mucho una vez por save**, a nivel de documento. No hay
-  metadata de `on_change` por campo todavía.
+  metadata de `on_change` por campo todavía. Un alta no lo emite (no hay estado
+  anterior que comparar); un update, un submit y un cancel sí.
 - **No hay hooks por campo** más allá de los puntos de documento.
 - **Un hook que hace I/O bloquea la escritura**: el trait no es async por
   documento, aunque el future sí lo sea; usa el runtime con cuidado y no retengas
@@ -185,7 +189,7 @@ prioridades que cualquier otro hook.
 
 | `event_type` | Punto del motor | Nota |
 |---|---|---|
-| `Before Insert` | `BeforeInsert` | Alta, antes de validar y escribir. |
+| `Before Insert` | `BeforeInsert` | Alta, después de `BeforeValidate` y antes de la validación de esquema. |
 | `After Insert` | `AfterInsert` | El alta ya está escrita. |
 | `Before Save` | `BeforeSave` | Edición; también se instala en `BeforeInsert`. |
 | `After Save` | `AfterSave` | Edición; también se instala en `AfterInsert`. |
@@ -194,7 +198,7 @@ prioridades que cualquier otro hook.
 | `Before Cancel` | `BeforeCancel` | Antes de cancelar. |
 | `After Cancel` | `OnCancel` | Cancelación aplicada. |
 | `Before Delete` | `BeforeDelete` | Antes del borrado. |
-| `After Delete` | `OnTrash` | El motor llama `OnTrash` tras borrar. |
+| `After Delete` | `OnTrash` | Primer punto post-borrado. El motor emite además `AfterDelete`, disponible para hooks Rust/WASM. |
 
 Frappe trata `Before Save`/`After Save` como el envoltorio de **toda** escritura,
 incluida la creación; este motor emite puntos de inserción distintos y no emite

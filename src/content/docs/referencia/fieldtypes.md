@@ -8,8 +8,18 @@ La lista canónica vive en `ferris_schema::fieldtype::FIELDTYPES`. El **nombre d
 para cualquier otro; la ruta de escritura de personalización, el registro de
 plugins y la carga de DocTypes almacenados **rechazan** un `None`.
 
-Un `fieldtype` no es una columna SQL: el motor guarda el documento como JSON y
-valida/renderiza según el tipo. Siete tipos llevan lógica propia en Ferris.
+El `fieldtype` **sí** decide la columna SQL: cada campo declarado tiene una
+columna real salvo los que están en `NON_STORED_FIELDTYPES` (los tres breaks,
+`Table` —que vive en su tabla hija—, `HTML`, `Button`, `Image`, `Fold` y
+`Heading`). El documento se reconstruye desde esas columnas, no desde un JSON;
+solo un campo declarado `JSON` guarda JSON como valor. Además del
+almacenamiento, el tipo fija la validación y el control del Desk.
+
+Una veintena de tipos lleva regla propia: `Link`, `Select`, `Email`, `Phone`,
+`URL`, `Currency`/`Float`, `Int`, `Percent`, `Rating`, `Duration`,
+`Geolocation`, `Signature`, `Attach`, `Date`/`Datetime`/`Time`, `Check` y `JSON`,
+más `Password`/`Secret` en la escritura. Los demás solo aplican `reqd`,
+`max_length` y los límites declarados.
 
 ## Catálogo
 
@@ -32,22 +42,22 @@ valida/renderiza según el tipo. Siete tipos llevan lógica propia en Ferris.
 | `URL` | texto | Valida URL — **extra** |
 | `Color` | texto | Color con selector; cadena de color — **extra tipado** |
 | `Select` | elección | `options` separadas por `\n` |
-| `Link` | relación | `options` es el DocType destino; el motor comprueba que no esté vacío |
+| `Link` | relación | `options` es el DocType destino; el motor valida el valor como texto y el Desk resuelve la etiqueta. No comprueba que el destino exista al escribir |
 | `Dynamic Link` | relación | El destino lo nombra otro campo (`options`) |
-| `Table` | tabla | Tabla hija; `options` es el DocType hijo |
-| `Table MultiSelect` | tabla | Varias filas de un DocType hijo enlazado |
+| `Table` | tabla | Tabla hija real; `options` es el DocType hijo |
+| `Table MultiSelect` | relación múltiple | Lista de nombres separada por comas en una columna `VARCHAR`; `options` es el DocType enlazado. No es una tabla hija |
 | `Check` | booleano | `0`/`1` |
 | `Int` | número | Entero |
 | `Float` | número | Decimal; `precision` |
 | `Currency` | número | Importe con moneda |
 | `Percent` | número | Porcentaje; `min_value`/`max_value` |
 | `Rating` | número | Valoración |
-| `Duration` | número | Duración como número |
+| `Duration` | número | Duración editada como `HH:MM:SS`; se guarda en segundos |
 | `Date` | fecha | Fecha ISO (`YYYY-MM-DD`) |
 | `Datetime` | fecha | Fecha y hora |
 | `Time` | fecha | Hora |
 | `Week` | fecha | Semana ISO — **extra de Ferris** |
-| `Image` | medio | Imagen con vista previa |
+| `Image` | medio | Imagen del campo que indica `options` (solo lectura) |
 | `File` | medio | Fichero — **extra** (Frappe usa `Attach`) |
 | `Attach` | medio | Adjunto (`File`) |
 | `Attach Image` | medio | Adjunto restringido a imagen |
@@ -63,8 +73,10 @@ valida/renderiza según el tipo. Siete tipos llevan lógica propia en Ferris.
 | `Column Break` | layout | Abre una columna; no lleva valor |
 | `Widget` | widget | Widget del Desk renderizado en el formulario; `options` es `<app>/<widget>` y no lleva valor — **extra** |
 
-`is_layout(name)` reconoce los tres breaks en ambas grafías. Ni los breaks ni
-`Widget` almacenan valor en el documento.
+`is_layout(name)` reconoce los tres breaks en ambas grafías. Los breaks,
+`Widget`, `HTML`, `Button`, `Image` y `Heading` no almacenan valor en el
+documento; `Table` no tiene columna propia porque sus filas viven en la tabla
+hija.
 
 ## Los extras de Ferris
 

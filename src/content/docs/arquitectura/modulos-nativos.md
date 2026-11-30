@@ -126,9 +126,9 @@ vive en `ferris_core::ports` y el host lo instala una vez:
   `Option<Arc<dyn …>>`.
 
 El composition root construye la cola por defecto y el mailer **antes** de
-`modules.boot`, para que un módulo pueda usarlos en su arranque. Los puertos son
-la pieza que faltaba para mover el runtime de email/integrations fuera del
-servidor; el traslado en sí sigue pendiente.
+`modules.boot`, para que un módulo pueda usarlos en su arranque. Los puertos
+permiten que `email` e `integrations` consuman la infraestructura sin ver
+credenciales; el host conserva el runtime y se lo pasa ya construido.
 
 ## El puerto de notificaciones
 
@@ -145,20 +145,25 @@ publica por `ferris_api::notify::Notifier`.
 
 | Vertical | Declaraciones | Rutas | Ciclo de vida |
 |---|---|---|---|
-| `files` | sí | API + pública firmada | sí (store + descargas) |
-| `print` | sí | API | no-op |
+| `files` | sí | API + pública firmada + `/private/files` | sí (store + descargas) |
+| `print` | sí | API + métodos base | no-op |
 | `report` | no-op | API | no-op |
-| `email` | sí | — | el runtime (hub/worker) sigue en el servidor |
-| `integrations` | sí | — | el runtime (hooks/webhooks) sigue en el servidor |
-| `realtime`, `jobs`, `scheduler` | — | — | arranque en el servidor |
+| `email` | sí | `/api/email/*` | el hub/worker vive en el servidor, que le pasa sus puertos |
+| `integrations` | sí | — (solo hooks y DocTypes) | el runtime (hooks/webhooks) vive en el servidor |
+| `website` | sí | CMS público | no-op |
+| `realtime` | — | capa socket.io sobre el listener | arranque en el servidor |
+| `jobs`, `scheduler` | — | — | arranque en el servidor |
+| `script` | — | hooks y `/api/method/script.*` | no-op |
 
-`email` e `integrations` comparten la cola de trabajos y el mailer con el host.
-Los puertos `QueuePort`/`MailerPort` y `ServiceHandles` ya existen y están
-instalados; falta mover su runtime para consumirlos y retirar el wiring directo
-del servidor. `realtime` necesita devolver una capa de socket al router, y
-`jobs`/`scheduler` exponen handles que la observabilidad lee: son servicios, no
-módulos HTTP, y el ciclo de vida ya tiene el hueco para cuando se les dé un
-contrato de handles específico.
+**Todas** las verticales implementan `Module` y se registran en
+`ferris-server/src/router/modules.rs`; las que no aportan una tabla HTTP propia
+(`jobs`, `scheduler`, `script`, `website` fuera del catch-all e `integrations`,
+cuyas rutas son hooks) siguen usando el trait para declarar su presencia y su
+ciclo de vida. `email` monta sus rutas;
+`integrations` comparte la cola y el mailer a través de `QueuePort`/`MailerPort`
+sin ver credenciales SMTP. El host sigue siendo el dueño del arranque: `boot` y
+`shutdown` existen en el contrato, y un módulo que no arranca nada los deja en
+`no-op`.
 
 Los permisos de documento no se duplican en el módulo: siguen en la metadata del
 DocType y en el `Authorizer` central. Un módulo declara rutas; no una segunda
@@ -193,9 +198,11 @@ global; es el siguiente bloque declarativo que puede entrar en el trait.
    de composición comprueba que la ruta responde, que sin autenticación da `401`
    y que su path aparece en `/api/openapi.json`.
 
-Hoy el contrato lo implementan `files`, `print`, `report`, `email` e
-`integrations`; el resto conserva su montaje. `jobs` y `scheduler` no encajan en
-`routes()`: necesitan `boot`/`shutdown`, que el trait no expone.
+Hoy el contrato lo implementan **todas** las verticales: `files`, `print`,
+`report`, `email`, `integrations`, `website`, `realtime`, `jobs`, `scheduler` y
+`script`, además de `backups` y los métodos base del framework. `jobs` y
+`scheduler` no montan rutas HTTP, pero sí usan `boot`/`shutdown` para arrancar y
+parar sus workers; el trait expone ambos desde el contrato original.
 
 ## Superficies nativas mínimas
 

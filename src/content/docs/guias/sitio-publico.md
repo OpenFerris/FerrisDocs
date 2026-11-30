@@ -25,7 +25,10 @@ El detalle de paridad está en
 | `html` | documento completo servido como página |
 | `main_section` | cuerpo legacy, solo si `html` está vacío |
 | `published` | sin marcar, la ruta es un `404` |
+| `published_on` | fecha de publicación declarada; hoy no cambia el render |
+| `template` | campo declarado; hoy ningún render lo lee |
 | `meta_description` | meta `description` del camino legacy |
+| `meta_image` | campo declarado; el chrome usa el `meta_image` de `Website Settings`, no este |
 | `javascript`, `css` | código inyectado en el documento |
 
 Si `html` no está vacío, la página es **cruda**: no pasa por una allowlist ni

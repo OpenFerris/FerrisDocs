@@ -15,6 +15,7 @@ password_require_uppercase = true
 password_require_lowercase = true
 password_require_numbers = true
 password_require_symbols = true
+password_min_score = 3
 session_idle_timeout_minutes = 30
 ```
 
@@ -27,6 +28,7 @@ session_idle_timeout_minutes = 30
 | `password_require_lowercase` | bool | `true` | Exige al menos una minúscula. |
 | `password_require_numbers` | bool | `true` | Exige al menos un dígito. |
 | `password_require_symbols` | bool | `false` | Exige al menos un símbolo. |
+| `password_min_score` | u8 | `0` | Fuerza mínima (0–4) de una heurística local: longitud, clases, palabras comunes y repeticiones. `0` mantiene la política de composición. |
 | `session_idle_timeout_minutes` | u64 | `30` | Ventana deslizante de inactividad. |
 | `session_timeout_minutes` | u64 | `60` | Vida **absoluta** de la sesión (techo). |
 | `max_sessions_per_user` | u32 | `5` | Sesiones concurrentes; un login extra se rechaza. |
@@ -37,8 +39,15 @@ session_idle_timeout_minutes = 30
 | `[auth.oauth]` | tabla | sin proveedores | Habilita `/api/oauth/*`. |
 
 La política de contraseñas se aplica al crear una cuenta, al cambiarla y al
-confirmar un restablecimiento. Las cuatro clases de caracteres y la longitud
-mínima se comprueban juntas; un valor que no las cumple es un `400`.
+confirmar un restablecimiento. Las cuatro clases de caracteres, la longitud
+mínima y, si se configura, `password_min_score` se comprueban juntas; un valor
+que no las cumple es un `400`. El score es local y sin dependencias: con
+`password_min_score = 3`, `Password1` se rechaza por ser una palabra común.
+
+El Desk no edita esta política: Ajustes → Seguridad la muestra en solo lectura
+(umbral y heurística) leyendo `GET /api/auth/password-policy`. Para cambiarla se
+edita esta sección y se reinicia el servidor; así el valor tiene un único
+origen y no se duplica en `System Settings`.
 
 El `email` y el `username` de `User` son **únicos** (índices únicos): el login
 resuelve la cuenta por email y luego por usuario, y un restablecimiento busca
@@ -296,6 +305,48 @@ Ferris normal por `AuthSession::login` (cookie + CSRF) y redirige. El
 `client_secret` se redacta en `config show` y en los `Debug` de `OAuthProvider`.
 Una cuenta con MFA no puede entrar por OAuth: el proveedor solo prueba el primer
 factor.
+
+## LDAP
+
+El login LDAP se configura en el Single `LDAP Settings` (no en `[auth]`); no
+hay una segunda tabla de configuración. Al arrancar, `ferris serve` lee y
+valida ese Single. Si `enabled` está apagado no instala ningún proveedor, de
+modo que `/api/auth/login` es estrictamente local. Si está encendido y la
+configuración es inválida (URL que no es `ldap://`/`ldaps://`, `base_dn` o
+`bind_dn` vacíos, `start_tls` junto a `ldaps://`, filtro sin `{0}`/`{username}`
+o `timeout_seconds` fuera de 1–300), el servidor **no arranca**: seguir sirviendo
+con el directorio apagado en silencio dejaría la contraseña local como un
+respaldo no intencionado.
+
+| Campo | Uso |
+|---|---|
+| `enabled` | Enciende el proveedor. |
+| `ldap_server_url` | `ldap://host:389` o `ldaps://host:636`. |
+| `bind_dn` | Plantilla por usuario con `{0}`/`{username}`, o DN de una cuenta de servicio. |
+| `bind_password` | `Secret`; solo se usa cuando `bind_dn` es una cuenta de servicio. |
+| `base_dn`, `user_search_filter`, `*_attribute` | Búsqueda y mapeo de identidad. El filtro escapa RFC 4515. |
+| `default_role` | Rol que recibe un `User` **creado** por LDAP. |
+| `auto_create_user` | Crea la cuenta local en el primer bind correcto (defecto: sí). |
+| `allow_local_fallback` | `0` por defecto: un fallo LDAP no prueba la contraseña local. |
+| `start_tls` | StartTLS sobre `ldap://`; incompatible con `ldaps://`. |
+| `timeout_seconds` | Límite de conexión y de cada operación (defecto 10). |
+
+La política es **fail-closed**: un bind rechazado o un directorio inalcanzable
+responde `401` y no cae al login local salvo que `allow_local_fallback` esté
+encendido. Cuando el bind tiene éxito, el proveedor resuelve la cuenta local
+por email o usuario, actualiza `email`/`full_name` y abre la sesión; si la
+cuenta no existe y `auto_create_user` está apagado, rechaza. **Los roles nunca
+se copian del directorio a una cuenta existente**: `User.roles` es local. Un
+usuario con MFA sigue necesitando el segundo factor después del bind LDAP. El
+`bind_password` y la contraseña enviada no se registran ni se serializan en
+logs. LDAP **no** marca `email_verified`: si `require_email_verification` está
+activo, una cuenta creada por el directorio sigue necesitando la verificación
+local antes de entrar.
+
+La suite prueba el transporte con un servidor LDAP de bucle local (bind,
+búsqueda, credenciales inválidas y timeout), no contra un Active Directory u
+OpenLDAP reales; la primera conexión a un directorio concreto es una prueba de
+despliegue.
 
 ## Varias réplicas
 

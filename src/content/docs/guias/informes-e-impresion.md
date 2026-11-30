@@ -8,8 +8,9 @@ Dos verticales que suelen confundirse:
 - **Report** ejecuta una definición guardada y devuelve filas;
 - **Print** renderiza **un documento** con una plantilla y devuelve un fichero.
 
-Ninguno de los dos tiene constructor visual. La definición es una fila del
-DocType y el editor es su formulario genérico.
+Un `List Report` se arma en el diálogo del Desk y se guarda como fila del
+DocType; los demás informes se editan en el formulario genérico. Print no tiene
+constructor visual: su definición es una fila de `Print Format`.
 
 ## Report: una definición guardada
 
@@ -55,9 +56,14 @@ fila `Report`; no basta con `Read` sobre el DocType.
 ### List Report
 
 Un `List Report` guarda en `query` una definición JSON versionada —columnas,
-filtros, orden y límite— que crea el constructor del Desk. Se ejecuta con el
-endpoint de lista del DocType, no con el runner SQL: sirve para guardar una
-vista de colección reutilizable, no para escribir SQL.
+filtros, orden, límite, agrupación y funciones de agregado— que crea o edita el
+constructor del Desk. Un informe guardado se puede reabrir y volver a guardar
+desde el mismo diálogo; no hay una copia paralela en el navegador. Sin
+agrupación se ejecuta con el endpoint de lista del DocType; con `group_by` se
+ejecuta con
+`POST /api/resource/{doctype}/aggregate`, que usa el mismo
+`DocumentEngine::list` (mismos filtros, permiso `Read` y `User Permission`),
+no un segundo motor SQL.
 
 ```json
 {
@@ -65,13 +71,27 @@ vista de colección reutilizable, no para escribir SQL.
   "columns": ["name", "estado", "prioridad"],
   "filters": [],
   "sort": { "field": "modified", "direction": "desc" },
-  "limit": 100
+  "limit": 100,
+  "group_by": ["estado"],
+  "aggregates": [
+    { "func": "count", "field": null, "alias": "count" },
+    { "func": "sum", "field": "importe", "alias": "total_importe" }
+  ]
 }
 ```
 
-El CSV de un List Report se construye en el navegador sobre la página
-filtrada, igual que el de la vista de lista, con el mismo escapado y la misma
-protección contra fórmulas.
+`group_by` acepta uno o varios campos (incluidos `name`, `owner`, `docstatus`,
+`creation` y `modified`). Cada agregado usa `count`, `sum`, `avg`, `min` o
+`max`; salvo `count`, exige un campo numérico (`Int`, `Float`, `Currency` o
+`Percent`). La respuesta agrupada trae `columns`, `rows` (una por grupo) y
+`totals`; `limit` acota los grupos devueltos y el escaneo queda en 10 000
+filas. Un campo inexistente o no numérico es `400`, y un resultado recortado
+marca `truncated`.
+
+La exportación de un List Report se construye en el navegador sobre las filas
+ya pintadas: CSV con las mismas columnas y totales, o JSON con `columns`,
+`rows` y `totals`. El escapado y la protección contra fórmulas son los de la
+vista de lista.
 
 ### Script Report
 
@@ -135,9 +155,14 @@ GET /api/report/Notas%20abiertas/export?format=csv&filters=%7B%22estado%22%3A%22
 | `html` | tabla HTML |
 | `json` | filas serializadas |
 
-`filters` viaja como un **único parámetro** con JSON codificado en URL. No hay
-ruta de informe preparado: el motor no encola un `Prepared Report`, así que la
-ruta no se monta en lugar de fingir un job.
+`filters` viaja como un **único parámetro** con JSON codificado en URL.
+
+### Informes preparados
+
+Existe `GET /api/report/prepared`, de solo lectura: lista el store
+`tab_prepared_report` con `ReportEngine::list_prepared`. Lo que **no** existe es
+una ruta que encole un preparado; el motor no promete un job que no ejecuta. La
+consulta del store está documentada en [observabilidad](/operaciones/observabilidad/).
 
 ### Totales
 
@@ -383,10 +408,13 @@ Una app puede sustituir el comportamiento de impresión declarando un método co
 |---|---|
 | `print.render` | renderiza un documento con un `Print Format` |
 | `print.preview` | renderiza una plantilla guardada o inline con datos de muestra |
-| `print.formats.list` | lista los formatos de un DocType |
+| `print.formats` / `print.formats.list` | lista los formatos de un DocType (el nombre corto es el del contrato público; el largo se conserva) |
 | `print.format.save` | crea o actualiza una fila `Print Format` |
 
-`print.render` y `print.preview` devuelven el binario en base64:
+`print.render` acepta `format` como formato de salida (`pdf`, `svg`, `png`,
+`html`) y `print_format` para elegir la fila. En la forma pública con `output`,
+`output` es la salida y `format` pasa a ser la fila del layout. `print.render` y
+`print.preview` devuelven el binario en base64:
 
 ```json
 {

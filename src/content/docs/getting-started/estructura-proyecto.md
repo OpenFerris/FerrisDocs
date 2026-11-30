@@ -27,8 +27,17 @@ bench/
 │       │   └── lib.rs       # describe + exports WIT
 │       └── wit/
 │           └── ferris.wit   # copia del contrato del host
+├── logs/                    # destino de logs de supervisor/systemd
+├── Procfile                 # comandos web/worker/scheduler documentados
 └── sites/                   # nace vacío
 ```
+
+`ferris init` crea `logs/` y un `Procfile` con tres líneas (`web`, `worker`,
+`scheduler`) para que un supervisor externo sepa qué ejecutar. **No** hay gestor
+de procesos propio: Ferris no arranca ni vigila esos procesos. Tampoco hay
+`env/` ni virtualenv: el binario es Rust y no necesita Python; las dependencias
+del host son el propio `ferris` y los servicios externos (PostgreSQL/MySQL y,
+opcionalmente, Redis).
 
 El repositorio git es **uno**, en la raíz. Un `.git` anidado en `apps/billing/`
 escondería la app del historial del bench y dejaría `sites/` fuera de control de
@@ -46,6 +55,9 @@ El `.gitignore` del bench ignora los artefactos y, sobre todo, `sites/`:
 /apps/*/target
 *.db
 .env
+
+# Runtime logs
+/logs/
 
 # Deployments: credentials, data, files and secrets
 /sites/

@@ -26,7 +26,7 @@ Forma del payload (`DynMeta`):
 | `module` | string | Sección del Desk a la que pertenece |
 | `title_field`, `search_fields`, `date_field` | string / string[] / string? | Título, campos del selector de enlaces y fecha de calendario |
 | `naming_series` | string | Serie declarada (`TASK-.#####`) |
-| `naming_type` | string? | `series`, `uuid`, `auto`, `field`, `prompt` |
+| `naming_type` | string? | `series`, `naming_series`, `uuid`, `auto_increment`, `field`, `prompt`, `expression`, `expression_old_style`, `random` o `script` |
 | `naming_field` | string? | Campo del que se lee el nombre |
 | `fields` | objeto[] | Campos: `fieldname`, `label`, `fieldtype`, `options`, `reqd`, `permlevel`, … |
 | `is_submittable` | bool | Acepta `submit`/`cancel` |

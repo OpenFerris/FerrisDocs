@@ -145,8 +145,23 @@ un usuario sin el Desk abierto no recibe el aviso; lo verá en su
   autentica. El baile OAuth2/PKCE lo implementa `ferris-auth`, no el runtime de
   integraciones.
 - `Google Settings` guarda `client_secret` y `refresh_token` en campos `Secret`.
-- `LDAP Settings` guarda `bind_password` en un campo `Secret` y describe el
-  directorio para autenticar usuarios.
+- `LDAP Settings` guarda `bind_password` en un campo `Secret` y autentica
+  usuarios contra un directorio `ldap://`/`ldaps://`. Con `bind_dn` como
+  plantilla (`uid={0},ou=people,dc=example,dc=com`) el login hace bind directo
+  con la contraseña enviada; con un DN de servicio (`cn=service,...`) usa
+  `bind_password` para buscar el filtro configurado y después vuelve a hacer
+  bind con el DN encontrado y la contraseña del usuario. `start_tls` activa
+  StartTLS sobre `ldap://` y `timeout_seconds` acota la conexión y cada
+  operación. El servidor valida la configuración al arrancar y no instala el
+  proveedor si `enabled` está apagado: sin configuración, `/api/auth/login` no
+  intenta LDAP.
+- El directorio es autoritativo para el primer factor. `allow_local_fallback`
+  vale `0` por defecto: un bind rechazado no cae a la contraseña local. Si se
+  activa, la contraseña local solo se prueba después de un fallo del directorio.
+  `auto_create_user` crea el `User` en el primer bind correcto; `default_role`
+  se aplica **solo al crear**. En una cuenta existente se actualizan `email` y
+  `full_name`, nunca `roles`: el `User` local sigue siendo la fuente de verdad
+  de los permisos. Un bind LDAP no resucita una cuenta local deshabilitada.
 
 :::danger[Los secretos nunca se imprimen]
 `Debug` de estos tipos redacta el valor, y `ferris config show` enmascara. Si

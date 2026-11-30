@@ -68,9 +68,11 @@ ferris role-permissions set Invoice "Billing User" --read --if-owner
 ferris role-permissions set Invoice "Auditor" --read --report --all-doctypes
 ```
 
-`--permlevel` mayor que 0 se **almacena** pero el motor no lo traduce: los
-controles a nivel de campo no existen todavía, y el comando lo avisa. Un
-`permlevel 0` es el que participa en las sentencias de autorización.
+`--permlevel 0` participa en las sentencias de autorización del documento. Un
+`--permlevel` mayor que 0 es una regla de **campo**: el motor la funde en
+`effective_meta` y restringe la lectura/escritura de los campos declarados en ese
+nivel. El flag `--set-user-permissions` delega la gestión de `User Permission`
+sin conceder la matriz de roles.
 
 ## `delete <doctype> <role>`
 

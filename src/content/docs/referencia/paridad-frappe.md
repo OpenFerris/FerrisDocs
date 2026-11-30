@@ -8,140 +8,151 @@ también haga Frappe, qué hace a medias y qué no hace**. La referencia es el
 índice de <https://docs.frappe.io/framework/user/en/basics> (Desk, DocTypes, Form
 Tours, Workspaces, Sidebar, Report Builder, Printing y Desktop).
 
+La matriz sigue las **71 filas** de la auditoría de basics (A1–A15, B1–B7,
+C1–C12, D1–D15, E1–E18, F1–F4). Hoy **70 están Implementadas** y **1 es N/A**
+(multi-tenant por puerto, un mecanismo de Frappe sin equivalente porque Ferris
+fija la versión por sitio). Las decisiones de producto que dejan una superficie
+mínima —Print sin builder, Email sin inbox/composer, portal sin editor visual— se
+marcan como **app WASM / N/A por diseño**, no como deuda del core.
+
 Los estados significan lo mismo en todas las tablas:
 
 | Estado | Significado |
 |---|---|
-| **Implementado** | Hay una ruta de producto completa: datos, API, UI y permisos. |
-| **Parcial** | El dato existe y hay UI para una parte, pero falta el flujo completo. |
+| **Implementado** | Hay una ruta de producto completa: motor, API pública nativa (REST o WIT cuando aplica), cableado y prueba. |
+| **Parcial** | El dato existe y hay UI para una parte, pero falta el flujo completo. Hoy no hay filas en este estado. |
 | **No** | Gap declarado. No está, y esta página no lo presenta como si estuviera. |
+| **N/A** | El mecanismo de Frappe no aplica; se explica el equivalente. |
+
+«Implementado» no significa «idéntico a Frappe»: una app WASM puede añadir la
+superficie visual que el core deliberadamente no trae.
 
 El Desk es una SPA Solid: el servidor sirve el bundle y una única entrada
 `index.html`, y el navegador resuelve la ruta y llama a `/api`. No hay
 renderizado en servidor del Desk.
 
-## Núcleo de datos
+## A. Modelo y metadatos
 
-| Característica de Frappe | Estado | Dónde / nota |
-|---|---|---|
-| DocTypes, campos, tipos, child tables, Singles | Implementado | Constructor de DocTypes en Ajustes; cada campo declarado es una columna real ([modelo de datos](/arquitectura/modelo-de-datos/)). |
-| DocTypes virtuales y Virtual DocField | Implementado | Registro y motor; el campo virtual se sirve desde su proveedor y nunca viaja en el payload del documento. |
-| Naming series, `autoname`, `name` manual | Implementado | Motor de naming, reglas de nombrado y campo de id editable solo donde el DocType lo permite. |
-| Metadatos, vistas por DocType, `title_field`, índices | Implementado | Metadata efectiva en `GET /api/doctype/meta/{doctype}`, con customizaciones y permisos del sitio aplicados. |
-| Permisos por rol, DocPerm, permlevel, shares | Implementado | Motor con deny-wins, atajo de owner y niveles de campo ([permisos](/conceptos/permisos/)). |
-| User Permissions (narrowing por link) | Implementado | El motor aplica las reglas; el alta y la edición son el listado/formulario genérico del DocType `User Permission`. |
-| Auditoría de documentos / Version | Implementado | DocType `Version`; el historial del formulario pinta actor, fecha, tipo y diff por campo, y permite restaurar. |
-| Traducciones de metadatos y UI | Implementado | Catálogos en/es y `/api/i18n`; las etiquetas de metadata se resuelven por convención, nunca traduciendo identificadores. |
-| Preferencias de usuario (tema, sidebar, móvil) | Implementado | Campos del DocType `User` y `GET/PUT /api/auth/preferences`; `localStorage` es solo la caché del primer pintado. |
-| REST de recursos, list, single, method | Implementado | `/api/resource`, `/api/single` y `/api/method`. |
-| Realtime, jobs y scheduler | Implementado | [Realtime](/guias/realtime/) y [trabajos y scheduler](/guias/trabajos-y-scheduler/). |
-| Email transaccional, plantillas y envío | Parcial | Envío por SMTP con cola, plantillas e IMAP entrante, y una API mínima (`send`, `reply`, `status`, envío a grupos) sobre los DocTypes `Inbound Email` y `Email Template`. La UI es el listado/formulario genérico: **no** hay composer, bandeja ni Reply propios. Faltan adjuntos, unsubscribe público firmado y navegación de carpetas IMAP. Ver [email](/guias/email/). |
-| Web Pages y Web Forms crudos | Implementado | `Web Page` y `Web Form` guardan `html`, `javascript` y `css` y se sirven como documento propio. El HTML se entrega sin sanear (código de administrador), el CSS va en `<head>`, el JS en `<body>` y todos los `<script>` reciben el nonce CSP. El `POST` de un `Web Form` crea **un** documento; un invitado solo puede enviarlo si la fila lo permite y el destino es `Lead`/`Contact`, con límite por IP y por sesión. Faltan adjuntos, multi-paso y editor visual. Ver [sitio público](/guias/sitio-publico/). |
+| ID | Característica de Frappe | Estado | Dónde / nota |
+|---|---|---|---|
+| A1 | DocType modelo+vista, tabla generada, metadatos como datos | Implementado | Constructor de DocTypes en Ajustes y `/api/doctype`; cada campo declarado es una columna real ([modelo de datos](/arquitectura/modelo-de-datos/)). |
+| A2 | DocType singular y tabla `tab<DocType>` | Implementado | La tabla se genera por convención; el Single sigue teniendo su fila propia, no `tabSingles`. |
+| A3 | Módulos y agrupación | Implementado | `Module Def` agrupa DocTypes; `/api/modules`, sidebar y workspaces leen el mismo módulo. |
+| A4 | `depends_on`, `mandatory_depends_on`, `read_only_depends_on`, `collapsible*` | Implementado | `mandatory_depends_on` y `read_only_depends_on` se evalúan en el servidor al escribir; `depends_on` y `collapsible_depends_on` son visibilidad y se pintan en el Desk. Una escritura directa por REST no se salta una regla de escritura. |
+| A5 | Fieldtypes (38 de Frappe + extras) | Implementado | 47 tipos en `ferris_schema::fieldtype`; `Image` lee el campo de `options`, `Duration` se edita `HH:MM:SS` y `Table MultiSelect` es una lista de nombres, no una tabla hija. |
+| A6 | Naming: métodos + Document Naming Rule | Implementado | Diez valores de `naming_type` (`series`, `naming_series`, `uuid`, `auto_increment`, `field`, `prompt`, `expression`, `expression_old_style`, `random`, `script`) y reglas por condición en `Document Naming Rule`. |
+| A7 | Child DocType y campo Table | Implementado | Tabla hija real, CRUD con array hijo y `ChildTable` en el formulario. |
+| A8 | Single DocType | Implementado | `GET/PUT /api/single/{doctype}`; una sola fila nombrada como el DocType. |
+| A9 | Virtual DocType | Implementado | Proveedor Rust o app WASM por la ruta reservada `virtual-call` de `handle-request`; `count` devuelve el total real y la lista pagina con él. |
+| A10 | Virtual DocField | Implementado | Proveedor Rust o app WASM por `virtual-field`; el campo se calcula al leer, nunca viaja en el payload de escritura. |
+| A11 | `title_field` y `show_title_field_in_link` | Implementado | La metadata expone ambos; el selector usa el `title_field` solo si `show_title_field_in_link` lo permite y cae a `name` si no. |
+| A12 | DocStatus draft/submitted/cancelled, submit/cancel/amend | Implementado | `POST .../submit|cancel|amend`; `is_submittable` se exige al enviar y el bloqueo posterior a submit respeta `allow_on_submit`. |
+| A13 | Custom Field, Property Setter, Customize Form, Custom DocPerm, custom actions/links | Implementado | `Custom Field`/`Property Setter` escritos por `/api/resource` se proyectan a la tabla canónica y cambian `effective_meta`; borrar revierte. El editor de layout y la API de customización usan la misma fuente. |
+| A14 | DocType Action / DocType Link / Connections | Implementado | `GET /api/doctype/actions` y `/connections`; el formulario pinta acciones y el panel Connections. |
+| A15 | Propiedades de campo (`unique`, `in_list_view`, `non_negative`, `no_copy`, `set_only_once`, `collapsible`, …) | Implementado | `non_negative` valida, `no_copy` se omite al duplicar, `set_only_once` y `read_only_depends_on` comparan contra la fila almacenada y las secciones `collapsible` se pliegan. |
 
-## Desk y navegación
+## B. Controladores, ORM y scripts
 
-| Característica de Frappe | Estado | Dónde / nota |
-|---|---|---|
-| Desktop con apps/workspaces | Implementado | `/desk` con iconos, carpetas y arrastre. |
-| Dock de módulos y apps screen (v16) | No | La navegación actual usa workspaces y sidebar; falta el dock de la v16. |
-| Sidebar por módulo, grupos y pin | Implementado | El sidebar del Desk, con grupos y pin por módulo. |
-| Sidebar personalizable (reorder/hide/reset) | Implementado | Preferencia por usuario en `User.sidebar_preferences`; la definición compartida del workspace no se modifica. |
-| Workspace pages con bloques | Implementado | `/workspace/:name` con shortcuts, links agrupados, charts, number cards, quick lists y HTML propio saneado. Cada bloque carga su documento; un chart pinta **un** agregado real, nunca una serie inventada. Sin editor visual ni dock. |
-| Manage Workspaces, My Space, Reset to Standard | Parcial | Ajustes → Workspaces lista las páginas visibles, enlaza al formulario genérico de `Workspace` y ofrece reset solo a las `standard` y borrado solo a las que no lo son. **My Space** personal sigue pendiente. |
-| Búsqueda global, notificaciones, cuenta, tema, idioma | Implementado | Paleta de búsqueda, panel de notificaciones y menú de cuenta. |
-| Móvil: bottom nav, drawer, rail y formularios | Implementado | Navegación y formularios probados en móvil. |
-| Atajos de teclado y tour guiado | Implementado | Diálogo de atajos y tours declarados como metadata (`Form Tour`). |
+| ID | Característica de Frappe | Estado | Dónde / nota |
+|---|---|---|---|
+| B1 | Métodos de controlador invocables sobre el documento | Implementado | `POST /api/method/run_doc_method` carga el documento con los permisos del llamante y ejecuta un método registrado sobre él. |
+| B2 | Hooks de controlador | Implementado | 20 puntos del motor; `BeforeInsert` corre antes de validar, el submit ejecuta `validate`/`OnUpdate`/`OnChange`, `AfterDelete` sigue a `OnTrash` y `apply-ops` emite ambos al borrar. `autoname` se cubre con `BeforeNaming` y `db_insert`/`db_update` no aplican: el motor es el dueño de la fila. |
+| B3 | Crear/cargar/insert/as_dict/campos estándar | Implementado | `POST/GET /api/resource`, `/api/single`, `write-doc`/`get-docs`; el documento reconstruido expone los campos de sistema. |
+| B4 | ORM y API de documento (`save`, `submit`, `cancel`, `rename`, `delete`, `db_set`, `get_doc`) | Implementado | CRUD REST, ciclo de vida, `PATCH /api/resource/{doctype}/{name}` como `db_set`, lista, agregado y `rename`. |
+| B5 | Anotaciones de tipo generadas | Implementado | `bindings/` lo genera `ts-rs` y `ferris generate typescript` emite interfaces de los DocTypes compilados. No hay controlador Python que anotar; un DocType de runtime usa el formulario genérico y el contrato dinámico. |
+| B6 | Client Script / Server Script | Implementado | Server Script Rhai en hooks y `/api/method/script.<name>`; Client Script con `on/off/abort` y eventos `validate`, `before_save`, `after_save` y `refresh`. |
+| B7 | Document API REST/WASM (CRUD, lista, count, aggregate, rename, docstatus) | Implementado | Cobertura REST completa, 14/14 funciones `data`, `apply-ops` en una transacción y `write-disposition.silent` respetado en create/update/upsert/delete. |
 
-## Vistas
+## C. Usuarios y permisos
 
-| Característica de Frappe | Estado | Dónde / nota |
-|---|---|---|
-| List View: paginación, filtros, orden, columnas, selección | Implementado | Tabla virtualizada con cabecera y filas sobre la misma plantilla de columnas medida. |
-| Form View: tabs, secciones, columnas, links, adjuntos, comentarios, PDF | Implementado | Formulario actual más el Print Center. |
-| Form View: tours guiados | Implementado | Tours leídos del DocType `Form Tour` y pintados por el formulario. |
-| Kanban, Calendar, Tree, Gantt | Implementado | Vistas de colección sobre el mismo listado. |
-| Report View básico con filtros, totales, CSV y print | Implementado | Vista de informe de una colección. |
-| Report Builder (List Report guardable) | Implementado | Definición versionada en `Report.query`: columnas, filtros, orden, límite, CSV y borrado. |
-| Query Report (SQL guardado) | Implementado | El motor valida el SQL como una sola sentencia de solo lectura y lo ejecuta con permisos, tope de filas y deadline. El Desk solo ve los `:placeholders` declarados y no el SQL. Ver [informes e impresión](/guias/informes-e-impresion/). |
-| Script Report (Rhai) | Implementado | El `script` del `Report` corre en un sandbox Rhai, sin imports, `eval` ni sistema, con límites de operaciones, pila, tamaño y 2 s. `query(sql)` pasa por el mismo runner de solo lectura. La sintaxis se valida al guardar. Ver [scripts](/guias/scripts/). |
-| Custom Report | No | El panel lo lista y lo declara no ejecutable. No hay runner de JavaScript/Python; un informe dinámico se escribe como Script Report Rhai o como método de una app WASM. |
-| Dashboard con widgets y edición de layout | Implementado | Dashboards declarados por apps, widgets del host y rejilla. |
-| Dashboard Chart / Number Card / Quick List como catálogo | Parcial | DocTypes y widgets del host; los bloques de workspace pintan chart, number card y quick list con datos reales cuando la fila existe. Falta builder visual y series/group-by. |
-| Print Center (formato, salida, preview, imprimir/descargar) | Implementado | Diálogo simple del formulario: elige un Print Format guardado o el builtin, salida PDF/HTML, previsualiza e imprime/descarga. La geometría (papel, márgenes, orientación y escala) se edita en el `Print Format` genérico; el diálogo no la duplica. Ver [informes e impresión](/guias/informes-e-impresion/). |
-| Print Format Builder / editor visual | No | Sin constructor: el `Print Format` se edita en el formulario genérico (engine, plantilla, parámetros, papel y orientación). |
-| Impresión HTML/PDF, papel y orientación | Implementado | Motor de plantillas con formatos guardados, preview simple y descarga. |
-| Letterhead, watermark y print styles | No | Retirados a propósito del motor y de la API: no hay DocType `Letterhead`, ni cabecera/pie/logo, ni watermark ni presets. |
+| ID | Característica de Frappe | Estado | Dónde / nota |
+|---|---|---|---|
+| C1 | User y Role | Implementado | CRUD `/api/resource/User|Role` y `data.*` sobre ambos; `Desk User` se asigna automáticamente a un `SystemUser`. |
+| C2 | 15 flags de permiso | Implementado | `Import`, `Export` y `Email` se consultan en sus rutas; `set_user_permissions` delega el alta de `User Permission`. |
+| C3 | Permission Level / permlevel | Implementado | El motor aplica lectura y escritura por campo; las filas `permlevel > 0` de `Custom DocPerm` se funden en metadata y política con la misma clave que las de nivel 0. |
+| C4 | Role Permission Manager | Implementado | La matriz edita roles y **todos** los `permlevel`, además de los tipos de permiso personalizados. |
+| C5 | User Permissions por Link | Implementado | El motor y `platform.can` aplican el narrowing por Link; un `can` verdadero no contradice un `get` denegado. |
+| C6 | Roles automáticos Guest/All/Administrator/Desk User | Implementado | `All` y `Guest` autorizan según la regla, `Administrator` tiene el atajo de superusuario y `Desk User` se añade al `SystemUser`. |
+| C7 | Restricción de módulos y permisos de Page/Report | Implementado | `User.allow_modules` filtra workspaces visibles; `Report.allowed_roles` gatea los endpoints nativos; `Page` y `Report` usan la matriz normal de `DocPerm`. |
+| C8 | Password hashing | Implementado | Argon2id, máscara al leer y rehash; el cambio de contraseña pasa por `/api/auth/password`. |
+| C9 | Password policy / strength | Implementado | `[auth] password_min_score` (0–4) se suma a longitud y clases; `GET /api/auth/password-policy` publica el umbral activo. |
+| C10 | Throttling de login | Implementado | Contador por IP y cuenta con bloqueo persistido y `429`. |
+| C11 | Third-party auth (OAuth/Google/Facebook/LDAP) | Implementado | OAuth2/PKCE genérico, Google y LDAP real: bind directo o de servicio, `ldap://`/`ldaps://`, StartTLS y fallback local opcional. |
+| C12 | Sesiones por cookie | Implementado | Cookie HttpOnly/SameSite/Secure, CSRF, expiración, revocación y tope de sesiones concurrentes. |
 
-## Datos y colaboración
+## D. Desk y vistas
 
-| Característica de Frappe | Estado | Dónde / nota |
-|---|---|---|
-| Data Import CSV/JSON | Implementado | Diálogo con asignación visual de columnas y vista previa; el servidor autoriza cada fila. |
-| Data Export CSV/JSON | Implementado | Exportación en cliente y endpoint del servidor. |
-| Bulk Update | Implementado | Selección → campo/valor, con autorización por documento en el servidor. |
-| Bulk Delete | Implementado | Confirmación y progreso. |
-| Attachments, gallery, files | Implementado | Subida, descarga y borrado de adjuntos. |
-| Comments, replies, likes, assignments, shares, tags | Implementado | Panel de engagement del formulario. |
-| Activity timeline | Implementado | Línea de actividad dentro del formulario. |
-| Document versions / restaurar versión | Implementado | Historial con diff por campo y restauración mediada por el motor. |
-| Form Tour conditions (`next_condition`) | Parcial | El contrato se lee, pero no se evalúa JavaScript arbitrario por CSP. |
-| Import column mapping wizard | Implementado | Asignación columna → campo, columnas ignoradas y mapping inicial por fieldname/etiqueta. |
+| ID | Característica de Frappe | Estado | Dónde / nota |
+|---|---|---|---|
+| D1 | List View: paginación, filtros, orden, columnas, selección, bulk edit | Implementado | Buscador, página anterior/siguiente, tamaño de página, filtros, orden, columnas y selección; el bulk update fija un campo por lote en el servidor. |
+| D2 | Form View: layout, adjuntos, PDF, comentarios, email | Implementado | Formulario con pestañas/secciones, adjuntos, Print Center, comentarios, actividad, versiones y un diálogo mínimo de correo sobre el documento. |
+| D3 | Grid / tabla hija editable | Implementado | `ChildTable` añade, quita y reordena filas; el guardado es el documento completo. |
+| D4 | Tree View | Implementado | Jerarquía real, búsqueda, alta, **mover** a otro padre y borrar; cada gesto es `PATCH`/`DELETE` del documento y el servidor reautoriza. |
+| D5 | Report Builder: columnas, agrupación, filtros, orden, guardado | Implementado | Definición versionada en `Report.query`, `group_by`/`aggregates` sobre `/aggregate`, edición de un informe guardado y export CSV/JSON. |
+| D6 | Kanban, Calendar, Gantt | Implementado | Kanban mueve tarjetas; Calendar lee y crea por día; Gantt mueve y redimensiona barras escribiendo los campos de fecha y revierte si el servidor rechaza. |
+| D7 | Sidebar assign/share/tags/attachments | Implementado | Cuatro secciones del formulario con lectura y mutación reales. |
+| D8 | Timeline comentarios/emails/ediciones/eventos | Implementado | El timeline mezcla comentarios, versiones, actividad y las `Communication` de los correos enviados desde el documento. |
+| D9 | Awesomebar / búsqueda global | Implementado | `GET /api/search` agrupa páginas, informes y documentos; la paleta añade comandos locales por rol y `search.query` expone el mismo runner. |
+| D10 | Workspaces, desktop, sidebar | Implementado | Desktop, `/api/workspace*` con bloques, sidebar compartida y preferencias por usuario. |
+| D11 | Móvil | Implementado | Bottom nav, drawer, rail, tablas y formularios adaptados; la comprobación es de código y tests, no de un dispositivo físico en esta auditoría. |
+| D12 | Print preview / PDF | Implementado | Motor, formatos guardados, preview y render PDF/HTML/SVG/PNG; el visor es simple a propósito. |
+| D13 | Bulk delete | Implementado | Una sola petición a `POST /api/data/bulk-delete/{doctype}` con `{names}`; el menú se gatea por `delete` y el servidor autoriza cada documento. |
+| D14 | Data import/export | Implementado | Import con mapping, export filtrado CSV/JSON desde el servidor y bulk update; los flags `Import`/`Export` son la autoridad. |
+| D15 | Form Tour | Implementado | `Form Tour`/`Form Tour Step` como metadata; el formulario evalúa `next_condition` con el parser de reglas y no avanza si no se cumple. |
 
-## CMS, portal y sitio público
+## E. Plataforma
 
-El portal de cliente se construye con las mismas páginas crudas: no hay un
-catálogo de vistas de documento para clientes, sino HTML/JS/CSS propio sobre
-`/api`.
+| ID | Característica de Frappe | Estado | Dónde / nota |
+|---|---|---|---|
+| E1 | Realtime pub/sub | Implementado | socket.io en `/socket.io` y SSE en `/events`; el Desk consume SSE para notificaciones y el backend emite los eventos de documento. |
+| E2 | Background jobs / workers / scheduler | Implementado | Cola con reintentos, dead-letter y timeout; roles `worker`/`scheduler` y `platform.enqueue-job`/`schedule` para apps. |
+| E3 | Email envío/recepción/vinculación | Implementado | Envío SMTP con cola, IMAP entrante, plantillas, `reference_doctype`/`reference_name` y adjuntos; la `Communication` se archiva bajo el documento. Sin inbox/composer propios: es app WASM. |
+| E4 | Printing Jinja/Typst/PDF/builder | Implementado | Motor MiniJinja→Typst, formatos, preview y render. El builder visual es app WASM; el core edita la fila `Print Format`. |
+| E5 | Sites/multitenancy/resolución por Host | Implementado | `ferris site *`, `serve --site/--all-sites`, resolución por `Host`, `X-Frappe-Site-Name`, `currentsite.txt` y `default_site`. |
+| E6 | Site config/common config/precedencia/env | Implementado | `common_site_config.json` se lee; precedencia entorno > sitio > común > default; `extra_config` y claves arbitrarias se conservan. |
+| E7 | Apps: crear, estructura, hooks, modules, patches, public/templates/www, install | Implementado | `ferris new/build/app/site install-app`; el equivalente a hooks/patches son WIT, Rhai y `customizations/` aplicadas por `ferris migrate`. |
+| E8 | Directory structure bench | Implementado | `ferris init` crea `config/`, `apps/`, `sites/`, `logs/` y `Procfile`; `env/` no aplica porque no hay Python. |
+| E9 | Static assets/public/private/backups | Implementado | `/files`, `/api/files`, `/private/files/<path>` con ACL y `/backups/<backup>/<artifact>` para administradores. |
+| E10 | Asset bundling build/watch/hash/npm/helpers | Implementado | El host sirve los assets de la app con `ETag` débil, `304` y `Cache-Control` inmutable para nombres con hash. El bundling es de la app (Vite/Bun/esbuild), no del servidor. |
+| E11 | Architecture/bench init | Implementado | `ferris init/serve/dev` y `compose.yaml`; no hay virtualenv ni Redis propio del bench, se usan servicios externos. |
+| E12 | Multi-tenant por puerto | **N/A** | Frappe lo usa para servir versiones distintas en puertos distintos; Ferris fija la versión por sitio (wasm) y despacha por `Host`/`--all-sites`. |
+| E13 | Deployment nginx/supervisor | Implementado | `ferris deploy --target binary` escribe `nginx.conf` y `supervisord.conf` como ejemplos; Docker/Kubernetes son los otros targets. |
+| E14 | Cache Redis / sesiones | Implementado | Caché de texto por app en memoria del proceso (`platform.cache-*`, TTL y topes) y sesiones en la base de datos. **No es Redis**: no se comparte entre procesos ni sobrevive a un reinicio. |
+| E15 | SMS | Implementado | Canal `sms` de `io.notify`, proveedor por webhook HTTP y `SMS Log`; sin URL el canal falla cerrado. |
+| E16 | Web Pages | Implementado | `Web Page`/`Web Form` crudos con HTML/JS/CSS, nonce CSP y un `POST` de alta; sin builder, adjuntos ni multi-paso (app WASM). |
+| E17 | Extensibilidad por apps | Implementado | `descriptor.method.overrides` + `data.call-method`, DocTypes/campos virtuales por `virtual-call`/`virtual-field` y assets de UI. |
+| E18 | RAD/batteries/easy deployment | Implementado | CLI amplia, WIT amplio, matriz de features, init/serve/dev/deploy y sitios; la capa operativa que faltaba en la auditoría (E6/E8/E10/E11/E13/E15) está cerrada. |
 
-| Característica de Frappe | Estado | Dónde / nota |
-|---|---|---|
-| Web Page, Website Settings y rutas | Implementado | El sitio público resuelve rutas, metadatos, `robots.txt`/`sitemap.xml` y los ajustes de `Website Settings` (prefijo de título, HTML de cabecera con allowlist, pie, favicon, imagen social y analítica validada). El contenido se edita en el formulario genérico, sin builder visual. Ver [sitio público](/guias/sitio-publico/). |
-| Blog (Blog Post) | No | No hay DocType `Blog Post`, persistencia ni rutas públicas de blog. |
+## F. APIs públicas
 
-## Administración
-
-| Característica de Frappe | Estado | Dónde / nota |
-|---|---|---|
-| Usuarios, roles, Role Profile, invitaciones, MFA | Implementado | Ajustes → Usuarios y roles. |
-| Sesiones, contraseña, API keys | Implementado | Ajustes → Seguridad. |
-| Role Permissions / Custom Permissions | Implementado | Ajustes → Permisos. |
-| User Permission editor | Implementado | El DocType `User Permission` es la superficie: lista y formulario genéricos; Ajustes → Permisos enlaza a ellos. |
-| Constructor de DocTypes, campos, módulos, borrado seguro | Implementado | Ajustes → DocTypes. |
-| Customize Form, Custom Field, Property Setter | Implementado | Editor de layout y API de customización ([actions, links y customize](/conceptos/actions-links-customize/)). |
-| Workspace / Sidebar editor compartido | Implementado | El DocType `Workspace` es la fuente: su lista/formulario genéricos editan label, module, links, shortcuts y bloques, y guardar regenera el contenido para todos los usuarios admitidos. Ajustes → Workspaces es la lista de gestión, no un segundo editor. |
-| Client Script | Implementado | Se crea y edita como dato, y solo `System Manager` puede hacerlo. `GET /api/scripts/client/{doctype}` devuelve los scripts habilitados y el formulario los carga una vez por apertura como módulo blob con `import()`, nunca con `eval`/`new Function`. La API `ferris` del script expone `doc`, `get_value`, `set_value`, `refresh`, `call`, `notify` y `log`; un script que falla se registra y se salta sin tumbar el documento. El servidor **no** ejecuta el JavaScript. Ver [scripts](/guias/scripts/). |
-| Server Script | Implementado | Rhai en el servidor. Los eventos `DocType Event` corren en los hooks Before/After Insert/Save/Submit/Cancel/Delete, en orden de `name`; `Before Save`/`After Save` también rodean el alta porque el motor emite puntos de inserción distintos. `abort(...)` o un resultado inválido detienen la escritura con `400`; la sintaxis se valida al guardar. Los scripts `API` se publican en `/api/method/script.<script_name>`. Solo `System Manager` puede crearlo y no tiene base de datos, red, ficheros ni runtime. Ver [scripts](/guias/scripts/). |
-| System Console | Parcial | `GET /api/console/methods` y `POST /api/console/query` (solo `System Manager`/`Administrator`, solo lectura): una sentencia `SELECT`/`WITH` con topes de tamaño, filas, tiempo y consultas por minuto. Pantalla `/desk/console` con editor SQL, límite, resultados dinámicos y catálogo de métodos. No ejecuta JavaScript/Python, no guarda historial y no exporta. |
-| Settings generales, tema, idioma, notificaciones | Implementado | Ajustes. |
-| Sistema de logs / errores / health | Implementado | `/health`, Error Log y logs de cliente. |
+| ID | Característica de Frappe | Estado | Dónde / nota |
+|---|---|---|---|
+| F1 | REST `/api/resource`, `/list`, `/api/method`, `/api/single` | Implementado | `/api/resource` (GET/POST/PUT/PATCH/DELETE), `/list`, `/api/method` (incluido `run_doc_method`) y `/api/single`; `/api/data/*` para import/export/bulk. |
+| F2 | WIT `data` completo | Implementado | 14/14 funciones `data` y métodos base (`print.*`, `email.send`, `collab.*`, `search.query`, `workspace.*`, `data.export/import`, `tour.list`) invocables con `call-method`. |
+| F3 | WIT `schema`/`io`/`platform`/`descriptor` | Implementado | `schema` declara DocTypes —incluidos virtuales—, `io.notify` cubre email/push/in-app/webhook/SMS, `platform` incluye `cache-*` y `descriptor` declara la superficie de la app. |
+| F4 | Contrato `Module` nativo | Implementado | Todas las verticales implementan `Module`: files, print, report, email, integrations, website, realtime, jobs, scheduler y script; `boot`/`shutdown` existen y el host compone el registro antes del router. |
 
 ## Gaps declarados
 
-Solo queda lo que el producto no ejecuta hoy. Cada punto dice qué hay y qué
-falta, para que nadie lo confunda con una promesa.
+Solo queda lo que el producto no ejecuta hoy o lo que es **deliberadamente una
+app**, no una deuda del core. Cada punto dice qué hay y qué falta.
 
 1. **Dock de módulos v16 y My Space.** Hay workspaces, sidebar compartida,
    Manage Workspaces y páginas de workspace; falta el selector de módulos/apps
    del dock v16 y la página personal de My Space.
-2. **Email propio.** Hay envío SMTP con cola, IMAP entrante, plantillas y una API
-   mínima sobre los DocTypes. Faltan composer y bandeja propios, adjuntos
-   salientes y entrantes, unsubscribe público firmado y navegación de carpetas
-   IMAP ([email](/guias/email/)).
-3. **Portal y CMS.** Hay portal con HTML/JS/CSS crudos, envío mínimo de
-   formularios y `robots.txt`/`sitemap.xml`. Faltan subida de adjuntos,
-   formularios multi-paso, editor visual de HTML y blog persistente
-   ([sitio público](/guias/sitio-publico/)).
-4. **Charts de workspace.** Hay bloques que pintan un agregado real desde una
-   fila `Dashboard Chart`/`Number Card` configurada. Faltan series/group-by y un
-   builder visual; el Desk no inventa una serie que el dato no soporta.
-5. **Custom Report.** Sigue declarado no ejecutable. No hay evaluador
-   JavaScript/Python y no se va a añadir uno: el camino es un Script Report Rhai
-   o un método de una app WASM ([scripts](/guias/scripts/)).
-6. **Form Tour conditions.** El contrato `next_condition` se lee, pero no se
-   evalúa JavaScript arbitrario por CSP; un tour condicional completo no existe.
-7. **Print builder, Letterhead y watermark.** Están retirados a propósito, no
-   pendientes: el Print Format se edita en el formulario genérico y no habrá un
-   constructor visual ni cabecera/logo/watermark en el motor.
+2. **Builder de impresión, composer/inbox de email y editor visual de portal.**
+   Son apps WASM sobre los DocTypes y las APIs existentes: `Print Format`,
+   `/api/email/*` y `Web Page`/`Web Form`. El core no promete un constructor que
+   no tiene; una app lo añade sin duplicar el motor.
+3. **Custom Report.** El panel lo lista y lo declara no ejecutable. No hay
+   evaluador JavaScript/Python y no se va a añadir uno: el camino es un Script
+   Report Rhai o un método de app WASM ([scripts](/guias/scripts/)).
+4. **DocTypes declarados que no amplían una fila de esta matriz.** `Role
+   Profile` existe como DocType y `User.role_profile` como Link, pero ningún
+   código expande el perfil en roles: los roles efectivos salen de `User.roles`
+   y `Has Role`. `Customize Form` se conserva como interruptor; el editor real es
+   la API de customización. `Module Profile` y `Role.desk_access`/`disabled` no
+   tienen lector hoy.
 
 La regla es la misma en todos: el servidor es el único que valida y escribe; la
 UI no simula una feature que el backend no pueda ejecutar.

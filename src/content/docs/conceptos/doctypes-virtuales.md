@@ -7,7 +7,9 @@ Un **DocType virtual** (`is_virtual = true`) se declara como cualquier otro
 —campos, permisos, flags— pero no tiene tabla. El motor le pasa cada operación a
 un proveedor registrado, que es el dueño real de los datos. Es la forma de exponer
 una fuente externa (una API, un almacén propio, un directorio LDAP) con la misma
-metadata, el mismo Desk y el mismo sistema de permisos que un DocType normal.
+metadata, el formulario/lista del Desk y el mismo sistema de permisos que un
+DocType normal. No aparece en la rejilla de módulos ni en la búsqueda global:
+esas dos superficies recorren DocTypes con tabla, y un virtual no la tiene.
 
 ## Declaración
 
@@ -38,6 +40,11 @@ pub trait VirtualDoctypeProvider: Send + Sync {
     fn create(&self, ctx: &EngineContext<'_>, data: Value) -> Result<Value>;
     fn update(&self, ctx: &EngineContext<'_>, name: &str, data: Value) -> Result<Value>;
     fn delete(&self, ctx: &EngineContext<'_>, name: &str) -> Result<()>;
+
+    /// Total de filas que cumplen `query`, ignorando `limit`/`offset`.
+    fn count(&self, ctx: &EngineContext<'_>, query: &ListQuery) -> Result<u64> {
+        Ok(self.list(ctx, query)?.len() as u64)
+    }
 }
 ```
 
@@ -73,8 +80,14 @@ reglas del DocType. Si tu backend tiene control de acceso por fila más fino que
 la metadata, el proveedor lo aplica dentro de `list`/`get`.
 
 `list` recibe el mismo `ListQuery` que el camino SQL y se encarga de filtrar,
-ordenar y paginar. El motor informa como `total` el número de filas que devolvió el
-proveedor.
+ordenar y **paginar**: devuelve la página que piden `limit`/`offset`. `count`
+devuelve el total que cumple la query **ignorando** esa página, y es lo que el
+motor informa como `total`.
+
+El valor por defecto de `count` cuenta lo que devolvió `list`, que solo es
+correcto si tu `list` ya ignora la paginación. Un proveedor que pagina **debe**
+sobrescribir `count`; si no, una lista de 10 filas con `limit=2` informaría
+`total = 2`.
 
 ## Naming: lo pone el proveedor
 
@@ -101,6 +114,7 @@ delete(name)  → authorize(Delete) → provider.delete(name)
 
 `finish_virtual_write` exige que el resultado tenga `name` y le aplica
 `virtual_read`, así que un campo virtual también funciona sobre un DocType virtual.
+`count(query)` se llama junto a `list(query)` y su resultado es el `total`.
 
 Ninguna de estas rutas toca una tabla `tab<DocType>`, ni la versión, ni el
 contador de naming.
@@ -122,6 +136,66 @@ virtual, el proveedor debe exponer su propia operación de lote.
 `create_bulk` tiene un comportamiento distinto y documentado: para un DocType
 virtual delega cada cuerpo a `create` de forma secuencial y **no** promete
 atomicidad.
+
+## Desde una app WASM
+
+Una app declara el DocType con `"is_virtual": true` en el JSON de
+`schema::declare-doctype` (el subconjunto del descriptor no lleva ese flag) y
+responde sus operaciones en el `route-id` reservado **`virtual-call`** de
+`handle-request`. El host registra la app como proveedor al cablear la
+declaración; no hace falta ningún registro en Rust.
+
+La petición sintética es `POST /virtual-call` con este cuerpo:
+
+```json
+{"op": "list", "doctype": "GithubIssue", "name": null, "payload": { }}
+```
+
+- `op`: `list`, `count`, `get`, `create`, `update` o `delete`.
+- `name`: el nombre del documento en `get`/`update`/`delete`; `null` en el resto.
+- `payload`: `""` en `get`/`delete`, el documento en `create`/`update` y la query
+  en `list`/`count`.
+
+La query de `list`/`count` es la forma JSON de `ListQuery`:
+
+```json
+{
+  "filters": {"status": "open"},
+  "filter_ops": [["amount", "gt", 10, false]],
+  "only_names": ["A", "B"],
+  "search": "texto",
+  "order_by": "creation desc",
+  "fields": ["name", "status"],
+  "limit": 20,
+  "offset": 0
+}
+```
+
+Una respuesta `200` lleva como cuerpo el JSON de la operación —objeto en
+`get`/`create`/`update`, array en `list`, número en `count`, `null` en `delete`—.
+Cualquier otro estado se convierte en el error tipado correspondiente (404 →
+`not-found`, 403 → `permission-denied`, 422 → `validation-failed`, 409 →
+`conflict`, 504 → timeout); devolver un `error` WIT es equivalente y conserva su
+variante. Un proveedor que falla o devuelve JSON inválido es `502`, y un deadline
+vencido es `504`.
+
+El host autoriza la operación **antes** de llamar a la app y le pasa el mismo
+usuario como identidad ambiente, así que los imports `data`/`platform` de la app
+no ven una identidad distinta. La llamada es síncrona y toma el lock de la
+instancia: pedir el mismo DocType virtual desde dentro de `handle-request` de esa
+app falla con un error tipado en vez de bloquearse, y un trap o un deadline
+vencido es un timeout tipado (el servidor sigue vivo).
+
+### Campos virtuales
+
+Los **campos virtuales** (`virtual` en un DocField) se resuelven igual: un
+proveedor Rust por `(doctype, field)` o una app WASM que responde en la ruta
+reservada `virtual-field`. El host registra el proveedor de la app al cablearla y
+pasa el DocType y el nombre del campo en la petición sintética; no hay un límite
+que obligue a calcularlo dentro del DocType virtual. La lectura sigue pasando por
+`virtual_read` y por el redactado de permisos, así que un campo virtual
+restringido o `Password` no filtra su valor. Ver
+[Campos virtuales](/conceptos/campos-virtuales/).
 
 ## Cuándo usarlo
 

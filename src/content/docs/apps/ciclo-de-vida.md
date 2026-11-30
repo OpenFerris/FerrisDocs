@@ -1,6 +1,6 @@
 ---
 title: Ciclo de vida
-description: Los 19 puntos del contrato, cuáles emite el host, el orden por operación, cuáles abortan la escritura y cómo evitarlo con write-disposition.
+description: Los 20 puntos del contrato, cuáles emite el host, el orden por operación, cuáles abortan la escritura y cómo evitarlo con write-disposition.
 ---
 
 Cuando un documento cambia, el host recorre sus puntos de ciclo de vida y
@@ -19,7 +19,7 @@ export doctype-event: func(
 devuelve `data::get-docs`. `name` puede ser la cadena vacía en los puntos
 anteriores al naming.
 
-## Los 19 eventos
+## Los 20 eventos
 
 | `event` | ¿Aborta la escritura? | ¿Lo emite el host? |
 |---|---|---|
@@ -40,18 +40,19 @@ anteriores al naming.
 | `on-change` | no | sí |
 | `before-delete` | sí | sí |
 | `trashed` | no | sí |
+| `after-delete` | no | sí |
 | `before-rename` | sí | sí |
 | `after-rename` | no | sí |
 
 ## Orden por operación
 
 ```text
-insert  before-naming → before-validate → validate → before-insert → created → on-update
+insert  before-naming → before-validate → before-insert → validate → created → on-update
 update  before-validate → validate → before-save → before-update-after-submit
         → after-save → on-update → on-update-after-submit → on-change
-submit  before-submit → submitted
-cancel  before-cancel → cancelled
-trash   before-delete → trashed
+submit  before-validate → validate → before-submit → submitted → on-update → on-change
+cancel  before-cancel → cancelled → on-change
+trash   before-delete → trashed → after-delete
 rename  before-rename → after-rename
 amend   before-save → after-save
 ```
@@ -59,10 +60,13 @@ amend   before-save → after-save
 Dos consecuencias que suelen sorprender:
 
 - **Un `create` no emite `after-save`.** Recorre sus puntos previos, luego
-  `created` y `on-update`.
+  `created` y `on-update`; tampoco emite `on-change`, porque no hay estado
+  anterior que comparar.
 - **Un `update` no emite `created`.** Emite `after-save` y `on-update`, y si el
   documento estaba enviado, también `before-update-after-submit` y
   `on-update-after-submit`.
+- **Un submit es un save.** Vuelve a validar antes de la transición y emite
+  `on-update` y `on-change`; un cancel emite `on-change`.
 
 ## Los `before-*` son síncronos
 
@@ -128,7 +132,9 @@ data::write-doc({
 
 `silent` no desactiva los eventos de otras apps ni los del host: solo evita que
 **esta** app vuelva a entrar en su propio evento. Es la salida explícita del
-bucle, no un atajo para saltarse la validación de otros.
+bucle, no un atajo para saltarse la validación de otros. Se honra en `create`,
+`update`, `upsert` y `delete` de `data::write-doc` y en cada op de
+`data::apply-ops`.
 
 ## Cuando un `before-*` no puede ejecutarse
 

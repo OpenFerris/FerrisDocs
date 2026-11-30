@@ -18,7 +18,8 @@ comparten ni datos ni secretos.
 
 ```text
 sites/                              # FERRIS_SITES_DIR o <bench>/sites
-├── common_site_config.json         # defaults del despliegue
+├── common_site_config.json         # defaults del despliegue (se leen)
+├── currentsite.txt                 # sitio que fija `ferris site use`
 └── <site>/
     ├── site_config.json            # config del sitio (0600: lleva la contraseña)
     ├── apps.txt                    # apps instaladas, una por línea
@@ -156,10 +157,52 @@ Un `host_name` ya servido por otro sitio se rechaza: dos sitios con el mismo
 `ferris site new` hereda `default_locale` y `supported_locales` del `[i18n]` del
 bench. El detalle de catálogos y endpoints está en [i18n](/configuracion/i18n/).
 
-`common_site_config.json` se crea junto al primer sitio con un `redis_url` por
-defecto. Hoy los sitios creados con el CLI toman Redis de `[redis] url` del
-proyecto, así que ese fichero es un punto de partida para el operador, no una
-fuente que el arranque vuelva a leer.
+### Claves arbitrarias y `common_site_config.json`
+
+`site_config.json` **no** descarta las claves que este build no conoce. Toda
+clave no declarada se conserva tal cual (el equivalente a `frappe.conf`) y se
+vuelve a escribir al actualizar el sitio. También se acepta un objeto
+`extra_config`, cuyas claves se aplican después de las de primer nivel:
+
+```json
+{
+  "timezone": "Europe/Madrid",
+  "extra_config": { "feature_flag": true }
+}
+```
+
+`ferris site info <site>` muestra el resultado de `conf(key)` con la línea
+`config:`, y redacta cualquier valor cuya clave parezca una credencial
+(`password`, `secret`, `token`, …).
+
+`sites/common_site_config.json` es la capa de defaults del despliegue y **se
+lee** en cada `SiteManager::get`. Un `site_config.json` que omite una clave
+hereda la del común; una clave que define gana. Las claves arbitrarias del común
+también se fusionan, pero **no** se copian al `site_config.json` del sitio.
+
+La precedencia efectiva es, de mayor a menor:
+
+1. variables de entorno (`DATABASE_URL`, `REDIS_URL`, `FERRIS_*`);
+2. `sites/<site>/site_config.json`;
+3. `sites/common_site_config.json`;
+4. los defaults documentados de este build.
+
+El entorno gana siempre: `apply_site` no reescribe la base ni Redis cuando el
+loader ya aplicó `DATABASE_URL`/`REDIS_URL`. Si `DATABASE_URL` no se puede
+mapear, se avisa y el sitio tampoco lo pisa.
+
+De las claves Frappe conocidas, este motor implementa:
+
+| Clave | Efecto |
+|---|---|
+| `host_name` | `Host` del sitio y entrada en la lista blanca del proceso. |
+| `allow_cors` | Activa/desactiva CORS (`[server] enable_cors`). Los orígenes siguen saliendo de `[server] cors_origins`. |
+| `max_file_size` | Límite en **bytes**; se redondea hacia arriba a `[files] max_file_size_mb`. |
+
+Se conservan pero **no** tienen efecto hoy (no hay motor equivalente):
+`maintenance_mode`, `mute_emails`, `ignore_csrf`, `danger` y
+`allowed_referrers`. Están soportadas como configuración arbitraria y visibles en
+`site info`; no cambian el comportamiento del servidor.
 
 ## `apps.txt`
 
@@ -235,11 +278,25 @@ FERRIS_ADMIN_PASSWORD=... ferris site new erp.example.com \
 
 ferris site list
 ferris site info erp.example.com
+ferris site use  erp.example.com      # fija el sitio por defecto
+ferris use       erp.example.com      # alias de `ferris site use`
 ferris site enable  erp.example.com
 ferris site disable erp.example.com
 ferris site migrate erp.example.com
 ferris site delete  erp.example.com [--force]  # borra la configuración, no los datos
 ```
+
+`site use` escribe `sites/currentsite.txt` y rechaza un sitio ausente o
+deshabilitado. El nombre queda como sitio por defecto sin cambiar el aislamiento:
+sigue habiendo un proceso (y una base) por sitio. También puede declararse en el
+común:
+
+```json
+{ "default_site": "erp.example.com", "serve_default_site": true }
+```
+
+`serve_default_site: false` desactiva el fallback sin borrar `default_site`.
+`currentsite.txt` tiene prioridad sobre el común.
 
 `site new` valida el nombre y el `Host`, **crea el operador** (`System Manager`)
 en la base del sitio y escribe el layout. Un host duplicado se rechaza antes de
@@ -275,9 +332,14 @@ se desinstala de cada sitio.
 
 ```bash
 ferris serve --site erp.example.com
+ferris serve                     # usa `ferris site use` o `default_site`
 ferris run   --site erp.example.com
 ferris dev   --site erp.example.com
 ```
+
+Sin `--site` ni `--tenant`, `ferris serve` usa el sitio de `currentsite.txt` y,
+si no existe, `default_site` del común. Sin ninguno de los dos conserva el
+comportamiento anterior: sirve la configuración del proyecto.
 
 `--site` reescribe las rutas de datos del proceso **antes** de construir
 cualquier pool: base de datos, raíz de ficheros, Redis, `[apps] enabled`,
@@ -290,8 +352,13 @@ arrancar.
 `ferris run`.
 
 `--all-sites` levanta todos los sitios habilitados, uno por proceso, detrás de un
-despachador por `Host` en un solo puerto. Los límites (TLS delante, HTTP/2) están
-en [ferris serve y run](/cli/serve-y-run/).
+despachador en un solo puerto. El sitio se elige por `X-Frappe-Site-Name` si la
+cabecera viene informada, y por `Host` en caso contrario; solo se aceptan sitios
+habilitados. Una cabecera o un `Host` desconocidos reciben `421 Misdirected
+Request` (nunca se cae a otro sitio). TLS termina delante del despachador y, si
+el proceso es público, el proxy debe quitar `X-Frappe-Site-Name` a clientes no
+confiables: la cabecera elige entre los sitios que ya sirve el despliegue. Los
+límites (TLS delante, HTTP/2) están en [ferris serve y run](/cli/serve-y-run/).
 
 :::note[Bundle del Desk]
 El Desk es la SPA Solid de `ferris-desk-web/dist`: `index.html`, `assets/` y

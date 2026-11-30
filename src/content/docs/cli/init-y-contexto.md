@@ -24,9 +24,15 @@ ferris init
 acme/
 ├── config/ferris.toml          # una configuración para todas las apps y sitios
 ├── apps/                       # catálogo de apps (`ferris new <nombre>`)
+├── logs/                       # destino para supervisor/systemd
+├── Procfile                    # web, worker y scheduler documentados
 └── sites/
     └── common_site_config.json # defaults compartidos por los sitios
 ```
+
+No hay `env/` ni virtualenv: el binario es Rust y no necesita Python. Tampoco
+hay gestor de procesos: el `Procfile` documenta los comandos y `ferris` no los
+arranca.
 
 `ferris init` es idempotente con la estructura, pero se niega a ejecutarse en
 una carpeta que ya es un bench: allí lo que toca es crear una app o un sitio.
@@ -57,6 +63,9 @@ Reglas que se aplican en todas las zonas:
 - Los subcomandos de `ferris site` que crean o borran (`new`, `list`, `delete`)
   son de la raíz del bench; `info`, `enable`, `disable`, `migrate`,
   `install-app` y `uninstall-app` funcionan también dentro del sitio.
+- `ferris site use <sitio>` (y su alias `ferris use <sitio>`) fija el sitio que
+  usa un `ferris serve` sin `--site`. Es una decisión del bench, así que se
+  ejecuta desde la raíz.
 
 El binario compilado sin la feature `wasm` no tiene `dev`, `build`, `app` ni
 `deploy`; tampoco aparecen en la ayuda.

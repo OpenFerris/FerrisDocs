@@ -144,8 +144,9 @@ mano; dos peticiones concurrentes producirían el mismo nombre.
 ### Escribir sin bucle
 
 `disposition: silent` persiste y sella la fila sin reentrar en los handlers de
-**esta** app, sin desactivar los de otras ni los del host. Es la forma de
-reaccionar a un documento propio sin llamarte a ti mismo. Ver
+**esta** app, sin desactivar los de otras ni los del host. Se aplica a `create`,
+`update`, `upsert` y `delete` de `write-doc` y a cada op de `apply-ops`. Es la
+forma de reaccionar a un documento propio sin llamarte a ti mismo. Ver
 [ciclo de vida](/apps/ciclo-de-vida/).
 
 ## Metadatos
@@ -173,6 +174,46 @@ La llamada solo alcanza la posición de tu app: un método que no sobrescribes e
 contrato está en [el WIT](/apps/wit/#sustituir-un-método-publicado); el namespace
 y la autorización de `/api/method`, en
 [mundo, rutas y métodos](/apps/mundo-y-rutas/).
+
+## Métodos base del framework
+
+Estos métodos son bases del host: existen en todo arranque, se ejecutan como el
+usuario ambiente y comprueban el permiso del documento o del `DocType`. Una app
+los usa con `data::call-method` y puede sustituirlos declarándolos con
+`overrides: true`. Todos reciben y devuelven JSON.
+
+| Método | Payload | Permiso |
+|---|---|---|
+| `print.formats` | `{ "doctype": string }` | `Print` en el `DocType` |
+| `print.render` | `{ "doctype": string, "name": string, "format"?: string, "print_format"?: string, "output"?: string }` | `Print` en el documento |
+| `email.send` | `{ "to": [string], "subject": string, "body": string, "reference_doctype"?: string, "reference_name"?: string, "attachments"?: [string] }` | `Email` en el documento o `System Manager` sin referencia |
+| `collab.comment` | `{ "doctype": string, "name": string, "body": string, "parent"?: string }` | `Read` en el documento |
+| `collab.comments` | `{ "doctype": string, "name": string }` | `Read` en el documento |
+| `collab.share` | `{ "doctype": string, "name": string, "user": string, "read"?: bool, "write"?: bool, "share"?: bool }` | `Share` en el documento |
+| `collab.assign` | `{ "doctype": string, "name": string, "user": string }` | `Write` en el documento |
+| `collab.attachments` | `{ "doctype": string, "name": string, "action"?: "list" \| "add" \| "remove", "id"?: string, "file_name"?: string, "file_url"?: string, "file_size"?: number }` | `Read` para listar; `Write` para añadir o quitar |
+| `search.query` | `{ "q": string, "limit"?: number }` | `Read` por cada `DocType` visitado |
+| `workspace.list` | `{}` | usuario autenticado |
+| `workspace.get` | `{ "name": string }` | usuario autenticado; una página privada ajena es `not-found` |
+| `data.export` | `{ "doctype": string, "format"?: "csv" \| "json", "limit"?: number, "filters"?: string, "order_by"?: string, "search"?: string }` | `Export` en el `DocType` |
+| `data.import` | `{ "doctype": string, "rows": [object], "mode"?: "insert" \| "upsert" }` | `Import` en el `DocType` |
+| `tour.list` | `{ "doctype": string }` | usuario autenticado; devuelve `{ "tours": [...] }` |
+
+En `print.render`, `output` es el formato de salida (`pdf`, `svg`, `png`,
+`html`); cuando está presente, `format` es la fila de `Print Format` (y
+`print_format` sigue siendo el nombre explícito). Sin `output`, `format` es el
+formato de salida, como en la ruta HTTP. Sin layout se usa la primera fila
+habilitada o el genérico. El resultado lleva `bytes_base64`, `content_type`,
+`extension` y `size`.
+
+`data.export` devuelve `{ "format", "columns", "rows" }` y, para `csv`, además
+`"csv"` con el texto ya escapado. `data.import` devuelve el mismo informe que
+`POST /api/data/import/<doctype>`: `inserted`, `updated` y `errors`.
+
+Un método que no exista es `not-found`; un permiso insuficiente o un documento
+que el usuario no puede leer es `permission-denied` (HTTP `403`); una referencia
+ausente es `not-found` (HTTP `404`). La app no recibe datos que el usuario no
+pueda leer: filtros, exportación y búsqueda pasan por el mismo motor.
 
 ## Por HTTP
 

@@ -32,6 +32,15 @@ redundante pero inocuo), no se configuran y no se pueden retirar:
 de que `describe()` pueda ejecutarse. Si dependiera de una declaración, ninguna
 app tendría mundo. El preopen es el límite, no un flag posterior.
 
+La **caché efímera** (`platform::cache-get/set/delete/clear`) es primordial:
+está disponible desde que la app se instancia, sin declararla y sin aprobación
+del operador. No añade una variante al enum `capability` —eso sería un cambio de
+cable incompatible con los guests ya compilados— ni aparece en `grants()`; su
+frontera es el namespace de la app y sus topes (256 bytes de clave, 64 KiB de
+valor, 24 h de TTL, 1 024 entradas y 4 MiB por app), no un permiso. No es Redis:
+vive en la memoria del proceso y no sobrevive a un reinicio. Se documenta en
+[el contrato WIT](/apps/wit/#caché-efímera-por-app).
+
 ## Específicas — declarar es conceder
 
 Se piden en `describe().capabilities`. No hay un segundo paso de aprobación: el

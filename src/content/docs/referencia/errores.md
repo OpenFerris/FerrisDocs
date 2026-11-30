@@ -97,7 +97,7 @@ Es el dominio más rico, porque cubre escritura, naming, tablas hijas y singles.
 |---|---|
 | `NotFound { doctype, name }` | No existe el documento |
 | `AlreadyExists { doctype, name }` | La clave ya está ocupada |
-| `Submitted` / `Cancelled` | El estado no permite la operación |
+| `Submitted` / `Cancelled` | **Reservadas, no emitidas**: el motor usa `ValidationError::Invalid` con el mensaje real y la API responde `400` |
 | `NamingSeriesExhausted(String)` | La serie llegó a su máximo |
 | `NameRequired { doctype }` | Naming `prompt` sin nombre |
 | `NamingFieldEmpty` / `NamingFieldUndeclared` | Naming `field` mal declarado |

@@ -15,7 +15,8 @@ del sitio y, con ambas, la política que decide cada petición.
 ```rust
 pub enum Permission {
     Read, Write, Create, Delete, Submit, Cancel, Amend,
-    Print, Email, Share, Report, Import, Export, Manage,
+    Print, Email, Share, Report, Import, Export,
+    SetUserPermissions, Manage,
 }
 ```
 
@@ -24,9 +25,9 @@ es `Manage`. Es decir: en una política instalada, `Manage` significa todas.
 
 En una **fila** `DocPerm`, en cambio, `check(Manage)` equivale a
 `read && write && delete`. Son dos semánticas distintas: la
-traducción de una fila a política itera solo los 13 derechos de `DOC_RIGHTS`
+traducción de una fila a política itera solo los 14 derechos de `DOC_RIGHTS`
 (`Manage` excluido), así que una fila de tres derechos nunca se convierte en una
-de trece.
+de catorce.
 
 ## La fila `DocPerm`
 
@@ -36,7 +37,7 @@ pub struct PermissionRule {
     pub read: bool, pub write: bool, pub create: bool, pub delete: bool,
     pub submit: bool, pub cancel: bool, pub amend: bool,
     pub print: bool, pub email: bool, pub share: bool, pub report: bool,
-    pub import: bool, pub export: bool,
+    pub import: bool, pub export: bool, pub set_user_permissions: bool,
     pub permlevel: u8, pub if_owner: bool, pub apply_to_all_doctypes: bool,
     pub custom_permissions: Vec<String>,
 }
@@ -59,7 +60,9 @@ perderlas en silencio:
 
 Los filtros de capacidad se aplican como "el derecho no se concede", no como un
 deny (porque un deny en este motor es un veto global): un DocType no submittable
-pierde `submit` y uno sin `allow_import` pierde `import`.
+pierde `submit`, uno sin `allow_import` pierde `import` y uno sin `allow_export`
+pierde `export`. `set_user_permissions` no depende de una capacidad del DocType:
+delega la gestión de `User Permission` sin entregar la matriz de roles.
 
 Forma del recurso, doble a propósito porque Ferris identifica un documento de dos
 maneras:
@@ -130,8 +133,11 @@ regla condicionada queda inalcanzable.
 - `permlevel == 0` → el documento: si el llamante pasó la comprobación de
   documento, pasa esta.
 - `permlevel > 0` → hace falta una fila `DocPerm` con **ese** `permlevel`, el
-  derecho pedido y uno de los roles del llamante (o `All`).
-- `System Manager` alcanza todos los niveles.
+  derecho pedido y uno de los roles del llamante (o `All`). Esas filas pueden
+  venir de la declaración, de `tabCustomDocPerm` o de `tabDocPerm`; el Role
+  Permission Manager escribe en la última y `effective_meta` la funde, así que
+  una fila de nivel > 0 creada por API/CLI/UI restringe el campo de verdad.
+- `System Manager` y `Administrator` alcanzan todos los niveles.
 
 Efectos en el motor:
 
@@ -154,6 +160,21 @@ significa un override: sin `select`, la fila reemplaza la regla del mismo
 `(role, permlevel)`; con `select`, reemplaza **todas** las reglas de ese role. Un
 `custom_permissions` mal formado es un error de serialización, nunca una concesión
 vacía silenciosa.
+
+## Módulos visibles y páginas/informes por rol
+
+`User.allow_modules` es un array JSON opcional. Vacío significa «todos»; con
+valores, `/api/modules`, `/api/workspaces` y `/api/workspace/{name}` solo
+devuelven las páginas cuyo `Workspace.module` está en la lista. Es un filtro de
+visibilidad, nunca una autorización: el servidor sigue comprobando cada
+documento. `System Manager` y `Administrator` conservan la vista completa.
+
+`Page` y `Report` son DocTypes con la matriz normal de `DocPerm`, así que el
+Role Permission Manager ya concede lectura por rol a una página. Un informe
+guardado añade `Report.allowed_roles` (array JSON): vacío significa solo
+`System Manager`, `All` abre a todo autenticado y una lista nombra los roles. Los
+endpoints nativos `/api/report/*` comprueban esa lista y responden `403` antes de
+ejecutar nada; el SQL y el script siguen sin publicarse.
 
 ## Permission Type y custom_permissions
 

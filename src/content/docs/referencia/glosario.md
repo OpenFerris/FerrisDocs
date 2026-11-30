@@ -41,7 +41,9 @@ al leer.
 
 **Naming Series**
 El patrón con el que se genera el `name` de un documento (`TASK-.#####`). El tipo
-de naming puede ser `series`, `uuid`, `auto`, `field`, `prompt` o `script`.
+de naming (snake_case en el wire) puede ser `series`, `naming_series`, `uuid`,
+`auto_increment`, `field`, `prompt`, `expression`, `expression_old_style`,
+`random` o `script`.
 
 **Módulo**
 La sección del Desk a la que pertenece un DocType (`Build`, `Users`, `Email`,

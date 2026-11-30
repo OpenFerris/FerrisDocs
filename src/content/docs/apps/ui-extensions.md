@@ -192,6 +192,23 @@ Un asset `.js` que coincida con un `code-path` de un widget puede servirse desde
 la fila editada del DocType `Widget`, para que una edición del Desk gane sobre la
 copia embebida y los imports relativos sigan resolviendo.
 
+**El build de la app es responsabilidad de la app.** El servidor no compila
+`.ts`/`.vue`/`.scss`, no ejecuta un bundler ni vigila los assets: `ui-asset`
+devuelve los bytes que el guest tenga bajo `assets/`. Lo que sí garantiza el
+host es la caché del navegador:
+
+- Toda respuesta lleva un `ETag` débil (SHA-256 de los bytes), así que un `GET`
+  con `If-None-Match` se contesta `304` sin cuerpo.
+- Un nombre con hash (`app.3f2a1b9c.js`, `app-3f2a1b9c.js`) o un query
+  `?v=`/`?hash=`/`?version=`/`?digest=` con un digest se sirve
+  `Cache-Control: public, max-age=31536000, immutable`.
+- Un nombre sin hash se sirve `public, max-age=300, must-revalidate`: el
+  navegador revalida barato en vez de quedar con una copia vieja.
+
+El `plugin.toml` actual no trae hashes por asset, así que el host los calcula de
+los bytes; si tu pipeline ya emite nombres con hash, úsalos y la respuesta será
+inmutable sin configuración extra.
+
 ## Dashboards
 
 ```wit
