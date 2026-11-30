@@ -132,12 +132,14 @@ descartes, no se pierde en silencio.
 ### 7. Una superficie no compilada
 
 ```text
-unsupported: …
+unsupported: io::udp-connect (no datagram transport in this runtime)
 ```
 
-El host se compiló sin ese vertical. Consulta `platform::features()` antes de
-llamar y comprueba el binario con `ferris info`. Una capacidad declarada que el
-host no compiló se registra y la app sigue cargando.
+El error llega con la variante tipada `unsupported` (o `unimplemented` cuando no
+existe implementación alguna). El host se compiló sin ese vertical. Consulta
+`platform::features()` antes de llamar y comprueba el binario con `ferris info`.
+Una capacidad declarada que el host no compiló se registra y la app sigue
+cargando.
 
 ## Inspeccionar sin adivinar
 

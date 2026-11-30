@@ -32,6 +32,7 @@ record descriptor {
     config: option<list<config-item>>,
     plugin-version: option<string>,
     requires: option<list<string>>,
+    requires-apps: option<list<string>>,
 }
 ```
 
@@ -196,11 +197,19 @@ Esquema, nunca valores. `value-type` es `string`, `number`, `bool` o `secret`.
 Una clave `secret` es **del operador**: el guest no puede leerla ni escribirla, y
 sus propios secretos van en `/world/secrets/`.
 
-### `plugin-version` y `requires`
+### `plugin-version`, `requires` y `requires-apps`
 
 `plugin-version` es la versión de la app, la que ves en la proyección y la que
 sirve para diagnosticar una instalación. `requires` declara dependencias para el
 operador; no sustituye a ninguna comprobación del host.
+
+`requires-apps` son **dependencias entre apps**, por nombre (`["facturacion"]`).
+El loader las resuelve antes de publicar: valida que cada app requerida esté
+instalada y habilitada, carga las dependencias antes que la app que las pide y
+falla el arranque si falta una o si el grafo tiene un ciclo. `ferris site
+install-app` hace la misma comprobación al instalar. Las apps sin dependencias
+conservan su orden; los duplicados se ignoran. No es lo mismo que `requires`
+(capacidades): `requires-apps` ordena módulos, no concede permisos.
 
 ## Qué valida el host
 
@@ -213,6 +222,8 @@ operador; no sustituye a ninguna comprobación del host.
 | dos rutas con el mismo método y patrón | la segunda rechazada |
 | ruta `%stream` sin `listener` | se reporta al arrancar, no se monta |
 | widget o extensión con nombre mal formado | se descarta con aviso |
+| `requires-apps` a una app ausente o deshabilitada | el arranque o la instalación **falla** |
+| ciclo en `requires-apps` | el arranque o la instalación **falla**, con el camino del ciclo |
 
 Ningún rechazo es silencioso: siempre hay una línea de log con la app y el
 motivo. La app sigue cargando salvo en el caso de `overrides`, que es un error de

@@ -41,12 +41,13 @@ que la app puede llamar y nueve exports que el host puede llamar.
 | `schema` | declaración de un DocType completo desde JSON | `schema` |
 | `io` | HTTP saliente, streams, datagramas, DNS, `publish`, `notify` (`email`, `push`, `in-app`, `webhook`, `sms`, `all`) | `http`, `streams`, `streams-listen`, `udp`, `raw-sockets`, `dns-server`, `pubsub`, `notifications` |
 | `platform` | usuario, permisos, contexto de ejecución, log, config, caché efímera, scheduler, PKI, procesos y detección de features | `config`, `scheduler`, `pki`, `process`, `threads` (contexto, log y caché no piden ninguna) |
-| `descriptor` | la forma tipada de `describe()` | — |
+| `descriptor` | la forma tipada de `describe()`; incluye `requires-apps` para el orden de carga | — |
 
 Las interfaces se declaran siempre para que el contrato sea estático, pero un
 host puede estar compilado sin un vertical (realtime, jobs, email…).
 `platform::features()` dice qué contiene el binario que te ejecuta; llamar a una
-superficie ausente produce un error `internal` con el prefijo `unsupported: `.
+superficie ausente produce la variante tipada `unsupported` (o
+`unimplemented` cuando no existe implementación alguna).
 
 ### Documentos, ciclo de vida y metadata
 
@@ -56,7 +57,7 @@ un DocType:
 
 | Función | Para qué |
 |---|---|
-| `list-docs`/`get-docs`/`count-docs`/`aggregate-docs` | consultas tipadas y agregados |
+| `list-docs`/`get-docs`/`count-docs`/`aggregate-docs` | consultas tipadas y agregados (`list-docs` acepta `or-groups` y `search`) |
 | `list-docs-json` | el JSON de `POST /api/resource/<doctype>/list`: grupos OR, `search`, orden y paginación por el mismo motor |
 | `write-doc`/`apply-ops` | crear, actualizar, upsert y borrar (una transacción en el batch) |
 | `next-name` | reservar el siguiente valor de una serie |
@@ -219,6 +220,31 @@ descarta la entrada más antigua, así que `cache-set` nunca falla por falta de
 espacio. `cache-delete` devuelve `true` solo si la clave existía y no había
 caducado; `cache-clear` vacía únicamente el namespace de quien llama.
 
+## Jobs y su estado
+
+Una app encola trabajo de un solo uso con `platform::enqueue-job` (compatibilidad)
+o `platform::enqueue-job-id`, que devuelve el id real asignado por la cola. El
+worker vuelve a entrar por `handle-job` con el `job-type` y el payload JSON.
+
+```wit
+enqueue-job:    func(job-type: string, payload: string) -> result<_, error>;
+enqueue-job-id: func(job-type: string, payload: string) -> result<string, error>;
+job-status:     func(job-id: string) -> result<job-state, error>;
+
+record job-state {
+    id: string,
+    status: string,             // pending, queued, running, success, failed, …
+    error: option<string>,      // el fallo del job, si lo hubo
+}
+```
+
+El tipo debe ser `<tu-app>.<job>` (o un nombre sin prefijo en una instalación de
+una sola app, igual que `enqueue-job`). `job-status` es más estricto: solo el
+dueño del prefijo `<app>.` puede leer el job; el de otra app es
+`permission-denied`, un id inexistente es `not-found` y un tipo sin prefijo no
+es consultable. Sin backend de cola, `enqueue-job-id` y `job-status` fallan con
+`unsupported`: un id que no nombra ningún job no es un éxito.
+
 ## DocTypes y campos virtuales
 
 Una app puede aportar el proveedor de un DocType o de un campo virtual sin una
@@ -260,6 +286,8 @@ variant error {
     conflict(string),         // 409
     rate-limited(u32),        // 429, el número son segundos
     timeout(string),          // 504
+    unsupported(string),      // 501, el host no puede servir esta forma
+    unimplemented(string),    // 501, el host no tiene la superficie
     internal(string),         // 500
 }
 ```
@@ -326,9 +354,9 @@ en [descriptor](/apps/descriptor/).
   una feature nueva, no un error. Consulta
   [Versionado](/referencia/versionado/) para la regla completa.
 - **Ningún éxito inventado.** Si una superficie no está compilada en el host, la
-  llamada falla con `internal` y el prefijo `unsupported: `. Es deliberadamente
-  distinto de un error de la petición: aparece en logs y no se arregla
-  reintentando.
+  llamada falla con la variante `unsupported` (o `unimplemented`). Es
+  deliberadamente distinto de un error de la petición: aparece en logs y no se
+  arregla reintentando.
 - **Los nombres reservados son contrato.** Los route ids `plugins`, `api`,
   `page`, `virtual-call`, `virtual-field`, `app-install`, `app-migrate`,
   `app-uninstall` y `method:<name>` no los eliges tú; los asigna el host.

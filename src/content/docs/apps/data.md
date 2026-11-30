@@ -31,16 +31,27 @@ DocType añada campos.
 
 ## Leer: listar y filtrar
 
-Una `query` lleva `filters`, `order-by`, `limit`, `offset` y `fields`; un
-`filter` es un `field`, un `op` y un `value`.
+Una `query` lleva `filters`, `or-groups`, `search`, `order-by`, `limit`,
+`offset` y `fields`; un `filter` es un `field`, un `op` y un `value`.
 
 Operadores: `eq`, `ne`, `like` (subcadena, sin distinguir mayúsculas), `in`
-(`"a,b,c"`), `gt`, `gte`, `lt`, `lte`, `between` (`"bajo,alto"`). Los filtros se
-combinan con **AND**.
+(`"a,b,c"`), `gt`, `gte`, `lt`, `lte`, `between` (`"bajo,alto"`). Los filtros de
+`filters` se combinan con **AND**.
+
+`or-groups` añade la consulta avanzada: cada lista interna es una conjunción
+(sus filtros se combinan con AND), los grupos se combinan entre sí con OR y el
+resultado se combina con AND con `filters`. Es decir,
+`filters AND (g1 OR g2 OR …)`. `search` es el término de búsqueda del Desk:
+subcadena sin distinguir mayúsculas sobre el documento; vacío no filtra.
 
 ```text
 filas = data::list-docs("Nota", {
-    filters: [{ field: "titulo", op: like, value: "informe" }],
+    filters: [{ field: "estado", op: eq, value: "abierta" }],
+    or-groups: [
+        [{ field: "region", op: eq, value: "oeste" }],
+        [{ field: "prioridad", op: eq, value: "alta" }],
+    ],
+    search: "informe",
     order-by: [{ field: "titulo", desc: false }],
     limit: 20,
     offset: 0,
@@ -53,9 +64,11 @@ que la paginación sigue siendo honesta. `fields` proyecta el JSON; los campos d
 sistema (`name`, `owner`, `docstatus`) siempre vienen. Superar el tope de escaneo
 del host es `validation-failed`, nunca un total truncado.
 
-`list-docs` es la vía **tipada y simple**: filtros AND, orden por campo y una
-página. Para grupos OR, búsqueda de texto o cualquier parámetro avanzado, usa
-`list-docs-json`.
+Los campos avanzados pasan por el mismo runner `ListRequest` que la ruta REST
+(`DocStore::list_requested`): un solo motor, la misma política de permisos y un
+`total` real. `ne` y `between` se resuelven en Rust y no se pueden combinar con
+`or-groups`/`search` en la llamada tipada: para esa combinación, o para la
+gramática completa de filtros del Desk, usa `list-docs-json`.
 
 ### Consulta avanzada: OR, búsqueda y el sobre del Desk
 
@@ -243,6 +256,21 @@ los usa con `data::call-method` y puede sustituirlos declarándolos con
 | `data.restore` | `{ "doctype": string, "name": string, "version": number }` | `Write` en el documento |
 | `data.activity` | `{ "doctype": string, "name": string }` | `Read` en el documento |
 | `tour.list` | `{ "doctype": string }` | usuario autenticado; devuelve `{ "tours": [...] }` |
+| `report.list` | `{}` o `{ "doctype"?: string }` | usuario autenticado; cada `Report` exige su `allowed_roles` |
+| `report.run` | `{ "name": string, "filters"?: object }` | `allowed_roles` del `Report` y `Report` en su `ref_doctype` |
+
+`report.list` es el mismo listado que `GET /api/report`: un array con `name`,
+`report_name`, `ref_doctype`, `report_type` y los `filters` que declara la
+consulta. El `doctype` opcional filtra por `ref_doctype`; no amplía el permiso,
+solo recorta lo que el usuario ya podía ver.
+
+`report.run` devuelve el mismo cuerpo que `POST /api/report/{name}/run`
+(`columns` y `rows`) y pasa por el mismo motor de `ferris-report`: el informe
+debe admitir al usuario en `allowed_roles` (vacío = solo `System Manager`;
+`All` = cualquier autenticado) y el usuario necesita `Report` en el
+`ref_doctype`. Un informe inexistente es `not-found`; una clave de `filters`
+que la consulta no declara es `validation-failed`. Ni el SQL guardado ni el
+script Rhai salen en la respuesta.
 
 En `print.render`, `output` es el formato de salida (`pdf`, `svg`, `png`,
 `html`); cuando está presente, `format` es la fila de `Print Format` (y

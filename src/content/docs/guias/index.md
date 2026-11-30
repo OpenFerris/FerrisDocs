@@ -91,6 +91,6 @@ guías suponen que ya estás ahí.
 | 404 en una ruta recién añadida | hay que reiniciar para montarla |
 | 422 al escribir desde un hook | `before-*` no puede reentrar; usa `silent` |
 | 501 | la función no existe, y el contrato lo dice |
-| `unsupported: …` | el host no compiló ese vertical |
+| `unsupported` / `unimplemented` | el host no compiló ese vertical |
 
 El resto, en [depuración](/apps/depuracion/).

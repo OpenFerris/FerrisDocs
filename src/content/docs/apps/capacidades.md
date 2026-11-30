@@ -166,9 +166,9 @@ puede_pki = "pki" in platform::grants().capabilities
 ```
 
 Cuando el host no compiló el subsistema, la superficie no existe: llamarla
-devuelve `internal` con el prefijo `unsupported: `. Ese prefijo es la señal de
-«este binario no tiene la superficie», deliberadamente distinta de un error de la
-petición.
+devuelve la variante tipada `unsupported` (o `unimplemented` si no hay
+implementación alguna). Es la señal de «este binario no tiene la superficie»,
+deliberadamente distinta de un error de la petición.
 
 ## El host es el dueño del socket
 
