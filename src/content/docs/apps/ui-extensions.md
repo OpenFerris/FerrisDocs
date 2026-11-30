@@ -39,8 +39,13 @@ Los widgets se siembran en el DocType `Widget` y los dashboards guardados se
 añaden aparte; un fallo de lectura se registra y el resto sigue sirviendo.
 
 El campo `slot` es el nombre que el contrato da a la declaración de una
-extensión. En el Desk Solid solo tiene consumidor `form.view`; el resto de
-nombres no monta nada porque no hay anclas de host que los reciban.
+extensión. En el Desk Solid solo tiene consumidor `form.view`; cualquier otro
+nombre —`form.toolbar.right`, `list.before_table`, `shell.sidebar.bottom` o uno
+futuro— se **descarta al cablear la app**: el host registra un warning que nombra
+la app, el slot y el componente, y no lo publica en `/api/ui-extensions`. No se
+falla el descriptor por ello (una app existente sigue cargando), pero tampoco se
+promete un montaje que nunca ocurriría. Las acciones se hacen desde el JavaScript
+de la app sobre los ganchos DOM, no declarando un slot que el Desk no pinta.
 
 ## Qué puede extender una app
 

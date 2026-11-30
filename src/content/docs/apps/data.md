@@ -53,6 +53,48 @@ que la paginación sigue siendo honesta. `fields` proyecta el JSON; los campos d
 sistema (`name`, `owner`, `docstatus`) siempre vienen. Superar el tope de escaneo
 del host es `validation-failed`, nunca un total truncado.
 
+`list-docs` es la vía **tipada y simple**: filtros AND, orden por campo y una
+página. Para grupos OR, búsqueda de texto o cualquier parámetro avanzado, usa
+`list-docs-json`.
+
+### Consulta avanzada: OR, búsqueda y el sobre del Desk
+
+`data::list-docs-json(doctype, request)` recibe el **mismo JSON** que
+`POST /api/resource/<doctype>/list` (`ListRequest`) y devuelve la respuesta de
+esa ruta tal cual, sin volver a serializar cada fila:
+
+```text
+json = data::list-docs-json("Nota", `{
+  "limit_start": 0,
+  "limit_page_length": 20,
+  "filters": "[[\"titulo\",\"like\",\"informe\",false],[\"estado\",\"equals\",\"urgente\",true]]",
+  "order_by": "modificacion desc",
+  "search": "cliente",
+  "fields": ["name", "titulo", "estado"]
+}`)
+```
+
+```json
+{
+  "data": [ { "name": "N-1", "titulo": "Informe urgente", "estado": "urgente" } ],
+  "total": 1,
+  "page": 1,
+  "page_size": 20,
+  "limit": 20,
+  "offset": 0
+}
+```
+
+`filters` es la **cadena** con el array `[campo, operador, valor, or?]` que usa el
+Desk: una fila con `or: true` empieza un grupo nuevo, y los grupos se combinan
+con OR. `search` es la subcadena sin distinguir mayúsculas; `order_by`, `fields`,
+`limit_start`, `limit_page_length` y `only_liked` funcionan como en HTTP.
+
+No es un segundo motor: la llamada pasa por `DocStore::list_requested`, el mismo
+runner y la misma política de permisos que la ruta REST. `total` cuenta lo que el
+usuario puede leer (no la página) y una fila que no puede leer no aparece. Un
+`request` que no sea JSON de `ListRequest` es `validation-failed`.
+
 ### Por nombre, en lote
 
 ```text
@@ -197,6 +239,9 @@ los usa con `data::call-method` y puede sustituirlos declarándolos con
 | `workspace.get` | `{ "name": string }` | usuario autenticado; una página privada ajena es `not-found` |
 | `data.export` | `{ "doctype": string, "format"?: "csv" \| "json", "limit"?: number, "filters"?: string, "order_by"?: string, "search"?: string }` | `Export` en el `DocType` |
 | `data.import` | `{ "doctype": string, "rows": [object], "mode"?: "insert" \| "upsert" }` | `Import` en el `DocType` |
+| `data.versions` | `{ "doctype": string, "name": string }` | `Read` en el documento |
+| `data.restore` | `{ "doctype": string, "name": string, "version": number }` | `Write` en el documento |
+| `data.activity` | `{ "doctype": string, "name": string }` | `Read` en el documento |
 | `tour.list` | `{ "doctype": string }` | usuario autenticado; devuelve `{ "tours": [...] }` |
 
 En `print.render`, `output` es el formato de salida (`pdf`, `svg`, `png`,
@@ -209,6 +254,62 @@ habilitada o el genérico. El resultado lleva `bytes_base64`, `content_type`,
 `data.export` devuelve `{ "format", "columns", "rows" }` y, para `csv`, además
 `"csv"` con el texto ya escapado. `data.import` devuelve el mismo informe que
 `POST /api/data/import/<doctype>`: `inserted`, `updated` y `errors`.
+
+`data.versions` devuelve el mismo cuerpo que
+`GET /api/resource/<doctype>/<name>/versions`:
+
+```json
+{
+  "doctype": "Nota",
+  "name": "N-1",
+  "versions": [
+    {
+      "version": 2,
+      "changed_by": "ana@local",
+      "changed_at": "2026-01-01T10:00:00+00:00",
+      "change_type": "Update",
+      "comment": null,
+      "changed_fields": ["titulo"],
+      "changes": [{ "field": "titulo", "old": "Primera", "new": "Segunda" }]
+    }
+  ],
+  "can_write": true
+}
+```
+
+Las versiones llegan de la más nueva a la más antigua. Cada entrada solo
+incluye los campos que el usuario puede leer: un `permlevel` sin `Read` se omite
+y un `Password`/`Secret` se enmascara; nunca sale el hash ni el valor cifrado.
+`can_write` es la misma comprobación de `Write` que aplica la restauración, así
+que una app puede ocultar el botón sin repetir la política.
+
+`data.restore` aplica un snapshot antiguo **a través del motor** y devuelve el
+mismo cuerpo que `POST …/versions/<version>/restore`:
+
+```json
+{
+  "doctype": "Nota",
+  "name": "N-1",
+  "restored_version": 1,
+  "version": 3,
+  "document": { "name": "N-1", "titulo": "Primera" }
+}
+```
+
+`restored_version` es la versión cuyo snapshot se aplicó y `version` es la fila
+nueva que el motor acaba de escribir: restaurar **crea una versión**, nunca
+reescribe el historial. El payload solo lleva campos declarados y editables
+(los de sistema, `read_only`, virtuales y credenciales se descartan), así que los
+campos que no existían en la versión antigua conservan su valor actual. Una
+versión inexistente es `validation-failed`; un documento ausente es `not-found`.
+
+`data.activity` devuelve el mismo feed que
+`GET /api/activity/<doctype>/<name>`: una lista en orden cronológico de
+`{ "kind", "actor", "at", "detail", "fields" }`, donde `kind` es `Create`,
+`Update`, `Submit`, `Cancel`, `Amend`, `Delete`, `Comment`, `Reply`, `Like` o
+`Email`. Los campos read-only y virtuales se eliminan de cada `Update` y un
+`Update` que se queda sin campos visibles se descarta; el feed no mezcla
+contadores de login ni valores derivados con las ediciones del usuario.
 
 Un método que no exista es `not-found`; un permiso insuficiente o un documento
 que el usuario no puede leer es `permission-denied` (HTTP `403`); una referencia

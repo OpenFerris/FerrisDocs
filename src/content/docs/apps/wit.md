@@ -40,7 +40,7 @@ que la app puede llamar y nueve exports que el host puede llamar.
 | `data` | documentos, consultas, agregados, naming, metadatos y `call-method` | `docstore-read`, `docstore-write`, `schema` |
 | `schema` | declaración de un DocType completo desde JSON | `schema` |
 | `io` | HTTP saliente, streams, datagramas, DNS, `publish`, `notify` (`email`, `push`, `in-app`, `webhook`, `sms`, `all`) | `http`, `streams`, `streams-listen`, `udp`, `raw-sockets`, `dns-server`, `pubsub`, `notifications` |
-| `platform` | usuario, permisos, config, caché efímera, scheduler, PKI, procesos y detección de features | `config`, `scheduler`, `pki`, `process`, `threads` (la caché no pide ninguna) |
+| `platform` | usuario, permisos, contexto de ejecución, log, config, caché efímera, scheduler, PKI, procesos y detección de features | `config`, `scheduler`, `pki`, `process`, `threads` (contexto, log y caché no piden ninguna) |
 | `descriptor` | la forma tipada de `describe()` | — |
 
 Las interfaces se declaran siempre para que el contrato sea estático, pero un
@@ -56,7 +56,8 @@ un DocType:
 
 | Función | Para qué |
 |---|---|
-| `list-docs`/`get-docs`/`count-docs`/`aggregate-docs` | consultas y agregados |
+| `list-docs`/`get-docs`/`count-docs`/`aggregate-docs` | consultas tipadas y agregados |
+| `list-docs-json` | el JSON de `POST /api/resource/<doctype>/list`: grupos OR, `search`, orden y paginación por el mismo motor |
 | `write-doc`/`apply-ops` | crear, actualizar, upsert y borrar (una transacción en el batch) |
 | `next-name` | reservar el siguiente valor de una serie |
 | `rename-doc` | mover la clave primaria con `before-rename`/`after-rename` |
@@ -150,6 +151,38 @@ UDP y TCP en el mismo puerto (53 por defecto). `platform::process-run` y
 `process-spawn` capturan `stdout`/`stderr` y aplican `timeout-ms` (`0` = sin
 límite); `cwd` es relativo a `/world` y no puede salir de él.
 
+## Contexto de ejecución y log
+
+`platform::context()` devuelve dónde y para quién corre la llamada. Es
+**informativo y primordial**: no concede nada ni revela otro tenant.
+
+```wit
+record execution-context {
+    site: string,                    // el tenant configurado por el host
+    locale: string,                  // BCP 47 resuelto para el llamante (o el defecto)
+    timezone: string,                // IANA resuelto para el llamante (o el defecto)
+    request-id: option<string>,      // solo si la petición HTTP lo trae
+}
+```
+
+El record se llama `execution-context` porque WIT comparte un único espacio de
+nombres por interfaz y no puede existir junto a la función `context()`.
+
+El `site` lo fija el host (nunca una cabecera del cliente). `locale` sale de
+`accept-language`, `timezone` de `x-timezone`, y `request-id` de
+`x-request-id`/`x-correlation-id`/`x-frappe-request-id`. En un job, un evento de
+stream o cualquier llamada que no sea HTTP, `request-id` es `none`: el host no
+lo inventa. Úsalo para elegir idioma, formatear una fecha o correlacionar tu
+propia traza con la petición.
+
+`platform::log(level, message)` escribe una línea en el `tracing` del host con
+el nombre de tu app. Los niveles son exactamente `debug`, `info`, `warn` y
+`error`; el mensaje no puede estar vacío ni superar 8 KiB. Un nivel desconocido,
+un mensaje vacío o uno demasiado largo es `validation-failed`, nunca una línea
+truncada o descartada en silencio. El host añade el nombre de la app: no hace
+falta repetirlo, y **nunca escribas secretos, tokens o contraseñas** en el
+mensaje — el texto lo decides tú.
+
 ## Caché efímera por app
 
 `platform` expone cuatro funciones de caché de texto. El namespace es la app:
@@ -196,6 +229,15 @@ función WIT nueva. Declara el DocType con `"is_virtual": true` (o el campo con
 |---|---|
 | `virtual-call` | cada `list`/`get`/`count`/`create`/`update`/`delete` del DocType virtual |
 | `virtual-field` | cada lectura del campo virtual de `(doctype, field)` |
+| `app-install` | tras copiar el world en `ferris app install` / `ferris site install-app` |
+| `app-migrate` | en `ferris migrate` / `ferris site migrate` |
+| `app-uninstall` | antes de `ferris app remove` / `ferris site uninstall-app` (best effort) |
+
+Un `app-install`, `app-migrate` o `app-uninstall` no implementado se contesta
+con `404` (o el `not-found` tipado) y el host sigue: una app compilada contra un
+contrato anterior no deja de instalarse. La petición es `POST /<id>` con
+`{"app","from_version","to_version"}`; un estado que no sea `2xx` hace fallar
+install/migrate, mientras que uninstall solo lo registra.
 
 El host registra el proveedor al cablear la app y rechaza un `route-id` que
 declare esos nombres. `count` debe ser el total real ignorando `limit`/`offset`;
@@ -288,7 +330,8 @@ en [descriptor](/apps/descriptor/).
   distinto de un error de la petición: aparece en logs y no se arregla
   reintentando.
 - **Los nombres reservados son contrato.** Los route ids `plugins`, `api`,
-  `page` y `method:<name>` no los eliges tú; los asigna el host.
+  `page`, `virtual-call`, `virtual-field`, `app-install`, `app-migrate`,
+  `app-uninstall` y `method:<name>` no los eliges tú; los asigna el host.
 
 ## Cómo leer el contrato de tu propio binario
 

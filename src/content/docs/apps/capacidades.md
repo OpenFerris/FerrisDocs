@@ -28,6 +28,8 @@ redundante pero inocuo), no se configuran y no se pueden retirar:
 | `notifications` | `io::notify` |
 | `pubsub` | `io::publish` en los canales declarados |
 
+El guest recibe WASI preview 2 para reloj, random y stdio; `wasi:filesystem` solo se enlaza con el world montado, así que `std::fs` ve `/world` y nada más. Los sockets no se enlazan: toda la red pasa por `io`.
+
 `filesystem` es primordial porque el montaje se resuelve al **instanciar**, antes
 de que `describe()` pueda ejecutarse. Si dependiera de una declaración, ninguna
 app tendría mundo. El preopen es el límite, no un flag posterior.
