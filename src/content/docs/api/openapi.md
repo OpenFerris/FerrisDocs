@@ -33,8 +33,9 @@ lista de métodos registrados. Es OpenAPI **3.0.3**.
 | Ruta | Operaciones |
 |---|---|
 | `/api/resource/{doctype}` | `get` (lista), `post` (crear) |
-| `/api/resource/{doctype}/{name}` | `get`, `put`, `delete` |
+| `/api/resource/{doctype}/{name}` | `get`, `put`, `patch`, `delete` |
 | `/api/method/{method}` | `post` |
+| `/api/method/run_doc_method` | `post` |
 | `/api/method/<nombre>` | Un `post` concreto por cada método registrado |
 | `/api/jsonrpc` | `post` |
 | `/api/batch` | `post` |

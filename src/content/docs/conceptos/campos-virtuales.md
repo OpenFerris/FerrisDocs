@@ -69,6 +69,70 @@ register_virtual_field("Contact", "full_name", full_name);
 `register_virtual_field` y `register_virtual_doctype` se re-exportan desde la raíz
 de `ferris_document`.
 
+### Proveedor con contexto
+
+La firma `fn(&Value)` no sabe de qué `DocType` ni de qué campo se trata. Un host
+que necesita enrutar cada declaración a una instancia distinta —el host WASM, por
+ejemplo— registra un proveedor con contexto:
+
+```rust
+use std::sync::Arc;
+use ferris_document::{
+    EngineContext, VirtualFieldContextProvider, register_virtual_field_with_context,
+};
+use ferris_core::{Result, Value};
+
+struct Upper;
+
+impl VirtualFieldContextProvider for Upper {
+    fn compute(&self, ctx: &EngineContext<'_>, field: &str, doc: &Value) -> Result<Value> {
+        // `ctx.doctype`, `field` y `ctx.user` están disponibles; `doc` ya viene
+        // redactado por el motor.
+        Ok(Value::from(field.to_uppercase()))
+    }
+}
+
+register_virtual_field_with_context("ProbeField", "upper", Arc::new(Upper));
+```
+
+Ambas formas comparten el mismo registro y la misma idempotencia: re-registrar el
+par `(doctype, field)` sustituye al anterior, que es lo que permite recargar una
+app sin apilar proveedores. `register_virtual_field` sigue siendo válido y se
+adapta internamente a la forma con contexto.
+
+## Desde una app WASM
+
+Una app declara el campo con `"virtual": true` en su DocType mediante
+`schema::declare-doctype` (el subconjunto del descriptor no lleva ese flag) y
+responde en `handle-request` con el `route-id` reservado `virtual-field`. El host
+registra el proveedor por `(doctype, field)` al cablear la app; no hay registro en
+Rust ni un export WIT nuevo, igual que `virtual-call` para los DocTypes virtuales.
+
+La petición sintética es `POST /virtual-field`:
+
+```json
+{"doctype": "ProbeField", "field": "upper", "doc": { "title": "ada" }}
+```
+
+| Parte | Contrato |
+|---|---|
+| `doc` | Documento **ya autorizado y redactado**: `Password`/`Secret` enmascarados, campos por encima del `permlevel` del llamante ausentes. |
+| Respuesta `2xx` | El valor JSON del campo, tal cual (un array si es una child table virtual). |
+| `404` | El campo está declarado pero la app no sirve proveedor → `VirtualFieldProviderMissing`. |
+| `403`/`401` | `PermissionDenied` de la regla propia de la app. |
+| `400`/`422` | `ValidationFailed` con el mensaje del body. |
+| Otro estado, trap o deadline | `VirtualFieldProviderFailed`, nunca un valor persistido. |
+
+Un `route-id` declarado igual a `virtual-field` (o `virtual-call`) se rechaza al
+cargar la app: el host es dueño de esos identificadores. La llamada es síncrona y
+toma el lock de la instancia; reentrar en la misma app desde `handle-request`
+devuelve un error tipado en vez de bloquearse. En recarga en caliente el host
+vuelve a registrar el proveedor con una referencia débil a la instancia nueva, así
+que una instancia reemplazada no queda retenida ni sigue calculando campos.
+
+El contrato completo está documentado en `handle-request` de
+`ferris-wasm/wit/ferris.wit`.
+
 ## Escritura: rechazada, no ignorada
 
 Un body que trae un campo virtual se rechaza con
@@ -83,7 +147,8 @@ ningún controlador puede observar ni transformar el valor enviado.
 
 | Error | Cuándo |
 |---|---|
-| `VirtualFieldProviderMissing { doctype, field }` | La metadata declara `virtual` pero nadie registró el proveedor. |
+| `VirtualFieldProviderMissing { doctype, field }` | La metadata declara `virtual` pero nadie registró el proveedor (o la app WASM no sirve `virtual-field` para ese campo). |
+| `VirtualFieldProviderFailed { doctype, field, message }` | El proveedor falló: rechazo, trap, deadline o respuesta que no es JSON válido. |
 | `VirtualFieldReadOnly { doctype, field }` | Un body intenta escribir el campo. |
 
 El primero es un error y no un `Null`: un campo declarado que no

@@ -41,7 +41,9 @@ al leer.
 
 **Naming Series**
 El patrón con el que se genera el `name` de un documento (`TASK-.#####`). El tipo
-de naming puede ser `series`, `uuid`, `auto`, `field`, `prompt` o `script`.
+de naming (snake_case en el wire) puede ser `series`, `naming_series`, `uuid`,
+`auto_increment`, `field`, `prompt`, `expression`, `expression_old_style`,
+`random` o `script`.
 
 **Módulo**
 La sección del Desk a la que pertenece un DocType (`Build`, `Users`, `Email`,
@@ -55,24 +57,49 @@ declara en código o en el DocType `Workspace`.
 
 **Desk**
 La aplicación de administración de Ferris: formularios, listas, kanban,
-calendario, dashboards, permisos y personalización. Es una app Leptos con SSR e
-hidratación, servida en `/desk`.
+calendario, dashboards, permisos y personalización. Es una **SPA SolidJS 2**
+(`ferris-desk-web`, CSR con Vite) sobre el núcleo Rust compilado a wasm; el
+servidor la sirve en `/desk` y `/login`.
+
+**Desk SPA / bundle**
+La salida de `bun run build` en `ferris-desk-web/dist`: `index.html`, `assets/`
+con hash y `pkg/*.wasm`. El servidor la resuelve desde `FERRIS_DESK_DIR`,
+`./desk` o el checkout (`ferris-desk-web/dist`).
+
+**Núcleo del Desk**
+`ferris-desk-core`: estado, comandos, reducers, validación y proyección de la
+vista, en Rust puro y sin I/O. Se publica al navegador como `pkg/desk_form.js` y
+`pkg/desk_list.js` (+ sus `.wasm`), generados con `wasm-bindgen`.
 
 **Desk route**
 Una ruta del Desk: `/desk/{module}/{doctype}` para la lista y
 `/desk/{module}/{doctype}/{name}` para el documento. El tercer segmento también
-puede ser `list`, `kanban`, `calendar` o `layout`.
+puede ser `layout`, `list`, `kanban`, `calendar`, `tree`, `gantt` o `report`.
+
+**Effect**
+La orden que el núcleo emite para que el host haga el I/O (una petición HTTP, un
+toast, persistir una vista). `ferris-desk-web/src/lib/effects.ts` es el único
+ejecutor y el único `fetch` del frontend.
+
+**Client Script**
+Script de navegador que escribe un administrador. El servidor lo entrega por
+`GET /api/scripts/client/{doctype}` y el Desk lo carga como módulo blob (nunca
+con `eval`), con una API mínima sobre el formulario.
 
 **DocStore**
-La fachada de acceso a datos del frontend. `DocStore::Server` en SSR,
-`DocStore::Client` en el navegador. Una vista nunca llama a `fetch` directamente.
+El repositorio de documentos del **servidor** (`ferris_api::DocStore`): lee,
+escribe, valida y versiona contra la base. El navegador no tiene esa fachada;
+habla por efectos contra `/api`.
 
 ## Plugins y extensibilidad
 
 **WIT**
 WebAssembly Interface Types: el contrato estático entre el host y un plugin.
 Ferris publica `ferris:framework@0.4.0` en `ferris-wasm/wit/ferris.wit`, con
-seis interfaces: `types`, `data`, `schema`, `io`, `platform`, `descriptor`.
+dieciocho interfaces: `types`, `data`, `schema`, `http`, `streams`, `datagrams`,
+`dns`, `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events`,
+`descriptor-data`, `descriptor-ui`, `descriptor-network` y `descriptor`. El world
+`ferris-app` importa quince y exporta nueve funciones.
 
 **World** (mundo)
 El directorio propio de una app, `<wasm_dir>/<app>/`, montado en `/world` dentro
@@ -93,8 +120,10 @@ qué le **has concedido** a una app. Ver
 [features del host](/referencia/host-features/).
 
 **Descriptor / `describe()`**
-La exportación con la que una app declara DocTypes, rutas, métodos, temas,
-workspaces, widgets y suscripciones. Es un valor tipado del WIT, no JSON libre.
+La exportación con la que una app declara su superficie: un record con
+`capabilities`, una lista plana de `declaration` (rutas, DocTypes, métodos, temas,
+workspaces, widgets, canales…) y `version`. Es un valor tipado del WIT, no JSON
+libre.
 
 **Hook**
 Código que el motor ejecuta en un punto del ciclo de vida (validación, antes o

@@ -14,7 +14,8 @@ respuesta a "¿por qué no hay `print`?" es el comando de build, no `ferris.toml
 | Feature | Añade | Por defecto |
 |---|---|---|
 | `api` | Rutas `/api/*`; es la base, no se apaga | siempre |
-| `web` | Desk (Leptos, SSR) | sí |
+| `web` | Desk SPA (estático; implica `cms`) | sí |
+| `cms` | Sitio público/CMS de `ferris-website`, sin Desk | sí |
 | `realtime` | Rol socket.io y eventos | sí |
 | `jobs` | Worker y cola durable | sí |
 | `scheduler` | Rol de cron | sí |
@@ -25,6 +26,18 @@ respuesta a "¿por qué no hay `print`?" es el comando de build, no `ferris.toml
 | `integrations` | DocTypes y hooks de OAuth/webhook | sí |
 | `wasm` | Host wasmtime, `/plugins`, métodos de app | sí |
 | `full` | Todas las anteriores | — |
+
+Estas son las únicas features de **Cargo**. Además, `[features]` tiene dos
+interruptores de ejecución que no compilan nada distinto:
+
+| Flag | Ruta o efecto | Feature Cargo |
+|---|---|---|
+| `search` | `GET /api/search` y el método `search.query`; apagado responde `404` | no existe; el código vive en `ferris-api` |
+| `webhooks` | Despacho de webhooks de integraciones | no existe; el código vive en `ferris-integrations` |
+
+`search = false` y `webhooks = false` son autoritativos en runtime. Al revés no
+aplica: no hay un `--features search` que añadir a un build; el flag solo
+enciende o apaga un código que ya está enlazado.
 
 Los builds documentados:
 
@@ -109,9 +122,10 @@ ausente.
 
 ## Qué observa un cliente
 
-Una feature apagada **elimina la ruta**: `/api/search` sin `search`,
-`/api/print/*` sin `print` y `/api/report/*` sin `report` responden `404`. Un
-`404` aquí significa "el operador lo apagó", no "no hay resultados".
+Una feature de Cargo apagada o un flag de `[features]` desactivado **elimina la
+ruta**: `/api/search` sin `search`, `/api/print/*` sin `print` y `/api/report/*`
+sin `report` responden `404`. Un `404` aquí significa "el operador lo apagó" (o
+el binario no lo compiló), no "no hay resultados".
 
 ## Comprobar
 

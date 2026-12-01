@@ -1,12 +1,12 @@
 ---
 title: Guías
-description: Recetas prácticas de Ferris 0.4.0 — presentación, trabajos, realtime, archivos, email, informes, integraciones y multi-tenant.
+description: Recetas prácticas de Ferris 0.4.0 — presentación, scripts, sitio público, trabajos, realtime, archivos, email, informes, integraciones y multi-tenant.
 ---
 
 Cada guía resuelve un problema concreto con el código y la configuración reales de
 Ferris `0.4.0`. No son tutoriales de Rust: suponen que sabes leer un `Cargo.toml`
-y que el proyecto ya arranca. Ferris tiene 21 crates repartidos en dos
-workspaces y se compila con Rust `1.98.1`; el contrato de plugins es
+y que el proyecto ya arranca. Ferris tiene 25 crates repartidos en dos
+workspaces y se compila con Rust `1.100.0`; el contrato de plugins es
 `ferris:framework@0.4.0`.
 
 ## Desk y presentación
@@ -14,6 +14,7 @@ workspaces y se compila con Rust `1.98.1`; el contrato de plugins es
 | Guía | Cuándo abrirla |
 |---|---|
 | [Formularios](/guias/formularios/) | campos, controles, validaciones y acciones |
+| [Scripts](/guias/scripts/) | Client Script, Server Script y Script Report |
 | [Listas y vistas](/guias/listas-y-vistas/) | columnas, filtros y acciones masivas |
 | [Dashboards](/guias/dashboards/) | declarar, sembrar y estilar un tablero |
 | [Widgets](/guias/widgets/) | definición, parámetros y montaje |
@@ -27,7 +28,7 @@ el mundo de la app.
 
 | Guía | Cuándo abrirla |
 |---|---|
-| [UI extensions](/apps/ui-extensions/) | añadir botones, widgets o páginas al Desk |
+| [UI extensions](/apps/ui-extensions/) | sustituir el formulario, añadir widgets o páginas al Desk |
 | [Mundo, rutas y métodos](/apps/mundo-y-rutas/) | `/world`, namespaces y overrides |
 
 ## Procesamiento en segundo plano
@@ -36,14 +37,15 @@ el mundo de la app.
 |---|---|
 | [Trabajos y scheduler](/guias/trabajos-y-scheduler/) | cron, colas Redis, reintentos y DLQ |
 | [Realtime](/guias/realtime/) | WebSocket, eventos y pubsub |
-| [Email](/guias/email/) | cuentas SMTP, plantillas y cola de envío |
+| [Email](/guias/email/) | API mínima sobre DocTypes, SMTP e IMAP |
 
 ## Datos y salida
 
 | Guía | Cuándo abrirla |
 |---|---|
 | [Archivos](/guias/archivos/) | subidas, backends y el mundo del plugin |
-| [Informes e impresión](/guias/informes-e-impresion/) | Query Reports y PDF/SVG/PNG/HTML |
+| [Sitio público](/guias/sitio-publico/) | Web Page/Web Form crudos, CSP y formularios |
+| [Informes e impresión](/guias/informes-e-impresion/) | Query, List y Script Reports; PDF/SVG/PNG/HTML |
 | [Integraciones](/guias/integraciones/) | OAuth, Google, LDAP y webhooks |
 
 ## Infraestructura
@@ -76,10 +78,10 @@ guías suponen que ya estás ahí.
 
 - Las rutas y campos reales van en `backticks`, igual que los tipos WIT.
 - Los ejemplos de guest usan los módulos generados
-  (`ferris::framework::{data, io, platform, descriptor, types}`).
+  (`ferris::framework::{data, http, platform, descriptor, types}`).
 - Los ejemplos de configuración son fragmentos de `config/ferris.toml`.
 - Cuando algo no está implementado, la guía lo dice y muestra la respuesta real
-  (por ejemplo, el `501` de `/api/report/{name}/prepare`).
+  (por ejemplo, el `404` de `/api/report/{name}/prepare`, que no se monta).
 
 ## Errores de base que conviene conocer
 
@@ -89,6 +91,6 @@ guías suponen que ya estás ahí.
 | 404 en una ruta recién añadida | hay que reiniciar para montarla |
 | 422 al escribir desde un hook | `before-*` no puede reentrar; usa `silent` |
 | 501 | la función no existe, y el contrato lo dice |
-| `unsupported: …` | el host no compiló ese vertical |
+| `unsupported` / `unimplemented` | el host no compiló ese vertical |
 
 El resto, en [depuración](/apps/depuracion/).

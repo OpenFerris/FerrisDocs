@@ -88,14 +88,15 @@ DELETE /api/files/{id}
 cadena de métodos. Por eso una app que sobrescribe `files.list` cambia lo que el
 selector del Desk muestra —por ejemplo, un Drive propio— sin tocar el frontend:
 
-```rust
-methods: vec![descriptor::Method {
-    name: "files.list".to_string(),
-    params: vec![("search".to_string(), "string".to_string())],
-    returns: "array".to_string(),
-    description: "Drive de la app".to_string(),
+```wit
+// dentro de descriptor.declarations
+method({
+    name: "files.list",
+    params: [("search", "string")],
+    returns: "array",
+    description: "Drive de la app",
     overrides: true,
-}],
+}),
 ```
 
 Necesita la capacidad `overrides`. Ver
@@ -115,6 +116,41 @@ plazo. Se activa con `FERRIS_FILES_SIGNING_SECRET`; sin secreto, la firma está
 desactivada y esas rutas no se emiten. El plazo se controla por entorno. Una URL
 firmada caduca: no es un permiso permanente.
 
+## Descarga privada: `/private/files/<path>`
+
+Además de `GET /api/files/{id}`, el servidor expone la ruta de Frappe para un
+fichero **privado**:
+
+```http
+GET /private/files/<path>
+```
+
+`<path>` se resuelve contra la tabla de metadatos (`file_refs.path`, por ejemplo
+`uploads/<id>.pdf`) o, si no coincide, contra el nombre visible del fichero. No
+es una ruta del sistema de ficheros: `..`, rutas absolutas y barras invertidas se
+rechazan antes de consultar. La ruta exige sesión y aplica el mismo
+`AccessContext` que `/api/files/{id}`:
+
+| Caso | Respuesta |
+|---|---|
+| sin sesión | `401` |
+| otro usuario sin ACL | `403` |
+| propietario o administrador | `200` |
+| ruta insegura, fichero inexistente o **público** | `404` |
+
+Un fichero público no se sirve por `/private/files`; su URL es la de siempre
+(`/api/files/{id}` o `/files/{id}` firmada). La respuesta es `private, no-store`
+con `X-Content-Type-Options: nosniff`, igual que la descarga del Desk.
+
+## Backups
+
+`ferris backup` escribe un directorio `backups/<YYYYMMDDTHHMMSSZ>/` con
+`manifest.json`, `database.sqlite`, `files/` y `config/`. El servidor expone solo
+los dos artefactos restaurables a `System Manager`/`Administrator` en
+`GET /backups/<backup>/<artifact>`; el resto del árbol, incluido
+`config/ferris.toml`, no es descargable. Ver
+[Backup y migraciones](/operaciones/backup-y-migraciones/).
+
 ## Permisos
 
 | Acción | Quién |
@@ -122,7 +158,9 @@ firmada caduca: no es un permiso permanente.
 | subir | cualquier usuario con sesión |
 | listar | el adaptador de `files.list`, según la implementación |
 | descargar/borrar | la ACL del fichero (`AccessContext`) |
+| `/private/files/<path>` | sesión + ACL; solo ficheros privados |
 | servir por URL firmada | cualquiera con la firma válida y vigente |
+| `/backups/<backup>/<artifact>` | `System Manager` o `Administrator` |
 
 Una app que implemente su propio `files.list` **hereda** la responsabilidad de
 filtrar por usuario. El motor no la aplica por ti: el método sustituye al base.
@@ -135,7 +173,7 @@ filtrar por usuario. El motor no la aplica por ti: el método sustituye al base.
 | extensiones | todas si la lista está vacía |
 | optimización de imagen | **no aplicada**: el Desk sube con `optimize: false`; `[files] image_optimization` se lee pero no se usa |
 | subida | bytes crudos, sin multipart |
-| subida reanudable | **no implementada** (no hay tus; el directorio `tus_uploads/` no existe) |
+| subida reanudable | **no implementada**: ningún código escribe tus. En un checkout pueden quedar restos `.part` en `ferris-files/tus_uploads/` de una implementación retirada; no son una ruta activa |
 
 Subir un fichero mayor que el límite es un `validation-failed` (422), no un
 corte de conexión silencioso.

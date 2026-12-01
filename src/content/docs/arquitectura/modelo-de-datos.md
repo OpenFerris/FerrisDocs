@@ -100,7 +100,8 @@ casi cincuenta de campo, y no se serializa al navegador tal cual.
 
 **`ferris_schema::contract::DynMeta` / `DynField`** es el subconjunto que el Desk
 renderiza. Se produce con `DynMeta::from_serde_meta(&meta)`, que pasa por JSON: si
-el espejo se desvía del endpoint, falla en SSR y no en el navegador de un usuario.
+el espejo se desvía del endpoint, falla en el servidor y no en el navegador de
+un usuario.
 
 ```text
 registro (DoctypeMeta)  ──aplicar customización──▶  efectiva  ──DynMeta::from_serde_meta──▶  /api/doctype/meta/{doctype}

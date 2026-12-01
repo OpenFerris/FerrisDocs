@@ -16,8 +16,8 @@ Datos de versión de esta documentación:
 | Dato | Valor |
 |---|---|
 | Ferris | `0.4.0` (pre-1.0) |
-| Toolchain | Rust `1.98.1`, edición 2024 |
-| Crates | 21 (9 en FerrisCore + 12 en FerrisFramework) |
+| Toolchain | Rust `1.100.0`, edición 2024 |
+| Crates | 25 (9 en FerrisCore + 16 en FerrisFramework) |
 | Contrato WIT | `ferris:framework@0.4.0` |
 | Licencia | MIT |
 
@@ -64,7 +64,10 @@ obsoleta.
 El framework abstrae solo donde algo varía de verdad:
 
 - `ferris_schema::contract` — el contrato de cable entre servidor y navegador;
-- `DocStore` (`ferris-web/src/api/store.rs`) — acceso a datos para SSR y hydrate;
+- `effects.ts` (`ferris-desk-web/src/lib/effects.ts`) — la única superficie `fetch`
+  del Desk Solid: un componente despacha un comando y el efecto habla con `/api`;
+- `DocStore` (`ferris-api/src/store/`) — la fachada del servidor sobre
+  `effective_meta` y `DocumentEngine`, que usan la API REST y los módulos nativos;
 - `Dialect` (`ferris-db/src/dialect.rs`) — PostgreSQL, MySQL o SQLite;
 - `VirtualDoctypeProvider` / `VirtualFieldProvider` — fuentes de datos y campos
   calculados;
@@ -92,34 +95,44 @@ más variables `FERRIS_*`, y el registro de tenants (`<root>/<id>.json`). Ambas 
 ## Mapa del sistema
 
 ```text
+   ferris-desk-web (SPA Solid, CSR) ──/api──┐
+   ferris-website (CMS, HTML servido) ──────┤
+                                            ▼
                     ┌──────────────────────────────────────────┐
-   navegador ──────▶│  ferris-server  (axum, roles, features)   │
+                    │  ferris-server  (axum, roles, features)   │
                     └───────────────┬──────────────────────────┘
                                     │
               ┌─────────────────────┼─────────────────────┐
               ▼                     ▼                     ▼
-      ferris-web (Desk)      ferris-api (REST)     ferris-realtime
-      SSR / hydrate          authz, rutas          socket.io
-              │                     │
-              └──────────┬──────────┘
-                         ▼
-                   DocStore / DocumentEngine          ◀── ferris-document
-                         │
-          ┌──────────────┼───────────────┬─────────────────┐
-          ▼              ▼               ▼                 ▼
-   ferris-schema    ferris-core     ferris-db        ferris-wasm
-   registry,        errores,        pool, SQL,       host wasmtime,
-   contrato,        permisos,       migraciones      contrato WIT
-   migraciones      hooks, valores
-                         ▲
-                         │
-                   ferris-macro (#[doctype], #[workflow], #[permission], #[job])
+       ferris-api (REST)     ferris-realtime          ferris-wasm
+       authz, rutas          socket.io                host wasmtime
+              │
+              ▼
+        DocStore / DocumentEngine          ◀── ferris-document
+              │
+   ┌──────────┼───────────────┬─────────────────┐
+   ▼          ▼               ▼                 ▼
+ferris-schema ferris-core   ferris-db        ferris-script
+registry,     errores,      pool, SQL,       sandbox Rhai
+contrato,     permisos,     migraciones      (Server Script,
+migraciones   hooks, valores                  Script Report)
 ```
+
+El SPA no se renderiza en servidor: `ferris-desk-web` importa los artefactos
+`pkg/*.wasm` de `ferris-desk-wasm` (núcleo puro `ferris-desk-core`) y llama a
+`/api` desde el navegador. El CMS público sale de `ferris-website` y se sirve
+como HTML; ninguna de las dos superficies pasa por Leptos ni por SSR.
 
 Alrededor del núcleo viven las verticales: `ferris-auth`, `ferris-jobs`,
 `ferris-scheduler`, `ferris-files`, `ferris-email`, `ferris-print`,
-`ferris-report` y `ferris-integrations`. `ferris-cli` orquesta
-todo desde fuera del proceso servidor.
+`ferris-report`, `ferris-integrations` y `ferris-script`. `ferris-cli` orquesta
+todo desde fuera del proceso servidor, y `ferris-macro` genera la metadata que
+el registro publica.
+
+Las decisiones que sostienen este mapa (columnas, no blob; extracción del Desk;
+SolidJS 2; DocType-first; scripts Rhai; superficies mínimas) están resumidas en
+[Decisiones de arquitectura](/arquitectura/decisiones/); el detalle de cada
+crate está en [las 25 crates](/arquitectura/crates/).
 
 ## Por dónde empezar
 
@@ -138,7 +151,7 @@ explica qué acaba en la base de datos.
 [Actions, Links y Customize](/conceptos/actions-links-customize/) para saber qué
 llega en ese payload.
 
-**Si vas a contribuir al framework** — [las 21 crates](/arquitectura/crates/)
+**Si vas a contribuir al framework** — [las 25 crates](/arquitectura/crates/)
 primero, y después el [ciclo de vida](/arquitectura/ciclo-de-vida/) y
 [el viaje de una petición HTTP](/arquitectura/peticion-http/), que son los dos
 recorridos donde un cambio suele romper algo.

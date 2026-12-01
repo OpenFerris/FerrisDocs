@@ -291,7 +291,7 @@ Node 22.23 o superior (lo exige Astro 7); el dev container trae Node 24.
 5. **Nada de builds ni tests ejecutados en el host.** Las páginas de operaciones
    pueden describir comandos; la documentación no los ejecuta por ti.
 6. **Datos verificables.** Versión del workspace (la de los dos `Cargo.toml` y
-   `project.json`), Rust `1.98.1`, el mismo número en el paquete WIT y 21
+   `project.json`), Rust `1.100.0`, el mismo número en el paquete WIT y 25
    crates. Si un dato cambia, se actualiza en todas las páginas que lo citan; el
    sitio lo lee de `project.json` (o de `__FERRIS_VERSION__` en un componente),
    nunca se duplica a mano.

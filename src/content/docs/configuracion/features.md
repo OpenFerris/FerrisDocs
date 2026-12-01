@@ -26,7 +26,8 @@ webhooks = true
 | Feature | Añade |
 |---|---|
 | `api` | Base siempre presente: REST, autorización, sesiones públicas, `/health`. |
-| `web` | Desk Leptos, SSR, `/static/*`, `/pkg/*`. |
+| `web` | Desk SPA servido como estático: `index.html`, `assets/` y `pkg/*.wasm`. Sin SSR ni Leptos; implica `cms`. |
+| `cms` | Sitio público y CMS servidos por `ferris-website`, con o sin Desk. |
 | `realtime` | Socket.IO en `/socket.io`. |
 | `jobs` | Cola de trabajos y rol `worker`. |
 | `scheduler` | Cron; depende de `jobs`. |
@@ -39,8 +40,12 @@ webhooks = true
 | `full` | Alias que activa todas las anteriores. |
 
 La build por defecto de `ferris-cli` y `ferris-server` es **todos los
-verticales**: `api`, `web`, `realtime`, `jobs`, `scheduler`, `email`, `files`,
-`print`, `report`, `integrations` y `wasm`.
+verticales**: `api`, `web`, `cms`, `realtime`, `jobs`, `scheduler`, `email`,
+`files`, `print`, `report`, `integrations` y `wasm`.
+
+`cms` y `web` no son lo mismo: `--no-default-features --features api,cms` sirve
+el sitio público sin Desk, y `--no-default-features --features api,web` sirve el
+Desk SPA con su CMS. `web` implica `cms`; `cms` no implica `web`.
 
 ### Construir
 

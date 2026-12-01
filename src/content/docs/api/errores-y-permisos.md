@@ -81,12 +81,12 @@ una regla con ese mismo nivel para la acción. Nivel 0 es el documento completo 
 respuesta; al escribir, se **descarta** del cuerpo y el valor almacenado queda
 intacto (no es un error, es un campo que no existe para ti).
 
-:::caution[DocPerm por encima del nivel 0]
-Una fila `DocPerm` con `permlevel != 0` se **guarda** pero no se traduce a
-sentencias de política (se reporta como no traducida). El control de campo se
-evalúa contra las reglas declaradas en la metadata. Si necesitas permisos de
-campo persistentes, decláralos en el DocType; no los escribas solo como fila.
-:::
+Las filas `Custom DocPerm` con `permlevel > 0` se funden en la metadata
+efectiva y en la política de runtime igual que las de nivel 0, con
+`(doctype, role, permlevel)` como clave natural. El Role Permission Manager
+permite crear y editar cualquier nivel, y el campo restringido se lee/escribe
+con la regla de **ese** nivel. Una fila de nivel superior no sustituye a la de
+nivel 0: son permisos distintos del mismo rol.
 
 ### Tipos de permiso personalizados
 
@@ -119,6 +119,17 @@ revela filas ajenas. La lectura individual sí distingue: `403` (existe pero no
 puedes) frente a `404` (no existe). Es un oráculo de existencia, igual que en
 Frappe.
 
+`Import`, `Export` y `Email` ya no son flags decorativos:
+
+- `GET /api/data/export/{doctype}` exige `Export` y `allow_export`;
+- `POST /api/data/import/{doctype}` y `bulk-update` exigen `Import`; la escritura
+  por documento sigue pasando por `Write`;
+- `POST /api/email/send` con `reference_doctype` exige `Email` sobre ese
+  documento; sin referencia, exige `System Manager`.
+
+`DocPerm.set_user_permissions` delega el alta de `User Permission` sin dar la
+matriz de roles completa.
+
 ## Diagnóstico
 
 ```bash
@@ -143,12 +154,16 @@ otra.
 { "error": "bad_request", "message": "required field missing: subject" }
 { "error": "bad_request", "message": "field due_date: invalid value" }
 { "error": "conflict", "message": "document already exists: Task/TASK.00001" }
-{ "error": "conflict", "message": "document is submitted, cannot modify" }
+{ "error": "bad_request", "message": "`status` cannot be changed on a submitted document (allow_on_submit = false)" }
+{ "error": "bad_request", "message": "Submitted Record cannot be deleted. You must Cancel it first." }
 { "error": "not_found", "message": "doctype not found: Tasj" }
 ```
 
-Un `409` por documento enviado no es un permiso: es el ciclo de vida. Para
-editarlo hay que `cancel` y `amend`, no elevar privilegios.
+Un documento enviado o cancelado no es un `409` ni un permiso: es el ciclo de
+vida y responde `400` con el mensaje del motor. Para editarlo hay que `cancel` y
+`amend`, no elevar privilegios. Las variantes `DocumentError::Submitted` y
+`Cancelled` existen en la taxonomía pero **no se emiten**; el motor usa
+`ValidationError::Invalid`.
 
 :::tip[El 500 no se depura desde el cliente]
 Si ves `{"error":"internal_error","message":"internal error"}`, el motivo está en

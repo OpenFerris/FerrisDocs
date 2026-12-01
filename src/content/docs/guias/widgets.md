@@ -150,8 +150,10 @@ Si un widget no aparece, el orden de sospecha es:
 5. **El elemento se define tarde.** El montaje ocurre en un efecto; si el módulo
    registra el elemento de forma asíncrona, espera a tenerlo definido antes de
    montar.
-6. **SSR.** El HTML del servidor solo trae el marcador. Si el widget aparece y
-   desaparece, es hidratación, no render.
+6. **Montaje tardío.** El host monta el elemento en un efecto, cuando el feed y
+   el documento están disponibles; si el widget aparece y desaparece, revisa la
+   generación del dashboard y la carga del módulo, no un render de servidor (la
+   SPA no tiene SSR).
 
 ```bash
 # El feed que ve el Desk

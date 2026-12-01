@@ -111,7 +111,7 @@ pasa el resto de la ruta con un identificador estable:
 | rutas declaradas (`path`) | el `id` de la ruta | la de esa ruta | siempre |
 | `/api/plugins/<app>/*` | el `id` de la ruta declarada que case, o `api` | la de esa ruta; sin coincidencia, sesión (y CSRF en mutaciones) | siempre |
 | `/plugins/<app>/*` | `plugins` | ninguna impuesta; la app decide | **solo `ferris dev`** |
-| `/desk/<app>/*` | `page` | sesión de Desk (redirige a login) | siempre |
+| `/desk/<app>/*` | — (ruta de cliente) | sesión del Desk | siempre |
 | `/api/method/<name>` | `method:<name>` | sesión del llamante | siempre |
 
 `/plugins/<app>/asset/*`, `/plugins/<app>/widget/*` y el descriptor
@@ -125,13 +125,12 @@ producción.
 `/api/plugins/<app>/*` es tu API JSON: no hereda los permisos de
 `/api/resource`, pero sí la sesión por defecto. La política sale de tus rutas
 declaradas: una ruta con `auth: none` cuyo `path` case hace público ese endpoint;
-sin coincidencia, el host exige sesión. `/desk/<app>/*` es para páginas y siempre
-exige sesión antes de despachar. Un nombre que ya es un DocType o un módulo del
-Desk no se registra como namespace de página; el motivo queda en el log.
+sin coincidencia, el host exige sesión. `/desk/<app>/*` es para páginas y pasa
+por la sesión del Desk.
 
 ### Rutas declaradas
 
-Además de esos espacios, `descriptor.routes` declara endpoints con `path`,
+Además de esos espacios, la `declaration` `route` declara endpoints con `path`,
 `method`, `kind`, `auth` y `body-limit`. El host los monta en la **raíz** del
 router, en el `path` declarado, y compara segmento a segmento: gana la
 coincidencia más larga. No interpreta placeholders; tú analizas el `path`
@@ -178,22 +177,24 @@ nombre. El host mantiene una cadena ordenada: la base del host, luego las apps.
 La llamada normal alcanza la última entrada.
 
 ```wit
-methods: [{
-    name: "files.list",
-    params: [("path", "string")],
-    returns: "array",
-    description: "Selector propio",
-    overrides: true,
-}],
+declarations: [
+    method({
+        name: "files.list",
+        params: [("path", "string")],
+        returns: "array",
+        description: "Selector propio",
+        overrides: true,
+    }),
+],
 ```
 
 Hay **una entrada por app**: una recarga reemplaza la suya, no apila otra. Un
 `overrides` sin base debajo no se registra, y el error queda en el log.
 
-### `data::call-method` es el `super`
+### `data::call` es el `super`
 
 ```text
-resultado = data::call-method("files.list", params_json)
+resultado = data::call("files.list", params_json)
 ```
 
 Ejecuta el handler inmediatamente por debajo del tuyo. Reglas:

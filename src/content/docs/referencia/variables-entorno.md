@@ -70,6 +70,11 @@ Si `DATABASE_URL` no se puede mapear (esquema desconocido o URL mal formada), se
 registra un warning y el valor queda disponible en `custom.database_url`; **no**
 se aplica a medias.
 
+`DATABASE_URL` y `REDIS_URL` ganan sobre `sites/<site>/site_config.json` y sobre
+`sites/common_site_config.json`: al servir con `--site`, el sitio no reescribe
+un endpoint que el entorno haya inyectado. La precedencia completa es
+entorno → `site_config.json` → `common_site_config.json` → defaults.
+
 ## Servidor
 
 | Variable | Efecto | Default |
@@ -83,12 +88,31 @@ se aplica a medias.
 
 | Variable | Efecto | Default |
 |---|---|---|
-| `FERRIS_PRINT_TEMPLATE_DIR` | Raíz de la que cuelgan las carpetas `template_dir` de los `Print Format`; habilita `{% include %}`, `{% extends %}` y los `read()` de Typst | `templates/print` si existe; si no, solo plantillas inline |
+| `FERRIS_PRINT_TEMPLATE_DIR` | Raíz de la que cuelgan las carpetas `template_dir` de los `Print Format`; habilita `{% include %}`, `{% extends %}` y los `read()`/`image()` de Typst | `templates/print` si existe; si no, solo plantillas inline |
 | `FERRIS_PRINT_FONT_DIR` | Directorio con fuentes extra para Typst | solo las incluidas |
+
+`FERRIS_PRINT_TEMPLATE_DIR` **solo** resuelve el `template_dir` declarado en cada
+`Print Format`. No hay rutas de logo ni de cabecera/pie: el motor únicamente
+resuelve plantillas y no pinta watermark.
 
 El servidor valida la raíz al arrancar (`ferris-print` falla en `boot` si no es
 legible) y cada formato resuelve su subcarpeta relativa sin permitir `..`, rutas
 absolutas ni symlinks fuera de la raíz.
+
+## Desk (SPA)
+
+El Desk de producto es un bundle estático de Solid: `index.html`, `assets/` con
+hash y `pkg/*.wasm`. El rol `web` lo sirve y **nunca** renderiza una ruta de
+documento en el servidor.
+
+| Variable | Efecto | Default |
+|---|---|---|
+| `FERRIS_DESK_DIR` | Directorio del bundle que sirve el rol `web`; debe contener un `index.html` legible | se resuelve por orden: `FERRIS_DESK_DIR`, `./desk`, `ferris-desk-web/dist` (relativo y junto al binario compilado) y `FERRIS_HOME`/`FERRIS_DATA_DIR` + `ferris-desk-web/dist` |
+
+Un bundle ausente es un aviso de arranque, no una caída: la API sigue
+respondiendo y cada ruta del navegador explica qué falta. Una ruta con extensión
+que no existe (un `.js`, un `.wasm`) es un `404`, nunca el `index.html`; el resto
+de rutas del cliente reciben la entrada de la SPA.
 
 ## TLS, mTLS y PKI
 
@@ -113,6 +137,10 @@ leer el fichero; no se desactiva TLS en silencio.
 | `FERRIS_SECRET_PREVIOUS_KEYS` | Claves anteriores, separadas por comas | Permiten descifrar valores cifrados con ellas |
 | `FERRIS_ADMIN_PASSWORD` | Contraseña del admin para `ferris tenant create` | Evita pasarla por argv |
 | `FERRIS_UNLOCK_SOURCE` | `true` desbloquea el modo fuente del CLI | Booleano; un valor inválido se ignora |
+| `FERRIS_SMS_WEBHOOK_URL` | URL del proveedor del canal `sms` de `events.notify` | Sin ella, el canal falla cerrado |
+| `FERRIS_SMS_WEBHOOK_TOKEN` | Token opcional del webhook SMS | Se envía como `Authorization: Bearer …` |
+| `FERRIS_SMS_FROM` | Remitente opcional que se reenvía al proveedor | Cadena libre |
+| `FERRIS_SMS_TIMEOUT_SECS` | Timeout de la petición SMS | 10 s por defecto |
 
 :::note[Sin secreto de sesión]
 No hay `FERRIS_JWT_SECRET`: la sesión es una cookie respaldada por
@@ -150,7 +178,7 @@ configuran por entorno: pertenecen al fichero.
 | `FERRIS_HTTP_MAX_BODY` | Tamaño máximo de cuerpo de salida | límite del host |
 | `FERRIS_HTTP_TIMEOUT_MS` | Timeout de la petición saliente | límite del host |
 | `FERRIS_PLUGIN_STREAM_AUTH` | `required` exige sesión o certificado en streams de plugin | `optional` |
-| `FERRIS_APP_ALLOWED_PROGRAMS` | Lista separada por `:` de binarios del host que una app puede ejecutar con `platform::process`; sin ella, solo se ejecutan programas dentro de su `world` | vacío (solo `world`) |
+| `FERRIS_APP_ALLOWED_PROGRAMS` | Lista separada por `:` de binarios del host que una app puede ejecutar con `process::run`; sin ella, solo se ejecutan programas dentro de su `world` | vacío (solo `world`) |
 
 ## Otros
 

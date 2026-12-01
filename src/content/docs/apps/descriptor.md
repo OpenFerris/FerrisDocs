@@ -1,6 +1,6 @@
 ---
 title: descriptor y describe()
-description: La forma exacta del descriptor, sección por sección, con la proyección JSON del host y las reglas que se validan al cargar la app.
+description: La forma exacta del descriptor, sus `declarations`, la proyección JSON del host y las reglas que se validan al cargar la app.
 ---
 
 `describe()` es el primer export que el host llama y el único obligatorio. Su
@@ -13,35 +13,49 @@ record tipado `descriptor`; el host no decodifica JSON del guest para esto.
 ```wit
 record descriptor {
     capabilities: list<capability>,
-    routes: list<route>,
-    auth-mode: route-auth,
-    http-policy: option<http-policy>,
-    tls-client: option<tls-client>,
-    tls-server: option<tls-server>,
-    doctypes: list<doctype>,
-    themes: list<theme>,
-    folders: list<folder>,
-    workspaces: list<workspace>,
-    methods: list<method>,
-    ui-extensions: option<list<ui-extension>>,
-    dashboards: option<list<dashboard>>,
-    widgets: option<list<widget-def>>,
-    website: option<list<website-route>>,
-    assets: option<list<string>>,
-    subscriptions: option<list<subscription>>,
-    config: option<list<config-item>>,
-    plugin-version: option<string>,
-    requires: option<list<string>>,
+    declarations: list<declaration>,
+    version: option<string>,
 }
 ```
 
-Los campos hasta `methods` son **obligatorios**: una lista vacía es válida, pero
-hay que escribirla. El resto es `option`, y `none` significa «no declaro esta
-sección», no «la declaro vacía».
+`capabilities` son las capacidades **específicas** que la app pide (las
+primordiales ya están concedidas; ver [capacidades](/apps/capacidades/)).
+`declarations` es una lista plana: cada entrada declara una cosa y el host la
+proyecta por su tipo. `version` es la versión de la app, cuando la tiene.
+
+Cada variante de `declaration` es opcional. Una app enumera solo lo que usa y la
+ausencia de un tipo es una sección vacía, nunca un valor por defecto inventado.
+
+```wit
+variant declaration {
+    route(route),                    // un endpoint HTTP o un listener
+    doctype(doctype),                // un DocType
+    theme(theme),                    // una paleta de variables CSS
+    folder(folder),                  // un grupo de iconos de la rejilla
+    workspace(workspace),            // una sección del sidebar
+    method(method),                  // un método de /api/method
+    form-view(form-view),            // el cuerpo del formulario de un DocType
+    widget(widget-def),              // una definición del catálogo de widgets
+    dashboard(dashboard),            // un tablero
+    website(website-route),          // una ruta del sitio público
+    config(config-item),             // una clave de configuración
+    locale(string),                  // un idioma que la app traduce
+    asset(string),                   // una ruta de asset same-origin
+    subscription(string),            // un canal de pubsub
+    auth-mode(route-auth),           // auth por defecto de las rutas
+    http-policy(http-policy),        // política HTTP saliente de la app
+    tls-client(tls-client),          // TLS saliente por defecto
+    tls-server(tls-server),          // TLS entrante por defecto
+    requires-app(string),            // una app que debe cargarse antes
+}
+```
 
 ## Cómo se ve desde fuera
 
-`GET /plugins/<app>` devuelve una proyección estable del descriptor:
+`GET /plugins/<app>` devuelve una proyección estable: el host agrupa las
+`declarations` por tipo y **redacta** el material TLS inline y los valores de
+`config` (solo su esquema). Un `auth` que no declaraste aparece como `inherit` y
+una sección sin entradas se omite.
 
 ```json
 {
@@ -63,26 +77,19 @@ sección», no «la declaro vacía».
     { "name": "notas.resumen", "params": [], "returns": "object",
       "description": "Cuenta las notas", "overrides": false }
   ],
-  "plugin_version": "0.1.0"
+  "version": "0.1.0"
 }
 ```
 
-La proyección **redacta** el material TLS inline y nunca incluye valores de
-`config`: solo su esquema. Un `auth` que no declaraste aparece como `inherit`.
+La proyección usa los nombres `routes`, `auth_mode`, `http_policy`, `tls_client`,
+`tls_server`, `doctypes`, `themes`, `folders`, `workspaces`, `methods`,
+`form_views`, `dashboards`, `widgets`, `website`, `assets`, `subscriptions`,
+`config`, `locales`, `version` y `requires_apps`. No incluye ninguna sección que
+la app no haya declarado.
 
 ## Sección por sección
 
-### `capabilities`
-
-Lo que la app pide. Las primordiales ya están concedidas y no hace falta
-listarlas; declarar una específica **es** la concesión. Ver
-[capacidades](/apps/capacidades/).
-
-### `routes`, `auth-mode` y `route-auth`
-
-`path` es un prefijo que se compara segmento a segmento; gana la coincidencia
-más larga. El host no interpreta placeholders: te entrega `route-id` y el `path`
-restante.
+### `route`
 
 ```wit
 record route {
@@ -97,7 +104,10 @@ record route {
 }
 ```
 
-`auth` es uno de:
+`path` es un prefijo que se compara segmento a segmento; gana la coincidencia
+más larga. El host no interpreta placeholders: te entrega `route-id` y el `path`
+restante. Una ruta sin `auth` hereda la `declaration` `auth-mode` (ausente =
+`session`).
 
 | `route-auth` | Comportamiento |
 |---|---|
@@ -105,10 +115,10 @@ record route {
 | `session` | exige sesión del Desk; el host responde `401` antes de despachar |
 | `capability("<name>")` | exige `x-ferris-capability` contra la clave secreta `route.<name>.token` |
 
-Una ruta sin `auth` hereda `auth-mode`. Una ruta `%stream` lleva `listener` y sus
-conexiones llegan por `handle-stream` / `handle-stream-event`.
+Una ruta `%stream` lleva `listener` y sus conexiones llegan por `handle-stream`
+y `handle-stream-event`.
 
-### `doctypes`
+### `doctype`
 
 ```wit
 record doctype {
@@ -141,17 +151,17 @@ y la autorización por rol sigue aplicándose por encima. `is-single` declara un
 seguro, no fallan.
 
 `field` es una variante: `name(string)` deja que el host infiera el fieldtype, y
-`config(field-config)` declara tipo, etiqueta, `options`, `reqd`, `read-only`,
-`precision`, `depends-on` y el resto. `in-list-view` es opt-in: el silencio
-significa que el campo no es columna.
+`config(field-config)` declara `fieldtype`, `label`, `options`, `reqd`,
+`read-only`, `hidden`, `columns`, `permlevel`, `precision`, `depends-on`,
+`default` y el resto. `in-list-view` es opt-in: el silencio significa que el
+campo no es columna.
 
 `indexes` crea índices sobre los campos y decide qué columnas ofrece el Desk.
 Los `in-*` deciden qué vistas de colección ofrece la barra superior; la
 configuración concreta de cada una (campo de agrupación del Kanban, fechas del
 Gantt, campo padre del árbol, etc.) **no** viaja en el descriptor: se declara en
 la metadata del DocType y se edita desde **Ajustes del DocType** en el Desk, que
-la guarda como `Property Setter`. Un DocType de app puede declarar esos campos y
-luego configurarlos ahí como cualquier DocType nativo.
+la guarda como `Property Setter`.
 
 `view` escoge qué se abre en `/desk/:module/:doctype/:name`:
 
@@ -162,9 +172,9 @@ luego configurarlos ahí como cualquier DocType nativo.
 | `dashboard-fixed(id)` | un dashboard fijo del feed de UI |
 | `dashboard-link(field)` | el dashboard que nombra ese campo del documento |
 | `dashboard-document(format)` | un dashboard sobre los campos del documento |
-| `custom` | el elemento `form.view` que declares |
+| `custom` | el elemento `form-view` que declares |
 
-### `methods`
+### `method`
 
 ```wit
 record method {
@@ -184,11 +194,12 @@ petición es el JSON de parámetros.
 Exige la capacidad `overrides` y un método existente debajo. Si no lo hay, el
 host registra el error y **no** publica el handler.
 
-### `ui-extensions`, `dashboards`, `widgets`, `website`
+### `form-view`, `widget`, `dashboard` y `website`
 
-Alimentan el feed `/api/ui-extensions`. El `name` de un `widget-def` es
-kebab-case (minúsculas, dígitos y guiones); `component` se convierte en el custom
-element `<ferris-…>`. Detalle y ejemplos en [UI extensions](/apps/ui-extensions/).
+Alimentan el feed `/api/ui-extensions`. `form-view` es el único slot de UI que el
+Desk monta; el `name` de un `widget-def` es kebab-case y `component` se convierte
+en el custom element `<ferris-…>`. Detalle y ejemplos en
+[UI extensions](/apps/ui-extensions/).
 
 ### `config`
 
@@ -196,11 +207,25 @@ Esquema, nunca valores. `value-type` es `string`, `number`, `bool` o `secret`.
 Una clave `secret` es **del operador**: el guest no puede leerla ni escribirla, y
 sus propios secretos van en `/world/secrets/`.
 
-### `plugin-version` y `requires`
+### `locale`, `asset` y `subscription`
 
-`plugin-version` es la versión de la app, la que ves en la proyección y la que
-sirve para diagnosticar una instalación. `requires` declara dependencias para el
-operador; no sustituye a ninguna comprobación del host.
+`locale(string)` declara un idioma que la app traduce y debe tener su
+`locales/<tag>.toml` en el paquete. `asset(string)` es una ruta de asset
+same-origin que el Desk puede cargar. `subscription(string)` es un canal de
+pubsub: `events::publish` rechaza uno que no hayas declarado, así que la
+`declaration` es la autorización.
+
+### `version` y `requires-app`
+
+`version` es la versión de la app, la que ves en la proyección y la que sirve
+para diagnosticar una instalación.
+
+`requires-app("<app>")` son **dependencias entre apps**, por nombre. El loader
+las resuelve antes de publicar: valida que cada app requerida esté instalada y
+habilitada, carga las dependencias antes que la app que las pide y falla el
+arranque si falta una o si el grafo tiene un ciclo. `ferris site install-app`
+hace la misma comprobación al instalar. Las apps sin dependencias conservan su
+orden; los duplicados se ignoran.
 
 ## Qué valida el host
 
@@ -212,7 +237,9 @@ operador; no sustituye a ninguna comprobación del host.
 | ruta `path = "/"` | rechazada: reclamaría todo el namespace |
 | dos rutas con el mismo método y patrón | la segunda rechazada |
 | ruta `%stream` sin `listener` | se reporta al arrancar, no se monta |
-| widget o extensión con nombre mal formado | se descarta con aviso |
+| widget o `form-view` con nombre mal formado | se descarta con aviso |
+| `requires-app` a una app ausente o deshabilitada | el arranque o la instalación **falla** |
+| ciclo en `requires-app` | el arranque o la instalación **falla**, con el camino del ciclo |
 
 Ningún rechazo es silencioso: siempre hay una línea de log con la app y el
 motivo. La app sigue cargando salvo en el caso de `overrides`, que es un error de
@@ -229,7 +256,7 @@ inconsistente.
 
 - Declara solo lo que sirves. Una ruta declarada sin handler es una promesa que
   la app no cumple.
-- Mantén `describe()` determinista: mismas listas y mismos nombres en cada
+- Mantén `describe()` determinista: mismas `declarations` y mismos nombres en cada
   llamada.
 - No pidas capacidades específicas «por si acaso»; cada una amplía un límite del
   host y queda visible en `/plugins/<app>`.

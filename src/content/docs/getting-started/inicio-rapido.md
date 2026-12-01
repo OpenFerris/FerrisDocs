@@ -17,7 +17,8 @@ docker compose run --rm ferris cargo build -p ferris-cli --release
 
 El artefacto queda en `/workspace/target/release/ferris`, visible también en el
 host. La CLI no se instala dentro de cada app: se invoca por ruta absoluta desde
-el directorio del bench. La primera compilación tarda varios minutos.
+el directorio del bench. La primera compilación tarda varios minutos y usa el
+toolchain **1.100.0** de la imagen.
 
 ## 2. Inicializa el bench y crea la app
 
@@ -105,8 +106,13 @@ docker compose run --rm --service-ports --workdir /workspace/bench \
 
 Con una sola app bajo `apps/` el flag es opcional; con varias es obligatorio (o
 entras en `apps/<app>/` y ejecutas `ferris dev` allí). El comando compila a
-`wasm32-wasip2`, sirve API, Desk y realtime en el puerto 8000 y recarga la app al
-cambiar sus fuentes. `--service-ports` publica `8000` y `4321` en el host.
+`wasm32-wasip2`, sirve API, Desk SPA y realtime en el puerto 8000 y recarga la
+app al cambiar sus fuentes. `--service-ports` publica `8000` y `4321` en el host.
+
+Si `ferris-desk-web/dist` no existe, `ferris dev` construye el bundle con Bun
+(`bun install --frozen-lockfile` y `bun run build`); si Bun no está disponible,
+falla con un mensaje que dice cómo generarlo. En desarrollo el `index.html` y
+los assets del Desk se sirven sin caché.
 
 La primera ejecución necesita red si faltan dependencias en la caché de Cargo.
 `Ctrl+C` detiene el servidor.

@@ -27,8 +27,17 @@ bench/
 │       │   └── lib.rs       # describe + exports WIT
 │       └── wit/
 │           └── ferris.wit   # copia del contrato del host
+├── logs/                    # destino de logs de supervisor/systemd
+├── Procfile                 # comandos web/worker/scheduler documentados
 └── sites/                   # nace vacío
 ```
+
+`ferris init` crea `logs/` y un `Procfile` con tres líneas (`web`, `worker`,
+`scheduler`) para que un supervisor externo sepa qué ejecutar. **No** hay gestor
+de procesos propio: Ferris no arranca ni vigila esos procesos. Tampoco hay
+`env/` ni virtualenv: el binario es Rust y no necesita Python; las dependencias
+del host son el propio `ferris` y los servicios externos (PostgreSQL/MySQL y,
+opcionalmente, Redis).
 
 El repositorio git es **uno**, en la raíz. Un `.git` anidado en `apps/billing/`
 escondería la app del historial del bench y dejaría `sites/` fuera de control de
@@ -46,6 +55,9 @@ El `.gitignore` del bench ignora los artefactos y, sobre todo, `sites/`:
 /apps/*/target
 *.db
 .env
+
+# Runtime logs
+/logs/
 
 # Deployments: credentials, data, files and secrets
 /sites/
@@ -67,7 +79,8 @@ lleva ficheros y secretos: nada de eso pertenece al repositorio.
 `Cargo.toml` declara `crate-type = ["cdylib"]`, la dependencia `wit-bindgen` y un
 `[workspace]` vacío para que la crate sea independiente. `.cargo/config.toml`
 fija `wasm32-wasip2`, así que un `cargo build` normal produce el módulo core que
-el framework envuelve en un componente.
+el framework envuelve en un componente. El `rust-toolchain.toml` del scaffold
+fija **1.100.0**.
 
 `src/lib.rs` implementa el mundo `ferris-app`. Los exports son `describe`,
 `handle_request`, `doctype_event`, `handle_stream`, `handle_stream_event`,
@@ -146,8 +159,8 @@ billing/
 La configuración usa `wasm_dir = "plugins"`, el componente se escribe en
 `plugins/billing.wasm` y el mundo en `plugins/billing/`. `ferris build` deja
 además el paquete de catálogo en la raíz de la app (`billing.wasm`,
-`plugin.toml`, `world/` y `assets/`), pero el host solo publica `plugins/`: no hay
-`apps/` ni `sites/`. `ferris dev` se ejecuta dentro de `billing/` y
+`plugin.toml`, `world/` y `assets/`), pero el host solo publica `plugins/`: no
+hay `apps/` ni `sites/`. `ferris dev` se ejecuta dentro de `billing/` y
 `ferris serve --all` publica `plugins/`. Es el layout para una app aislada, no
 para un bench con varios sitios.
 
@@ -160,7 +173,7 @@ para un bench con varios sitios.
 | Sockets, TLS, HTTP saliente | sí | pide política |
 | Scheduler, jobs, notificaciones | sí | los invoca |
 | DocTypes | los del framework | los suyos, vía `describe()` |
-| Frontend | Desk (`ferris-web`) | assets y widgets opcionales |
+| Frontend | Desk Solid (`ferris-desk-web`) | assets y widgets opcionales |
 
 La app es **compute puro**: pide servicios por las importaciones WIT y el host
 los ejecuta. Eso es lo que permite correrla en un sandbox con capacidades
@@ -168,19 +181,22 @@ explícitas.
 
 ## Los dos workspaces del framework
 
-Ferris son **21 crates repartidos en dos repositorios**:
+Ferris son **25 crates repartidos en dos repositorios**:
 
 | Repositorio | Crates | Contenido |
 |---|---|---|
 | **FerrisCore** | 9 | `ferris-core`, `ferris-macro`, `ferris-db`, `ferris-schema`, `ferris-document`, `ferris-api`, `ferris-auth`, `ferris-web-shared`, `ferris-web-ui` |
-| **FerrisFramework** | 12 | `ferris-web`, `ferris-realtime`, `ferris-jobs`, `ferris-scheduler`, `ferris-files`, `ferris-email`, `ferris-print`, `ferris-report`, `ferris-integrations`, `ferris-wasm`, `ferris-server`, `ferris-cli` |
+| **FerrisFramework** | 16 | `ferris-desk-core`, `ferris-desk-ports`, `ferris-desk-wasm`, `ferris-website`, `ferris-realtime`, `ferris-jobs`, `ferris-scheduler`, `ferris-files`, `ferris-email`, `ferris-print`, `ferris-report`, `ferris-script`, `ferris-integrations`, `ferris-wasm`, `ferris-server`, `ferris-cli` |
+
+`ferris-web-shared` y `ferris-web-ui` son contrato compartido en Core (tipos de
+vista y clases del catálogo), no una interfaz del producto: la UI del Desk es la
+SPA Solid de `ferris-desk-web`, que no es miembro del workspace de Cargo.
 
 Framework depende de Core por rutas `../../FerrisCore/ferris-*`; los dos
-repositorios deben estar hermanos. La dirección del frontend es estricta:
-`ferris-web` → `ferris-web-ui` → `ferris-web-shared`.
+repositorios deben estar hermanos.
 
-En Framework, `default-members` incluye cinco crates (`ferris-web`,
-`ferris-realtime`, `ferris-jobs`, `ferris-scheduler`,
+En Framework, `default-members` incluye seis crates (`ferris-desk-core`,
+`ferris-desk-ports`, `ferris-realtime`, `ferris-jobs`, `ferris-scheduler`,
 `ferris-integrations`). Los verticales pesados, wasm, server y CLI se compilan
 con `cargo check-cli`.
 

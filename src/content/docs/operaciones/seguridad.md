@@ -26,8 +26,16 @@ todavía tiene que tomar.
   limpia.
 - Máximo de 5 sesiones concurrentes por usuario; un login extra se rechaza, no
   expulsa a la anterior.
-- Política de contraseñas configurable: longitud mínima y las clases
-  mayúscula/minúscula/dígito/símbolo.
+- Política de contraseñas configurable: longitud mínima, las clases
+  mayúscula/minúscula/dígito/símbolo y `password_min_score` (0–4, heurística
+  local de palabras comunes, repeticiones y variedad). `GET
+  /api/auth/password-policy` publica el umbral; la política se edita en
+  `[auth]`, no en el Desk.
+- LDAP opcional en `LDAP Settings`: bind directo con la contraseña enviada o
+  bind de servicio y búsqueda, `ldap://`/`ldaps://`, StartTLS y timeout. Es
+  **fail-closed**: un bind rechazado no cae a la contraseña local salvo que
+  `allow_local_fallback` esté encendido. Los roles no se copian del directorio
+  a una cuenta existente.
 - MFA TOTP opcional, con activación en dos pasos y **re-autenticación por
   contraseña** en `enable`/`activate`/`disable`.
 - Recuperación de contraseña, verificación de correo e invitaciones con tokens
@@ -102,7 +110,9 @@ comprueba), porque abrirlos permitiría exfiltración a cualquier host.
 
 ```text
 Content-Security-Policy: default-src 'self';
-  script-src 'self' 'nonce-<aleatorio>' 'wasm-unsafe-eval';
+  script-src 'self' 'nonce-<aleatorio>' 'wasm-unsafe-eval' blob:;
+  worker-src 'self' blob:;
+  child-src 'self' blob:;
   style-src 'self' 'unsafe-inline';
   img-src 'self' data: blob: https://tile.openstreetmap.org;
   font-src 'self' data:;
@@ -116,10 +126,18 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 X-XSS-Protection: 0
 ```
 
-- El **nonce** se genera por respuesta y se inyecta en los scripts inline del
-  SSR. Sin él, la política estricta bloquearía el bootstrap de Leptos.
-- `'wasm-unsafe-eval'` permite instanciar el bundle wasm same-origin.
-- `style-src 'unsafe-inline'` es necesario porque el SSR emite estilos inline.
+- El **nonce** se genera por respuesta y se estampa en los `<script>` inline que
+  emite el servidor: el bootstrap del sitio público y los globales de documento.
+  El bundle del Desk es un módulo `same-origin` y no necesita nonce.
+- `script-src` **no** incluye `'unsafe-eval'`. Lo que sí lleva es
+  `'wasm-unsafe-eval'`, que permite instanciar el wasm same-origin (`pkg/*.wasm`)
+  sin abrir `eval` de JavaScript.
+- `blob:` en `script-src` existe para una sola cosa: el módulo de **Client
+  Script**, que el Desk carga con `import()` de un blob. `worker-src`/`child-src`
+  lo cubren para los workers y los adjuntos que el navegador materializa.
+- `style-src 'unsafe-inline'` es necesario porque el Desk fija custom properties
+  de tema y de geometría de dashboard en atributos `style`; no habilita hojas
+  externas.
 - `img-src` nombra un host concreto para las teselas del widget de geolocalización;
   no hay un comodín `https:`.
 
@@ -189,7 +207,7 @@ lo verifica contra esa CA. Con `require_client_cert = true`, lo exige.
 |---|---|
 | App WASM | Mundo propio, capacidades, deadline de CPU, sin acceso al host. |
 | Petición | Sesión o certificado; permisos por DocType y rol. |
-| Ficheros | ACL por fichero; descargas firmadas con expiración y HMAC. |
+| Ficheros | ACL por fichero; `/private/files/<path>` con sesión y ACL; descargas firmadas con expiración y HMAC; `/backups/*` solo para administradores. |
 | Proceso | Una base de datos por proceso. |
 
 :::danger[Multi-tenant]

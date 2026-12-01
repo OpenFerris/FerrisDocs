@@ -73,7 +73,7 @@ algún chequeo crítico en fallo (`N critical checks failed`).
 Path: /srv/billing
 
 ✓ PASS Rust toolchain [CRITICAL]
-    rustc rustc 1.98.1 (…)
+    rustc rustc 1.100.0 (…)
 ✗ FAIL Feature matrix [CRITICAL]
     compiled: api, web; unknown to this binary: `features.realtime` asks for…
 ```

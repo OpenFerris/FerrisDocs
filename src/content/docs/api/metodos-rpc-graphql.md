@@ -4,7 +4,7 @@ description: Llama métodos registrados, usa JSON-RPC 2.0 y batch, y consulta Do
 ---
 
 Además del CRUD genérico, un DocType o una app pueden publicar **métodos**. Hay
-cuatro puertas de entrada y conviene saber cuál usar antes de escribir código.
+cinco puertas de entrada y conviene saber cuál usar antes de escribir código.
 
 ## `POST /api/method/{method}`
 
@@ -33,8 +33,7 @@ orden entre apps es el de su nombre, así que es determinista.
 - **Bases del framework:** hoy solo `files.list` (montada cuando la feature
   `files` está compilada y el rol `api` activo). Es la que adapta
   `GET /api/files` y la que un app puede sobrescribir.
-- **Apps WASM:** cada `describe().methods` se declara en el registro al cargar el
-  plugin. Un método con `overrides: true` exige que el nombre ya exista y que la
+- **Apps WASM:** cada `declaration` `method` se registra al cargar el plugin. Un método con `overrides: true` exige que el nombre ya exista y que la
   app tenga la capacidad `overrides`.
 
 No hay un `ping` ni un `version` universales. Para descubrir qué hay montado en
@@ -57,11 +56,48 @@ plugins cargados. Si un método no aparece en `x-ferris-methods`, no está.
 ### Herencia explícita
 
 Una app que sobrescribe `files.list` puede llamar a la implementación de debajo
-con `data::call-method` (el `super` explícito). El registro expone
+con `data::call` (el `super` explícito). El registro expone
 `call_next(name, caller, params)`: si `caller` no tiene entrada en esa cadena, la
 llamada se rechaza con `PermissionDenied`. **No hay fallback automático en caso
 de error**: si el override falla, la llamada falla. Caer a la base convertiría
 una app rota en una API silenciosamente distinta.
+
+## `POST /api/method/run_doc_method`
+
+Un método de controlador en Frappe se invoca sobre un documento
+(`doc.run_method("recalculate")`). Ferris no tiene una clase controlador: el
+equivalente es cargar un documento con los permisos del llamante y despachar un
+método registrado con `doc`/`doctype`/`name`/`args` como `params`.
+
+```bash
+curl -s -b cookies.txt -X POST http://localhost:8000/api/method/run_doc_method \
+  -H 'Content-Type: application/json' -H "X-CSRF-Token: $CSRF" \
+  -d '{"doctype":"Invoice","name":"INV-00001","method":"recalculate",
+       "args":{"round":2}}'
+```
+
+| Campo | Obligatorio | Notas |
+|---|---|---|
+| `doctype` | sí | DocType del documento |
+| `name` | sí | Clave primaria del documento |
+| `method` | sí | Nombre corto (`recalculate`) o nombre registrado completo (`Invoice.recalculate`) |
+| `args` | no | Se entrega tal cual; ausente equivale a `null` |
+
+La resolución intenta primero `"{doctype}.{method}"` y, si no existe, el nombre
+exacto; así conviven un método por DocType y uno compartido (`files.list`). El
+documento se lee con `DocStore::get`, así que la misma política que
+`GET /api/resource` decide: un documento inexistente es `404`, uno que el
+llamante no puede leer es `403` y un método no registrado es `404` (antes de
+ejecutar nada). El handler recibe:
+
+```json
+{ "doc": { "name": "INV-00001", "...": "..." },
+  "doctype": "Invoice", "name": "INV-00001", "args": { "round": 2 } }
+```
+
+La respuesta es el valor JSON que devuelve el método, sin envoltorio. Un método
+de documento para una app WASM/Rust o un `Server Script` API se registra igual
+que cualquier otro; no hay controladores Python.
 
 ## JSON-RPC 2.0
 
@@ -156,6 +192,8 @@ permiso que el REST.
 |---|---|
 | Leer o escribir un documento | [Recursos](/api/recursos/) (`/api/resource/…`) |
 | Invocar una acción de negocio publicada | `/api/method/{method}` |
+| Invocar un método sobre un documento concreto | `/api/method/run_doc_method` |
+| Escritura parcial de campos | `PATCH /api/resource/{doctype}/{name}` |
 | Varias llamadas y una sola ida y vuelta | `/api/batch` (sin transacción) |
 | Cliente que ya habla JSON-RPC | `/api/jsonrpc` |
 | Traer un documento con una forma concreta | `/api/graphql` para lecturas simples |
@@ -164,5 +202,5 @@ permiso que el REST.
 :::caution[Batch no es transaccional]
 `/api/batch` es un bucle sobre `dispatch`. Si la segunda entrada falla, la
 primera ya se aplicó. Para atomicidad real, la app debe exponer **un** método que
-haga el trabajo dentro de una transacción (`data::apply-ops` en el guest).
+haga el trabajo dentro de una transacción (`data::apply` en el guest).
 :::

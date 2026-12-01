@@ -42,7 +42,7 @@ etiqueta que habría usado, para no publicar una imagen que nadie pidió.
 Un Dockerfile mínimo tiene esta forma:
 
 ```dockerfile
-FROM rust:1.98.1 AS build
+FROM rust:1.100.0 AS build
 WORKDIR /src
 COPY . .
 RUN cargo build -p ferris-cli --release --features full
@@ -54,6 +54,8 @@ COPY --from=build /src/target/release/ferris /usr/local/bin/ferris
 WORKDIR /srv/app
 COPY config/ ./config/
 COPY plugins/ ./plugins/
+# El bundle de la SPA: index.html, assets/ con hash y pkg/*.wasm
+COPY desk/ ./desk/
 EXPOSE 8000
 ENTRYPOINT ["ferris", "serve"]
 ```
@@ -124,8 +126,23 @@ lo cambia (por ejemplo `--to /srv/ferris-staging`).
 
 `--env` se convierte en un segmento de ruta, así que `../../etc` se rechaza. El
 comando termina recordando que un plugin no es un programa: el servidor que lo
-carga es el binario `ferris`. El destino acaba con `config/ferris.toml` y
-`plugins/<app>.wasm`.
+carga es el binario `ferris`. El destino acaba con:
+
+```text
+<destino>/
+├── config/ferris.toml       # sin .env, *.pem ni *.key
+├── plugins/<app>.wasm
+├── logs/                    # para los ficheros de supervisor
+├── nginx.conf               # ejemplo de proxy inverso
+└── supervisord.conf         # ejemplo web/worker/scheduler
+```
+
+`nginx.conf` y `supervisord.conf` son **ejemplos generados**, no un segundo
+orquestador: Ferris no arranca ni vigila esos procesos. Ajusta la ruta del
+binario, el puerto y TLS. El `supervisord.conf` separa `ferris serve --api --web
+--realtime`, `--worker` y `--scheduler` porque dos schedulers ejecutarían el
+mismo cron dos veces. En Docker/Kubernetes no se generan: el orquestador ya
+declara esos procesos.
 
 ## `--target serverless`
 
@@ -137,10 +154,23 @@ runtime serverless en Ferris.
 El servidor se compila desde el workspace, no desde la app:
 
 ```bash
+# 1) Los wasm del núcleo y el bundle de la SPA (Bun + Vite)
+sh ferris-desk-web/scripts/build-wasm.sh
+(cd ferris-desk-web && bun install --frozen-lockfile && bun run build)
+# 2) El binario que lo sirve
 cargo build -p ferris-cli --release --features full
 # o una build mínima coherente con [features]
 cargo build -p ferris-cli --release --no-default-features --features api,web
 ```
+
+`sh ./build` encadena los tres pasos (wasm, SPA y binario) en la raíz del
+repositorio. El despliegue lleva el bundle junto al binario: copia
+`ferris-desk-web/dist` a `./desk` (o apunta `FERRIS_DESK_DIR` a él). Sin bundle
+el API sigue sirviendo, pero el Desk no tiene `index.html`; el arranque lo avisa.
+
+El bundle incluye `index.html`, `assets/` con hash y `pkg/` con los dos
+artefactos wasm. Si copias solo `assets/`, el Desk carga pero el formulario y la
+lista muestran la pantalla de motor ausente.
 
 ```bash
 ./target/release/ferris --config /etc/ferris/ferris.toml migrate
@@ -176,16 +206,17 @@ Rutas que el proxy debe reenviar sin reescribir:
 
 | Ruta | Notas |
 |---|---|
-| `/` y `/desk/*` | SSR del Desk. |
+| `/` y las rutas del cliente (`/desk/*`, `/login`, `/settings`, …) | `index.html` de la SPA; las páginas CMS guardadas ganan en su ruta. |
 | `/api/*` | API REST, JSON-RPC, batch. |
 | `/socket.io/*` | WebSocket; requiere upgrade y `Connection: Upgrade`. |
 | `/events`, `/api/notifications/stream` | SSE; desactiva el buffering. |
-| `/static/*`, `/pkg/*` | Assets; deja pasar las cabeceras del servidor. |
+| `/assets/*`, `/pkg/*` | Assets de la SPA; deja pasar las cabeceras del servidor. Un fichero ausente es 404, no la shell. |
 | `/plugins/*` | Descriptor, assets y widgets de las apps. El reenvío genérico solo existe en desarrollo. |
 | `/api/plugins/*` | API declarada por las apps. |
 | Rutas declaradas | Cualquier `path` que una app declare en la raíz; el proxy reenvía `/` completo, así que no necesita conocerlas. |
 
-Los assets salen del mismo proceso; `ferris dev` los marca `no-store`.
+Los assets salen del mismo proceso; el `index.html` se sirve con `no-cache`
+(nombra assets con hash) y `ferris dev` no cachea el bundle que reconstruye.
 
 ```nginx
 location / {

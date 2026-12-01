@@ -18,10 +18,11 @@ en [lenguajes](/apps/languages/).
 
 ## El contrato en una frase
 
-El paquete `ferris:framework@0.4.0` define seis interfaces de importación
-(`types`, `data`, `schema`, `io`, `platform`, `descriptor`) y nueve funciones de
-exportación. Todo lo que la app puede hacer entra por ahí, y todo lo que el host
-le pide sale por ahí.
+El paquete `ferris:framework@0.4.0` define dieciocho interfaces; el world
+importa quince (`types`, `data`, `schema`, `http`, `streams`, `datagrams`, `dns`,
+`platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events` y `descriptor`)
+y exporta nueve funciones. Todo lo que la app puede hacer entra por ahí, y todo
+lo que el host le pide sale por ahí.
 
 | Export | Cuándo lo llama el host |
 |---|---|
@@ -33,7 +34,7 @@ le pide sale por ahí.
 | `handle-datagram` | un datagrama UDP, raw o ICMP con el peer que lo envió |
 | `handle-job` | un trabajo en segundo plano |
 | `ui-asset` | el Desk pide un asset de la app |
-| `ui-widget` | el Desk pide el HTML SSR de un widget |
+| `ui-widget` | el host pide el HTML de un widget para `/plugins/<app>/widget/<name>` |
 
 ## Qué declara una app
 
@@ -41,18 +42,19 @@ le pide sale por ahí.
 interprete a ciegas: es el registro del contrato, así que un campo mal escrito no
 compila en tu lenguaje. Con él la app declara:
 
-| Sección | Efecto |
+| `declaration` | Efecto |
 |---|---|
-| `doctypes` | DocTypes, campos, índices y vistas del Desk |
-| `routes` | endpoints HTTP que el host monta y te entrega |
-| `methods` | handlers en `/api/method/<name>` |
-| `workspaces`, `folders`, `themes` | navegación y paleta del Desk |
-| `ui-extensions`, `dashboards`, `widgets`, `website` | superficie visual |
-| `capabilities` | privilegios **específicos** que la app pide |
-| `subscriptions` | canales de pubsub a los que publica |
+| `doctype` | DocTypes, campos, índices y vistas del Desk |
+| `route` | endpoints HTTP que el host monta y te entrega |
+| `method` | handlers en `/api/method/<name>` |
+| `workspace`, `folder`, `theme` | navegación y paleta del Desk |
+| `form-view`, `dashboard`, `widget`, `website` | superficie visual (`form-view` es el único slot de UI del Desk) |
 | `config` | esquema de ajustes que el Desk renderiza |
-| `assets` | ficheros que sirve `ui-asset` |
-| `plugin-version`, `requires` | versión de la app y requisitos que declara |
+| `subscription` | canales de pubsub a los que publica |
+| `locale`, `asset` | idiomas que traduce y ficheros que sirve `ui-asset` |
+| `requires-app` | apps que deben cargarse antes |
+| `capabilities` | privilegios **específicos** que la app pide (fuera de `declarations`) |
+| `version` | versión de la app |
 
 El detalle, campo por campo, está en [descriptor y describe()](/apps/descriptor/).
 
@@ -96,11 +98,31 @@ Una app cargada consigue, sin configurar nada:
 - **capacidades** primordiales (rutas, HTTP saliente, document store, config,
   schema, scheduler, notificaciones, pubsub, mundo) y las específicas que
   declare;
-- **widgets, dashboards, workspaces y páginas** dentro del Desk.
+- **widgets, dashboards, workspaces y páginas** dentro del Desk;
+- **una vista de documento propia** (`form.view`) que sustituye el cuerpo del
+  formulario sin tocar su chrome ni su guardado.
 
 `/plugins/<app>/*` (el reenvío directo al guest) solo existe en `ferris dev`; en
 producción se sirven el descriptor, los assets y los widgets. La entrada es la
 ruta declarada o `/api/plugins/<app>/*`.
+
+## La superficie visual no tiene slots
+
+El Desk es una SPA Solid, así que no hay anclas de extensión declaradas por el
+host. Una app extiende el producto por cuatro vías:
+
+| Vía | Qué consigue |
+|---|---|
+| Página de app (`website`) | Una ruta propia con su elemento, con o sin chrome. |
+| Dashboard | Una página de rejilla con widgets. |
+| Widget de código | Un `ferris-*` con script y CSS guardados en el `Widget` DocType. |
+| `form-view` | Sustituye el **cuerpo** del formulario de un DocType; la barra, el guardado y los permisos siguen siendo del host. |
+
+Para cualquier otro cambio —un botón en la barra, una columna, un panel— la app
+escribe su propio JavaScript sobre el DOM del Desk, con los ganchos estables
+(`#root`, `[data-slot="…"]`, `[data-name="…"]`, `ferris-document`) que documenta
+[UI extensions](/apps/ui-extensions/#ganchos-dom-estables). No hay `UiSlot` ni un
+punto de montaje que el host deba mantener.
 
 ## El recorrido de una petición
 
@@ -117,7 +139,7 @@ host ── resuelve la app ── aplica la política ── limita el cuerpo
 
 El host no interpreta tus rutas: te entrega el `route-id` que resolvió y el
 `path` que sigue al prefijo. Analizar el resto es tu trabajo. Si la ruta está
-declarada en `describe().routes`, el `route-id` es el `id` de esa ruta y el host
+declarada como `route` en `describe()`, el `route-id` es el `id` de esa ruta y el host
 la monta en la raíz, con su `auth` y su límite.
 
 ## Los assets son código de confianza
@@ -143,7 +165,7 @@ log al arrancar y sirve los assets con el origen del Desk a propósito.
 | [Ciclo de vida](/apps/ciclo-de-vida/) | eventos, orden, abortos y `write-disposition` |
 | [Mundo, rutas y métodos](/apps/mundo-y-rutas/) | `/world`, namespaces y cadena de métodos |
 | [Documentos](/apps/data/) | leer, escribir, listar, contar y agregar |
-| [UI extensions](/apps/ui-extensions/) | slots, widgets, dashboards y website |
+| [UI extensions](/apps/ui-extensions/) | páginas, dashboards, widgets, `form-view` y ganchos DOM |
 | [Construir](/apps/building/) | comandos exactos por toolchain |
 | [Distribuir](/apps/distribution/) | empaquetado, versión, actualización y rollback |
 | [Lenguajes](/apps/languages/) | comparativa y guía por lenguaje |

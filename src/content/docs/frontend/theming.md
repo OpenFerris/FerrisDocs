@@ -1,6 +1,6 @@
 ---
 title: Theming
-description: Los tokens semánticos de :root y .dark, el mapeo a Tailwind, el selector de temas y el pipeline de desk.css.
+description: Los tokens de tokens.css y app.css, el catálogo components.css, el selector de temas y cómo un tema de app repinta el Desk sin tocar Rust.
 ---
 
 Todo el color del Desk sale de **tokens semánticos**. Un componente nunca decide
@@ -8,37 +8,18 @@ un valor: referencia un token y el tema activo hace el resto. Eso permite dos
 cosas a la vez: que un tema repinte la aplicación entera y que un plugin retoque
 un componente concreto sin pelear con utilidades.
 
-## Los tres sitios que deben coincidir
+## Los ficheros
 
-`ferris-web/style/tailwind.css` declara cada token en tres lugares:
+| Fichero | Papel |
+|---|---|
+| `src/styles/tokens.css` | La fuente única de color: `:root` y `[data-theme="dark"]` con el mismo conjunto de nombres, y el mapeo `@theme inline` a clases Tailwind. |
+| `src/styles/solid-ui.css` | Los valores del preset **Vega** de Solid UI. |
+| `src/styles/app.css` | El import de Tailwind, los imports anteriores y la paleta **Ferris Foundry** restated después de todos, para que gane el producto sin editar el preset. |
+| `src/styles/components.css` | El catálogo `.ferris-*`: la regla de cada componente, siempre con `var(--token)`. |
 
-```css
-:root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.153 0.006 107.1);
-  --primary: oklch(0.228 0.013 107.4);
-  /* … */
-}
-
-.dark {
-  --background: oklch(0.153 0.006 107.1);
-  --foreground: oklch(0.988 0.003 106.5);
-  --primary: oklch(0.93 0.007 106.5);
-  /* el mismo conjunto, valores oscuros */
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-primary: var(--primary);
-  /* … */
-}
-```
-
-- `:root` y `.dark` deben tener **el mismo conjunto de nombres**. Un token que
-  falta en `.dark` cae al valor claro y rompe el modo oscuro.
-- `@theme inline` es lo que convierte `--background` en la clase `bg-background`.
-  Un token sin mapear no tiene clase.
+El orden es deliberado: los nombres del Desk van primero, Vega decide valores y
+Foundry los reescribe al final. Los **nombres** de token son el contrato; los
+valores son la identidad del Desk (ADR 0010).
 
 ## Familias de tokens
 
@@ -50,122 +31,104 @@ un componente concreto sin pelear con utilidades.
 | Chrome | `--sidebar*`, `--topbar*` |
 | Carpetas del Desk | `--folder-slate`, `--folder-blue`, `--folder-emerald`, `--folder-amber`, `--folder-rose`, `--folder-violet` |
 
-Los tokens **estructurales** viven solo en `:root` y quedan fuera del test de
-paridad, igual que `--radius`: `--sidebar-width`, `--sidebar-width-icon`,
-`--bottom__nav__height`. Son medidas, no colores.
+Los tokens **estructurales** son medidas, no colores, y viven solo en `:root`:
+`--radius`, `--sidebar-width`, `--sidebar-width-icon`, `--bottom__nav__height`.
 
-`--radius` genera la escala (`--radius-sm` … `--radius-xl`) en `@theme inline`, así
-que `rounded-md` y `rounded-lg` siguen al tema.
+`--radius` genera la escala (`--radius-sm` … `--radius-xl`) en `@theme inline`,
+así que `rounded-md` y `rounded-lg` siguen al tema.
+
+## Claro y oscuro
+
+`tokens.css` declara cada token en `:root` y en `[data-theme="dark"]`. El shell
+escribe `data-theme` en `<html>` y fija `color-scheme`; no hay una clase `.dark`
+ni un interruptor por componente.
+
+- Un token que falta en el bloque oscuro cae al valor claro y rompe ese rincón.
+  Si añades un token, añádelo en los dos bloques **y** en `@theme inline`.
+- `color-scheme` no es cosmético: scrollbars, selectores de fecha y `<select>`
+  nativos lo siguen. Sin él, un tema oscuro deja controles claros.
+- Un tema de app puede declarar `dark: true`; el servidor y `applyTheme` usan
+  ese flag para `color-scheme`, no el id del tema.
 
 ## El tema activo
 
-Los temas son datos: un id, una etiqueta, un flag `dark` y una lista de variables.
-El tipo canónico es `ferris_schema::contract::theme::ThemeSpec`, con dos temas
-incorporados:
+Los temas son datos: un id, una etiqueta, un flag `dark` y una lista de
+variables. `GET /api/themes` compone los incorporados (`light`, `dark`) con los
+que registra una app; el tipo canónico es `ThemeSpec` en el contrato de Core.
 
-```rust
-pub struct ThemeSpec {
-    pub id: String,
-    pub label: String,
-    pub dark: bool,
-    pub vars: Vec<(String, String)>,
-}
-```
+`app/theme.tsx` guarda la lista y el id activo:
 
-`ferris-web/src/theme.rs` reexporta `builtin_themes()` como fallback del cliente:
-si `/api/themes` no responde (invitado, SSR, mantenimiento) el Desk tiene igual su
-paleta. El servidor compone los incorporados con los que registre una app
-(`ferris_core::themes` + `GET /api/themes`).
+1. al arrancar, lee `ferris.theme` de `localStorage` y pinta antes del primer
+   render (`index.tsx`) para evitar el destello;
+2. pide `/api/themes` y, si el id guardado ya no existe, cae al tema por
+   defecto;
+3. `select(id)` actualiza el estado, persiste y repinta.
 
-`ThemeCtx` guarda la lista y el id activo:
-
-```rust
-pub struct ThemeCtx {
-    pub themes: RwSignal<Vec<ThemeSpec>>,
-    pub current: RwSignal<String>,
-}
-```
-
-Ciclo de vida:
-
-1. `init_local()` — restaura el id guardado y pinta con la paleta conocida; se usa
-   en `/login` como invitado, donde `/api/themes` daría 401.
-2. `init()` — `init_local()` y después `refresh()`.
-3. `refresh()` — pide `/api/themes`, y si el id guardado ya no existe cae al tema
-   por defecto.
-4. `select(id)` — actualiza el estado, persiste y repinta.
-
-Persistencia: `localStorage["ferris.theme"]`. El catálogo se cachea para toda la
-vida del proceso —en el navegador, del documento— porque no cambia dentro de una
-visita.
-
-`apply_theme` (solo wasm) hace tres cosas sobre `<html>`: pone `data-theme`, fija
-`color-scheme` según `spec.dark` y escribe las variables en un único
+`applyTheme` hace tres cosas sobre `<html>`: pone `data-theme`, fija
+`color-scheme` según `spec.dark` y escribe las variables del tema en un único
 `<style id="ferris-theme">` como `:root{--k:v;…}`.
 
+`localStorage` es solo caché de pintado: la preferencia durable del usuario vive
+en `User` y se sirve por `/api/auth/preferences`.
+
+`ThemeDialog` es el selector: una miniatura pintada con la paleta del propio
+tema, para elegir por colores y no por nombre. Lo abren el menú de usuario y el
+de la sidebar.
+
 :::note
-`color-scheme` no es cosmético: scrollbars, selectores de fecha y `<select>`
-nativos lo siguen. Sin él, un tema oscuro deja barras y calendarios con el
-esquema claro.
+Los temas incorporados los pinta `tokens.css`; si `/api/themes` no responde
+(invitado, mantenimiento), el shell sigue con la paleta correcta y el selector
+ofrece solo `light` y `dark`.
 :::
 
-`ThemeDialog` es el selector: una ventana en miniatura pintada con la paleta del
-propio tema, para elegir por colores y no por nombre. Lo abren tanto el menú de
-módulos de la sidebar como el menú de usuario de `/desk`.
+## El catálogo `.ferris-*`
 
-## Paridad: el test que no perdona
-
-`ferris-web/tests/design_system.rs` lee `tailwind.css` y `components.css` en
-tiempo de test y compara:
-
-| Test | Qué garantiza |
-|---|---|
-| `dark_block_mirrors_root_token_set` | `.dark` declara los mismos nombres que `:root` |
-| `tailwind_tokens_match_client_fallback_themes` | los tokens de `:root` y el fallback del cliente son el mismo conjunto |
-| `tailwind_values_match_client_fallback_themes` | los **valores** coinciden, no solo los nombres |
-| `theme_inline_colors_reference_declared_tokens` | cada `--color-*` apunta a un token declarado |
-| `catalog_classes_exist_in_components_css` | cada constante de `ferris_web_ui::catalog` tiene su regla |
-| `no_raw_colour_literals_outside_allowlist` | no hay colores literales en el Rust |
-
-Si añades un token y olvidas un sitio, el test falla. Ese es el objetivo.
-
-## Añadir un token nuevo
-
-1. Decláralo en `:root` **y** en `.dark` de `style/tailwind.css`.
-2. Mapealo en `@theme inline` (`--color-marca: var(--marca);`).
-3. Refleja el valor en el fallback del cliente
-   (`ferris_schema::contract::theme::builtin_themes`) para que los temas de
-   servidor y el cliente no discrepen.
-4. Regenera `desk.css` y úsalo como `bg-marca` / `text-marca-foreground`.
-
-## Pipeline de CSS
-
-```bash
-cd ferris-web
-node_modules/.bin/tailwindcss -i style/tailwind.css -o style/desk.css --minify
+```text
+.ferris-<componente>                    raíz
+.ferris-<componente>--<variante|size>   variante o tamaño
+.ferris-<componente>__<parte>           parte estructural
 ```
 
-Es el mismo comando que declara `[package.metadata.leptos] style-cmd` y el que
-`ferris dev` ejecuta al detectar cambios. `desk.css` se commitea junto al cambio
-de clases y se sirve en `/static/desk.css`.
+Toda regla de `components.css` lee un token. El CSS de un plugin se inyecta
+**sin capa**, así que gana sobre `@layer components` y sobre las utilidades: un
+tema mueve tokens para toda la instalación y un plugin apunta a `.ferris-*` para
+un componente concreto.
 
-En `tailwind.css` deben quedarse las dos directivas `@source`: la de `../src` y la
-de `../../ferris-web-ui/src`. Sin la segunda, todas las clases de la biblioteca se
-purgan y los overlays que se ocultan con
-`.data-[state=closed]:opacity-0` se quedan visibles para siempre.
+## Añadir un token
+
+1. Decláralo en `:root` **y** en `[data-theme="dark"]` de `tokens.css`.
+2. Mapealo en `@theme inline` (`--color-marca: var(--marca);`) si necesita clase.
+3. Si el producto debe imponer un valor propio, restátalo en `app.css` después
+   de los imports (como hace Foundry).
+4. Úsalo como `bg-marca` / `text-marca-foreground`. No escribas el valor en un
+   componente.
+
+## Construir y comprobar
+
+No hay un pipeline aparte de Tailwind: Vite compila `src/styles/app.css` en el
+build normal.
+
+```bash
+cd ferris-desk-web
+bun run build     # typecheck + vite build -> dist/assets/*.css con hash
+```
+
+Un cambio de clases o de tokens no genera un fichero que se commitee: el CSS es
+salida de build. Para comprobar la interfaz en caliente, `bun run dev` (Vite en
+`http://localhost:5173`, proxy de `/api`).
 
 ## Colores prohibidos
 
 :::danger
-Nunca escribas `#hex`, `rgb()`, `rgba()`, `hsl()`, `oklch()` a mano en un
-componente, ni `style=` para color, ni clases de paleta con tono
-(`bg-zinc-200`, `text-gray-500`, `text-white`, `bg-blue-600`). Tampoco `dark:`
-para color: los temas de runtime pintan `:root` y `.dark` no se aplica, así que
-esas variantes son código muerto.
+Nunca escribas `#hex`, `rgb()`, `rgba()`, `hsl()` u `oklch()` a mano en un
+componente del Desk, ni `style=` para color, ni clases de paleta con tono
+(`bg-zinc-200`, `text-gray-500`, `bg-blue-600`). Tampoco inventes un token en un
+componente: si falta, va en `tokens.css` en los dos modos.
 :::
 
-Los únicos `style=` legítimos son datos en runtime: la geometría de una tarjeta de
-dashboard y la miniatura del selector de temas, ambos validados.
+Los únicos `style=` legítimos son datos en runtime: la geometría de una tarjeta
+de dashboard, las custom properties de su estilo y la miniatura del selector de
+temas, todos validados.
 
-Siguiente: [SSR e hidratación](/frontend/ssr-hidratacion/) y la
+Siguiente: [el Desk SPA y su build](/frontend/ssr-hidratacion/) y la
 [receta de temas](/guias/temas-y-ui/).

@@ -34,7 +34,7 @@ timezone = "UTC"
 | `worker` | consume la cola y despacha cada job |
 | `scheduler` | carga los schedules persistidos y encola según el cron |
 
-Un proceso `api` sin `worker` acepta `enqueue-job` y **no ejecuta nada**. Es una
+Un proceso `api` sin `worker` acepta `jobs.enqueue` y **no ejecuta nada**. Es una
 configuración válida: la cola es compartida, otro proceso puede consumirla.
 
 :::caution[Redis es opcional, la cola no]
@@ -47,9 +47,9 @@ que nunca ocurre es ejecutar el job en línea dentro de la petición.
 ## Encolar desde la app
 
 ```rust
-use ferris::framework::platform;
+use ferris::framework::jobs;
 
-platform::enqueue_job(
+jobs::enqueue(
     "notas.reindexar",
     r#"{"desde":"2026-11-01"}"#,
 )?;
@@ -61,7 +61,7 @@ platform::enqueue_job(
 ## Programar con cron
 
 ```rust
-let id = platform::schedule(
+let id = jobs::schedule(
     r#"{"cron":"0 3 * * *","job_name":"notas.reindexar","queue":"default",
         "payload":{"desde":"ayer"}}"#,
 )?;
@@ -78,15 +78,15 @@ Campos del payload:
 | `priority` | no | se parsea si el scheduler la conoce |
 | `tags` | no | se preservan; el host añade el tag de propiedad de la app |
 
-El host etiqueta el schedule con la app que lo creó, así que `list-schedules` y
-`cancel-schedule` solo ven los suyos. Cancelar un id de otra app es
+El host etiqueta el schedule con la app que lo creó, así que `jobs.list` y
+`jobs.cancel` solo ven los suyos. Cancelar un id de otra app es
 `permission-denied`; cancelar uno ya inexistente es un éxito (idempotente).
 
 ```rust
-for s in platform::list_schedules()? {
+for s in jobs::list()? {
     println!("{} {} {} activo={}", s.id, s.job_name, s.cron, s.enabled);
 }
-platform::cancel_schedule(&id)?;
+jobs::cancel(&id)?;
 ```
 
 ## Recibir el trabajo

@@ -53,8 +53,8 @@ pub trait Module: Send + Sync {
 
 - **`ModuleState`** contiene `Arc<ApiState>` y `AuthState`. Un handler sigue
   extrayendo `State<Arc<ApiState>>` o `AuthenticatedUser`; el estado del módulo
-  los resuelve con `FromRef`. No ve Leptos, el plugin store ni el servicio de
-  ficheros.
+  los resuelve con `FromRef`. No ve el estado de ninguna UI, el plugin store ni
+  el servicio de ficheros.
 - **`mount()` + rutas relativas.** `PrintModule` declara `mount() = "/api"` y
   rutas `/print/...`; el host las anida y la URL pública sigue siendo
   `/api/print/...`.
@@ -88,7 +88,7 @@ así que el contrato no lo permite.
 
 `ServiceContext` lleva lo que un módulo necesita para arrancar: `Db`, `AuthState`,
 `Arc<Config>`, `FeatureFlags` y los roles activos (`api`, `web`, `realtime`,
-`worker`, `scheduler`). No lleva Leptos, el plugin store ni tipos del
+`worker`, `scheduler`). No lleva estado de la UI, el plugin store ni tipos del
 servidor.
 
 El orden es:
@@ -126,9 +126,9 @@ vive en `ferris_core::ports` y el host lo instala una vez:
   `Option<Arc<dyn …>>`.
 
 El composition root construye la cola por defecto y el mailer **antes** de
-`modules.boot`, para que un módulo pueda usarlos en su arranque. Los puertos son
-la pieza que faltaba para mover el runtime de email/integrations fuera del
-servidor; el traslado en sí sigue pendiente.
+`modules.boot`, para que un módulo pueda usarlos en su arranque. Los puertos
+permiten que `email` e `integrations` consuman la infraestructura sin ver
+credenciales; el host conserva el runtime y se lo pasa ya construido.
 
 ## El puerto de notificaciones
 
@@ -145,20 +145,25 @@ publica por `ferris_api::notify::Notifier`.
 
 | Vertical | Declaraciones | Rutas | Ciclo de vida |
 |---|---|---|---|
-| `files` | sí | API + pública firmada | sí (store + descargas) |
-| `print` | sí | API | no-op |
+| `files` | sí | API + pública firmada + `/private/files` | sí (store + descargas) |
+| `print` | sí | API + métodos base | no-op |
 | `report` | no-op | API | no-op |
-| `email` | sí | — | el runtime (hub/worker) sigue en el servidor |
-| `integrations` | sí | — | el runtime (hooks/webhooks) sigue en el servidor |
-| `realtime`, `jobs`, `scheduler` | — | — | arranque en el servidor |
+| `email` | sí | `/api/email/*` | el hub/worker vive en el servidor, que le pasa sus puertos |
+| `integrations` | sí | — (solo hooks y DocTypes) | el runtime (hooks/webhooks) vive en el servidor |
+| `website` | sí | CMS público | no-op |
+| `realtime` | — | capa socket.io sobre el listener | arranque en el servidor |
+| `jobs`, `scheduler` | — | — | arranque en el servidor |
+| `script` | — | hooks y `/api/method/script.*` | no-op |
 
-`email` e `integrations` comparten la cola de trabajos y el mailer con el host.
-Los puertos `QueuePort`/`MailerPort` y `ServiceHandles` ya existen y están
-instalados; falta mover su runtime para consumirlos y retirar el wiring directo
-del servidor. `realtime` necesita devolver una capa de socket al router, y
-`jobs`/`scheduler` exponen handles que la observabilidad lee: son servicios, no
-módulos HTTP, y el ciclo de vida ya tiene el hueco para cuando se les dé un
-contrato de handles específico.
+**Todas** las verticales implementan `Module` y se registran en
+`ferris-server/src/router/modules.rs`; las que no aportan una tabla HTTP propia
+(`jobs`, `scheduler`, `script`, `website` fuera del catch-all e `integrations`,
+cuyas rutas son hooks) siguen usando el trait para declarar su presencia y su
+ciclo de vida. `email` monta sus rutas;
+`integrations` comparte la cola y el mailer a través de `QueuePort`/`MailerPort`
+sin ver credenciales SMTP. El host sigue siendo el dueño del arranque: `boot` y
+`shutdown` existen en el contrato, y un módulo que no arranca nada los deja en
+`no-op`.
 
 Los permisos de documento no se duplican en el módulo: siguen en la metadata del
 DocType y en el `Authorizer` central. Un módulo declara rutas; no una segunda
@@ -193,10 +198,22 @@ global; es el siguiente bloque declarativo que puede entrar en el trait.
    de composición comprueba que la ruta responde, que sin autenticación da `401`
    y que su path aparece en `/api/openapi.json`.
 
-Hoy el contrato lo implementan `ferris-print` y `ferris-report`; el resto de
-verticales conserva su propio montaje. `jobs` y `scheduler` no encajan en
-`routes()`: necesitan un ciclo de vida (`boot`/`shutdown`) que el trait no
-expone, así que no se fuerzan a un router.
+Hoy el contrato lo implementan **todas** las verticales: `files`, `print`,
+`report`, `email`, `integrations`, `website`, `realtime`, `jobs`, `scheduler` y
+`script`, además de `backups` y los métodos base del framework. `jobs` y
+`scheduler` no montan rutas HTTP, pero sí usan `boot`/`shutdown` para arrancar y
+parar sus workers; el trait expone ambos desde el contrato original.
+
+## Superficies nativas mínimas
+
+Un módulo nativo aporta la **superficie mínima** de su vertical (ADR 0014):
+portal y Web Forms con `html`/`javascript`/`css` crudos (sin `Web Form Field`
+ni preview; el editor es el formulario genérico); Print como motor + formatos,
+preview y render + visor simple (sin builder ni `Letterhead`); Email como API
+`/api/email/*` sobre los DocTypes (sin inbox ni composer). Una app WASM extiende
+u sobrescribe **métodos publicados** (`descriptor.method.overrides` +
+`data::call`); no duplica la superficie nativa, y sin `overrides` falla
+al cargar.
 
 ## Qué sigue siendo framework
 

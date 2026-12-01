@@ -9,7 +9,7 @@ Este repositorio es independiente de los dos workspaces de Rust:
 | Repositorio | Contenido |
 |---|---|
 | [`FerrisCore`](https://github.com/OpenFerris/FerrisCore) | Base mínima (9 crates): motor de documentos, DB, schema, API, auth y capa UI compartida. |
-| [`FerrisFramework`](https://github.com/OpenFerris/FerrisFramework) | Fachada pública (12 crates): Desk, verticales, host WASM, servidor y CLI. |
+| [`FerrisFramework`](https://github.com/OpenFerris/FerrisFramework) | Fachada pública (16 crates): `ferris-desk-core`, `ferris-desk-ports`, `ferris-desk-wasm`, `ferris-website`, `ferris-realtime`, `ferris-jobs`, `ferris-scheduler`, `ferris-files`, `ferris-email`, `ferris-print`, `ferris-report`, `ferris-script`, `ferris-integrations`, `ferris-wasm`, `ferris-server` y `ferris-cli`. |
 | **`FerrisDocs`** | Este sitio. Solo necesita Node 24. |
 
 ## Requisitos

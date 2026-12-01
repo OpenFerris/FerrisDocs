@@ -11,6 +11,7 @@ ruta por tabla.
 GET/POST       /api/resource/{doctype}
 POST           /api/resource/{doctype}/list
 GET/PUT/DELETE /api/resource/{doctype}/{name}
+PATCH          /api/resource/{doctype}/{name}
 GET            /api/resource/{doctype}/{name}/neighbors
 POST           …/{name}/submit | /cancel | /amend | /rename
 GET/PUT        /api/single/{doctype}
@@ -55,7 +56,51 @@ curl -s -o /dev/null -w '%{http_code}\n' -b cookies.txt -X DELETE \
 ```
 
 `PUT` responde `200` con el documento; `DELETE`, `204`. Un documento enviado
-(`docstatus = 1`) es `409` (`Submitted`): no se edita ni se borra.
+(`docstatus = 1`) no se edita ni se borra: responde `400` (`bad_request`) con el
+mensaje real del motor, `` `x` cannot be changed on a submitted document
+(allow_on_submit = false) `` al editar o `Submitted Record cannot be deleted. You
+must Cancel it first.` al borrar. Un cancelado está totalmente bloqueado. Para
+cambiarlo, `cancel` y `amend`; no hay un `409` de ciclo de vida.
+
+### `PATCH`: escritura parcial (`db_set`)
+
+`PATCH /api/resource/{doctype}/{name}` es el equivalente REST de `doc.db_set`:
+cambia **solo** los campos enviados y deja intacto el resto del documento. Pasa
+por el mismo motor que `PUT` (validación, permisos de campo, hooks y `OnChange`),
+así que no es una vía de escape.
+
+```bash
+curl -s -b cookies.txt -X PATCH http://localhost:8000/api/resource/Task/TASK.00001 \
+  -H 'Content-Type: application/json' -H "X-CSRF-Token: $CSRF" \
+  -d '{"status":"Done"}'
+```
+
+`name`, `owner` y `docstatus` **no** se pueden cambiar por esta vía: tienen su
+propia operación (`rename`, creación con propietario, `submit`/`cancel`). Enviarlos
+responde `400` aunque el valor coincida con el almacenado, porque un `PATCH` es un
+parche de campos, no un ciclo de lectura-modificación-escritura. `PUT` mantiene su
+semántica de merge y tolera repetir el documento completo.
+
+### `run_doc_method`: un método sobre el documento
+
+`POST /api/method/run_doc_method` es el equivalente de `doc.run_method`: carga el
+documento con los permisos del llamante y ejecuta un método registrado sobre él.
+
+```json
+{
+  "doctype": "Task",
+  "name": "TASK.00001",
+  "method": "recalculate",
+  "args": { "force": true }
+}
+```
+
+El documento se lee primero con `DocStore::get`, así que un documento inexistente
+es `404` y uno sin `Read` es `403` **antes** de ejecutar nada. `method` se
+resuelve primero como `{doctype}.{method}` (por ejemplo `Task.recalculate`) y, si
+no existe, como el nombre exacto (`files.list`). El método recibe
+`{ "doc", "doctype", "name", "args" }` en `params`. Un método desconocido es
+`404`; no hay controlador Python, solo entradas del registro de métodos.
 
 ## Listar
 
@@ -196,6 +241,24 @@ curl -s -b cookies.txt -X PUT http://localhost:8000/api/single/System%20Settings
 ## Errores frecuentes en esta superficie
 
 DocType o documento inexistente → `404`. Sin `read`/`write` → `403`. Nombre
-inválido o cuerpo mal formado → `400`. Ya existe al crear, o documento enviado →
+inválido o cuerpo mal formado → `400`. Ya existe al crear → `409`. Un documento
+enviado o cancelado que se intenta editar/borrar → `400` (mensaje del motor), no
 `409`. Un `filters` mal formado **no** es un error: las filas que no parsean se
 descartan, así que el resultado es más amplio, no vacío.
+
+## Permisos de datos masivos
+
+Las rutas de datos no se conforman con `read`/`write`:
+
+| Ruta | Permiso que exige |
+|---|---|
+| `GET /api/data/export/{doctype}` | `Export` en el DocType (además de poder leer las filas) |
+| `POST /api/data/import/{doctype}` | `Import` en el DocType |
+| `POST /api/data/bulk-update/{doctype}` | `Import` en el DocType; la escritura de cada documento sigue exigiendo `Write` |
+| `POST /api/data/bulk-delete/{doctype}` | `Delete` sobre cada documento |
+| `POST /api/email/send` | `Email` sobre el documento de referencia, o `System Manager` sin referencia |
+
+Se exigen **las dos cosas**: `allow_import`/`allow_export` del DocType (la
+affordance que el Desk también pinta) y el permiso del rol. Un rol con `read`
+pero `export = false`, o un DocType con `allow_export = false`, recibe `403` al
+exportar.

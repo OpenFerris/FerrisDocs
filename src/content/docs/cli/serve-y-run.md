@@ -4,7 +4,13 @@ description: Roles por flags o configuración, arranque por sitio, el despachado
 ---
 
 Los dos comandos arrancan **el mismo servidor**: un único puerto que sirve API,
-Desk, realtime y los roles de fondo. La diferencia es de dónde salen los roles.
+Desk SPA, CMS público, realtime y los roles de fondo. La diferencia es de dónde
+salen los roles.
+
+El rol `web` sirve el bundle de `ferris-desk-web/dist` (`index.html`, `assets/`
+y `pkg/*.wasm`). El directorio se resuelve en este orden: `FERRIS_DESK_DIR`,
+`./desk`, el checkout del workspace. Si no hay bundle, el API arranca igual y el
+log avisa; las rutas del navegador quedan en 404 hasta que se construya.
 
 | | `ferris serve` | `ferris run` |
 |---|---|---|
@@ -25,7 +31,7 @@ ferris serve [--host HOST] [-p PORT] [--api] [--web] [--realtime]
 | `--host <HOST>` | Dirección de escucha; por defecto `0.0.0.0`. |
 | `-p`, `--port <PORT>` | Puerto; por defecto `8000`. |
 | `--api` | Rutas REST `/api/*`. |
-| `--web` | Desk (SSR e hidratación). |
+| `--web` | Desk SPA (bundle estático en `ferris-desk-web/dist`; sin render en servidor). |
 | `--realtime` | socket.io en el mismo puerto. |
 | `--worker` | Workers de fondo (cola de email, apps WIT). |
 | `--scheduler` | Planificador de trabajos periódicos. |

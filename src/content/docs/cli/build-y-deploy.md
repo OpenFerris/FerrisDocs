@@ -65,7 +65,8 @@ Con `--out-dir`, además del componente se copian los assets que existan:
 └── templates/     # si existe
 ```
 
-No se copia `pkg/` (bundle de hidratación) ni `target/`. Un binario nativo solo
+No se copia `target/` ni el bundle del Desk (`ferris-desk-web/dist`: lo sirve el
+servidor, no la app). Un binario nativo solo
 se copiaría si existiera, y un crate `cdylib` para `wasm32-wasip2` no lo genera:
 el comando lo dice en vez de inventar un fichero.
 
@@ -154,7 +155,8 @@ servidor, no ejecuta migraciones y no arranca nada.
 - Generar `Dockerfile`, manifiestos de Kubernetes o un adaptador serverless.
 - Aplicar migraciones o customizaciones: eso es
   [`ferris migrate`](/cli/migrate/).
-- Publicar el bundle de hidratación del Desk; el servidor sirve el suyo.
+- Publicar el bundle del Desk SPA; lo construye y sirve el framework, no el
+  despliegue de la app.
 
 Para el despliegue completo, consulta
 [despliegue](/operaciones/despliegue/).

@@ -61,11 +61,13 @@ Un listado real:
 
 ## Autenticación
 
-Tres credenciales aceptadas, resueltas en este orden por el middleware:
+Tres credenciales distintas, resueltas por el middleware:
 
-1. `Authorization: token <key>:<secret>` — clave de API de Frappe.
+1. Cookie de sesión `ferris_session`, la que abre el login.
 2. `Authorization: token <key>:<secret>` — API key de Frappe.
-3. Cookie de sesión `ferris_session`.
+3. Certificado de cliente en el handshake TLS, **solo** para `/api/method`:
+   el servidor exige una CA de cliente (`[server.tls] client_ca_path`) y lo
+   adjunta a la petición como identidad de cliente.
 
 El login por HTTP abre una **sesión en cookie** y devuelve el token CSRF en la
 cabecera `X-CSRF-Token`. Todos los detalles, incluidos MFA y OAuth, están en
@@ -85,12 +87,12 @@ exentos, igual que las llamadas con clave de API.
 | Sesión | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`, `POST /api/auth/mfa/verify` |
 | MFA | `POST /api/auth/mfa/enable`, `/activate`, `/disable` |
 | OAuth | `GET /api/oauth/providers`, `/api/oauth/{provider}/login`, `/callback` |
-| Recursos | `GET/POST /api/resource/{doctype}`, `POST /api/resource/{doctype}/list`, `GET/PUT/DELETE /api/resource/{doctype}/{name}` |
+| Recursos | `GET/POST /api/resource/{doctype}`, `POST /api/resource/{doctype}/list`, `GET/PUT/PATCH/DELETE /api/resource/{doctype}/{name}` |
 | Ciclo de vida | `POST …/{name}/submit`, `/cancel`, `/amend`, `/rename`, `GET …/{name}/neighbors` |
 | Singles | `GET/PUT /api/single/{doctype}` |
 | Metadatos | `GET /api/doctype/meta/{doctype}`, `/actions`, `/connections`, `/permissions` |
 | Permisos | `GET/PUT /api/doctype/permissions/{doctype}/manage`, `GET/POST/DELETE /api/authz/role-permissions` |
-| Métodos | `POST /api/method/{method}`, `/api/jsonrpc`, `/api/batch`, `/api/graphql` |
+| Métodos | `POST /api/method/{method}`, `POST /api/method/run_doc_method`, `/api/jsonrpc`, `/api/batch`, `/api/graphql` |
 | Esquema | `GET /api/openapi.json` |
 | Desk | `GET /api/modules`, `/api/site-settings`, `/api/themes`, `/api/ui-extensions` |
 | Paneles | `GET /api/notifications`, `…/stream`, `POST …/read`, `…/{name}/read`, `…/dismiss`, `GET /api/events`, `/api/notification-settings`, `/api/desk-layout` |

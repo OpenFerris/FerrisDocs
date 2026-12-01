@@ -77,11 +77,10 @@ registro  →  CustomizationStore::apply  →  Custom DocPerm  →  DynMeta::fro
           →  + actions  + links  + custom_permissions
 ```
 
-El handler REST y el puente SSR llaman a la misma función, así que el Desk
-hidratado y el renderizado en servidor reciben exactamente el mismo payload. Los
-tres conjuntos de filas son **opcionales**: una base que nunca creó sus DocTypes de
-metadata devuelve listas vacías, no un error. Una fila corrupta sí falla: es
-metadata rota, no ausencia.
+El handler REST y el Desk llaman a la misma función, así que el servidor y la
+SPA trabajan con exactamente el mismo payload. Los tres conjuntos de filas son
+**opcionales**: una base que nunca creó sus DocTypes de metadata devuelve listas
+vacías, no un error. Una fila corrupta sí falla: es metadata rota, no ausencia.
 
 ## Customize Form
 
@@ -114,17 +113,31 @@ formulario y cuenta para permisos de campo.
 Un setter sobrescribe **una** propiedad de un DocType o de uno de sus campos.
 `fieldname = None` significa "propiedad del DocType".
 
-Propiedades de campo que `apply` reconoce:
+La lista siguiente es un **subconjunto de referencia**, no una lista cerrada.
+`apply_field_property` reconoce además las propiedades de formato y validación:
 
 ```text
 label, fieldtype, options, default, description, placeholder, depends_on,
-reqd, hidden, read_only, in_list_view, in_standard_filter, unique
+reqd, hidden, read_only, in_list_view, in_standard_filter, unique,
+precision, max_length, min_value, max_value, non_negative, width, print_width,
+length, fetch_from, fetch_if_empty, bold, allow_on_submit, read_only_on_load,
+no_copy, set_only_once, search_index, sort_options, in_global_search,
+in_preview, in_filter, print_hide, report_hide, ignore_user_permissions,
+ignore_xss_filter, ignore_xss_filter_field, convert_to_user_timezone,
+remember_last_selected_value, hide_border, collapsible,
+collapsible_depends_on, mandatory_depends_on, read_only_depends_on,
+columns, permlevel, mask
 ```
 
-Propiedades de DocType:
+Propiedades de DocType que `apply_doctype_property` reconoce:
 
 ```text
-title_field, search_fields, naming_series, sort_field, sort_order, description
+title_field, show_title_field_in_link, search_fields, naming_series,
+sort_field, sort_order, description, date_field, default_view,
+kanban_group_field, kanban_card_fields, calendar_end_field,
+calendar_title_field, tree_parent_field, tree_label_field,
+tree_expanded_levels, gantt_start_field, gantt_end_field,
+gantt_dependency_field, gantt_progress_field
 ```
 
 Y una propiedad reservada muy útil: **`insert_after`**. Se aplica al final, cuando
@@ -132,10 +145,16 @@ los valores ya están puestos, y mueve el campo (también uno compilado) a la
 posición indicada. El ancla `__first__` lo pone al principio. Un ancla inexistente
 deja el campo donde estaba, en lugar de mandarlo al final.
 
-:::caution[Propiedades fuera de la lista]
+`Custom Field` y `Property Setter` **sí** funcionan por la vía del DocType: la
+escritura por `/api/resource/Custom Field` se proyecta a `tab_custom_field` (y
+`Property Setter` a `tab_property_setter`), la siguiente lectura de
+`effective_meta` ya los ve y borrar la fila revierte el efecto. No hay una tabla
+paralela que se quede sin leer.
+
+:::caution[Propiedades desconocidas]
 Un setter con una propiedad que `apply` no conoce se **almacena** pero no tiene
 efecto. No hay error. Si una personalización "no hace nada", comprueba el nombre
-de la propiedad contra las dos listas de arriba.
+contra las dos listas de arriba antes de suponer que la propiedad no existe.
 :::
 
 Un `fieldtype` puesto por setter pasa por el mismo allowlist que un custom field y
@@ -170,17 +189,25 @@ revisable y no una foto de todas las personalizaciones previas.
 
 ## Client Script y Server Script
 
-Ferris declara los DocTypes `Client Script` y `Server Script` (módulo Build,
-visibles en el workspace, con `script_type` y `event_type`), y los guarda como
-cualquier documento. **No los ejecuta**: no hay intérprete de JavaScript ni de
-Python embebido, ni un cargador que los enchufe al ciclo de vida. Sus campos
-`script` se almacenan como texto y ningún componente del árbol los consume.
+Los dos DocTypes existen y **se ejecutan**, en lados distintos:
 
-El motivo es concreto: una plataforma que evalúa cadenas de código de la base de
-datos necesita un sandbox, un límite de tiempo y un modelo de capacidades; sin eso
-es una vulnerabilidad, no una feature. El equivalente real son los **plugins
-WASM**, que sí tienen sandbox, capacidades declaradas, límites y un contrato
-versionado.
+- **`Client Script`** es JavaScript del navegador y solo lo crea un
+  `System Manager`. `GET /api/scripts/client/{doctype}` devuelve los scripts
+  habilitados y el formulario los carga una vez por apertura como módulo blob con
+  `import()`, nunca con `eval`/`new Function`. La API `ferris` expone `doc`,
+  `get_value`, `set_value`, `refresh`, `call`, `on`, `off`, `abort`, `notify` y
+  `log`; `on` cubre `validate`, `before_save`, `after_save` y `refresh`. Un
+  script que falla se registra y se salta sin tumbar el documento. El servidor no
+  ejecuta ese JavaScript.
+- **`Server Script`** es Rhai en el servidor: las filas `DocType Event` corren en
+  los hooks Before/After Insert/Save/Submit/Cancel/Delete, en orden de `name`, y
+  las filas `API` se publican en `/api/method/script.<script_name>`. `abort(...)`
+  o un resultado inválido detienen la escritura con `400`; la sintaxis se valida
+  al guardar. No tiene base de datos, red, ficheros ni runtime.
+
+El reparto de eventos, los límites del sandbox y los ejemplos están en
+[ciclo de vida](/conceptos/controladores/#server-script-los-mismos-hooks-declarados-como-dato)
+y en [scripts](/guias/scripts/).
 
 Para lógica de negocio, el camino es:
 
@@ -188,11 +215,7 @@ Para lógica de negocio, el camino es:
 |---|---|
 | Lógica in-process del framework | Un hook `HookFn` ([controladores](/conceptos/controladores/)). |
 | Comportamiento de una app externa | Un plugin WASM con `doctype-event`. |
+| Lógica de documento editable por un administrador | `Server Script` en Rhai. |
+| Personalización de formulario en el navegador | `Client Script` en JavaScript. |
 | Un botón que llame a algo | `DocType Action` con `action_type = Server Action`. |
 | Un enlace en el panel Connections | `DocType Link`. |
-
-:::note[No prometas lo que no hay]
-Si vienes de Frappe y buscas el editor de Server Script, aquí encontrarás el
-DocType y su almacenamiento, pero no ejecución. Escribir un script ahí no cambia
-ningún comportamiento.
-:::

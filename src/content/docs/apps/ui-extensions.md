@@ -1,11 +1,13 @@
 ---
 title: UI extensions
-description: El feed /api/ui-extensions, los slots del Desk, widgets y dashboards, páginas de website, assets y dónde está el límite de confianza.
+description: Cómo una app añade páginas, dashboards, widgets y una vista de documento propia al Desk Solid, con los ganchos DOM estables y el límite de confianza.
 ---
 
-El Desk define el **marco**: slots, rejilla, resolución de widgets y aislamiento.
-La app aporta definiciones desde `describe()`. El punto de encuentro es un único
-feed.
+El Desk define el **marco**: la rejilla, el chrome, la barra superior y el
+guardado del formulario. La app aporta definiciones desde `describe()` y el punto
+de encuentro es un único feed. No hay puntos de montaje con nombre: el Desk es
+una SPA y una app que quiere tocar una vista lo hace desde su propio JavaScript
+sobre el DOM, con los ganchos estables de más abajo.
 
 ## El feed
 
@@ -19,8 +21,8 @@ GET /api/ui-extensions
   "apps": [{
     "owner": "mi-app",
     "extensions": [
-      { "slot": "form.toolbar.right", "doctype": "Nota", "component": "nota-acciones",
-        "label": "Acciones", "props": [["$titulo", "titulo"]] }
+      { "slot": "form.view", "doctype": "Nota", "component": "nota-vista",
+        "label": "Vista de nota", "props": [["$titulo", "titulo"]] }
     ],
     "dashboards": [],
     "widgets": [],
@@ -36,51 +38,59 @@ cuando sí cambia.
 Los widgets se siembran en el DocType `Widget` y los dashboards guardados se
 añaden aparte; un fallo de lectura se registra y el resto sigue sirviendo.
 
-## Slots
+La `declaration` `form-view` no lleva nombre de slot: es el único punto de
+extensión que el contrato define y el feed lo publica con `slot: "form.view"`.
+No existe un catálogo de anclas ni un loader de assets por slot. Las acciones
+—un botón en la barra, una columna, un panel— se hacen desde el JavaScript de la
+app sobre los ganchos DOM, no declarando un slot que el Desk no pinta.
 
-Un slot es un punto de montaje con nombre en una vista del host:
+## Qué puede extender una app
 
-| Slot | Dónde | `doctype` |
+| Superficie | Qué aporta | Quién dibuja |
 |---|---|---|
-| `form.toolbar.left`, `form.toolbar.right` | barra del formulario | obligatorio |
-| `form.before_fields`, `form.after_fields` | alrededor de los campos | obligatorio |
-| `form.sidebar.top`, `form.sidebar.bottom` | barra lateral del formulario | obligatorio |
-| `form.view` | **toda** la vista; sustituye el formulario | obligatorio |
-| `list.toolbar.bulk` | acciones masivas de la lista | obligatorio |
-| `list.before_table` | encima de la tabla | obligatorio |
-| `list.row.actions` | acciones de una fila | obligatorio |
-| `shell.sidebar.bottom` | chrome del Desk | ignorado |
-| `shell.topbar.right` | chrome del Desk | ignorado |
-| `shell.header` | cabecera del Desk | ignorado |
+| Página de app (`website`) | Una ruta propia con su elemento, con o sin chrome | El Desk monta el componente en la ruta |
+| Dashboard | Una página de rejilla con instancias de widgets | El Desk pinta el marco; el widget dibuja su cuerpo |
+| Widget de código | Un `ferris-*` con script y CSS guardados en el DocType `Widget` | La app, dentro de la tarjeta del host |
+| `form-view` | Sustituye el **cuerpo** del formulario de un DocType | La app; el chrome y el guardado siguen siendo del host |
 
-```wit
-record ui-extension {
-    slot: string,
-    doctype: option<string>,
-    component: string,
-    label: option<string>,
-    props: list<tuple<string, string>>,
-    requires: option<string>,
-}
-```
+Todo lo demás —un botón en la barra, una columna en la lista, un panel en el
+formulario— no tiene hueco reservado: la app lo inserta desde su JavaScript
+sobre el DOM del Desk. No existe `UiSlot`, ni un contrato de anclas por DocType,
+ni un loader de assets por slot.
 
-`component` es el nombre del custom element que la app define:
-`nota-acciones` se monta como `<ferris-nota-acciones>`. El elemento se crea en un
-shadow root, así que tus estilos no se escapan y los del Desk no te pisan.
+## `form-view`: la vista de documento declarada
 
-En un slot por fila, una clave de `props` que empieza por `$` se proyecta desde el
-documento (`"$titulo"`). `requires` limita quién ve la extensión; no es una
-frontera de seguridad.
+Es la única declaración de extensión que el Desk consume hoy. Sustituye el
+cuerpo del formulario, no la ruta: la barra superior, el guardado, el historial y
+los permisos siguen siendo del host.
 
-`form.view` es el único slot que **reemplaza** la vista entera en lugar de
-añadirse. Debe nombrar su `doctype`; sin `doctype` nunca casa.
+- Debe nombrar su `doctype`; sin `doctype` nunca casa.
+- `component` es el nombre del custom element que la app define:
+  `nota-vista` se monta como `<ferris-nota-vista>`, dentro de un shadow root
+  abierto, con el CSS de la app adoptado y sin escaparse al resto del Desk.
+- `component: "iframe"` monta un `<iframe>` del **mismo origen**; sus `props`
+  llevan `src` (o `url`) y solo se acepta una ruta relativa a la raíz, sin `..`.
+- Los props viajan como `data-props` (pares en JSON); un valor que empieza por
+  `$` se proyecta desde el documento (`"$titulo"` → campo `titulo`).
+- El hueco lleva `data-slot="form.view"` y `data-doctype`; el elemento montado
+  recibe además `data-doctype`, `data-name`, `data-module`, `data-owner`,
+  `data-component`, `data-label`, `data-props`, el documento completo como
+  `data-doc` (JSON) y su `data-docstatus`.
+- Tras montarlo, el host emite `ferris-document` sobre el elemento con
+  `{ doctype, name, module, document }`; es el evento que la app escucha para
+  pintar. Un `iframe` del mismo origen no recibe eventos del padre: lee el mismo
+  payload de `window.frameElement` (`data-doc`/`data-props`).
+
+Un `form-view` que la app no define deja un nodo de error visible y etiquetado,
+nunca un hueco silencioso. `requires` limita quién lo ve, pero no es una frontera
+de seguridad: los datos siguen pasando por los permisos del servidor.
 
 ## Widgets
 
 Un widget tiene dos niveles:
 
 1. **definición** (`widget-def`): se publica al catálogo global bajo
-   `owner.name`, y cualquier dashboard puede instanciarla;
+   `owner.name` y cualquier dashboard puede instanciarla;
 2. **instancia** (`widget-instance`): una colocación con parámetros y tamaño en
    la rejilla `grid-12`.
 
@@ -94,7 +104,7 @@ record widget-def {
     stylesheet: option<string>,
     ssr: option<string>,
     renderer: option<string>,
-    kind: string,                 // list | stat | chart | …
+    kind: string,
     params: list<widget-param>,
     events: list<string>,
     size: option<grid-size>,
@@ -105,8 +115,9 @@ record widget-def {
 ```
 
 `name` es kebab-case (minúsculas, dígitos y guiones). La definición posee el
-custom element: N instancias montan N copias, y `events` refresca todas cuando
-ocurre uno de esos eventos.
+custom element: N instancias montan N copias independientes. `events` enumera
+los eventos que la definición declara, y el hueco publica `data-widget` y
+`data-instance` para correlacionar cada copia con su colocación.
 
 ```wit
 record widget-instance {
@@ -122,19 +133,44 @@ record widget-instance {
 }
 ```
 
+### Qué hace el host con un widget
+
+El host posee la tarjeta: el título, el subtítulo y el marco son suyos. Si la
+referencia no resuelve, pinta un marcador explícito que nombra el widget; si
+resuelve, deja el hueco con `aria-busy` mientras carga y luego monta el cuerpo,
+que depende de la definición:
+
+- **Widget nativo** (`host.stat`, `host.trend`, `host.table`): lo dibuja el Desk
+  con datos reales del endpoint de listas, como el usuario firmado. No hay
+  módulo que cargar (`renderer` en la fila).
+- **Widget de código**: el Desk carga el módulo `code_url` y monta el
+  `ferris-<componente>` en el shadow root del hueco, con `data-widget`,
+  `data-component`, `data-label` y `data-params`. El módulo y la hoja de estilo
+  salen de la fila del DocType `Widget`, no del manifiesto de la app.
+- Un `component` vacío, una URL fuera de `/api/widgets/…` o `/plugins/…`, o un
+  elemento que la app nunca define dejan un error visible con botón de
+  reintento. Nunca se monta un `iframe` haciéndose pasar por widget.
+
 ### De dónde salen los bytes
 
 | URL | Qué sirve |
 |---|---|
 | `/plugins/<app>/asset/<path>` | `ui-asset(path)` |
-| `/api/widgets/<app>/<name>/script.js` | el `script` almacenado en el DocType `Widget` |
-| `/api/widgets/<app>/<name>/style.css` | el `stylesheet` almacenado |
-| `/plugins/<app>/widget/<widget>?params=…` | `ui-widget(...)`: HTML SSR |
+| `/api/widgets/<app>/<name>/script.js` | el `script` guardado en la fila `Widget` |
+| `/api/widgets/<app>/<name>/style.css` | el `stylesheet` guardado |
+| `/plugins/<app>/widget/<widget>?params=…` | `ui-widget(...)`: el HTML que devuelve la app |
 
-Si `code-path` está declarado, el módulo se sirve en esa ruta original para que
-sus `import` relativos resuelvan. `params` viaja como un array JSON de pares
-codificado en la URL; el elemento montado recibe los mismos valores en
-`data-params` y su referencia en `data-widget`.
+Si `code-path` está declarado, el módulo se sirve en esa ruta original
+(`/plugins/<app>/asset/…`) para que sus `import` relativos resuelvan; sin
+`code-path`, el módulo se sirve desde `/api/widgets/…/script.js` y debe ser
+autocontenido. En la ruta `ui-widget`, los parámetros viajan como un array JSON
+de pares en la query; en una tarjeta, la instancia pasa esos mismos pares al
+elemento en `data-params`, con su referencia en `data-widget`.
+
+La exportación `ui-widget` sigue en el contrato y el host la publica en
+`/plugins/<app>/widget/<widget>`: es HTML completo, no un fragmento para la
+rejilla. Un `DocType Action` de tipo widget navega a esa ruta. Las tarjetas de
+dashboard, en cambio, montan el custom element; no consumen ese HTML.
 
 ## Workspaces y folders
 
@@ -145,18 +181,36 @@ o un SVG inline que el Desk sanea, y en un enlace `doctype` gana sobre `href`.
 
 ## Assets
 
-`descriptor.assets` enumera los scripts y hojas de estilo que el Desk carga para
-definir tus custom elements. Se sirven en `/plugins/<app>/asset/<path>` con el
+La `declaration` `asset` enumera los scripts y hojas de estilo que el Desk carga
+para definir tus custom elements. Se sirven en `/plugins/<app>/asset/<path>` con el
 content-type deducido de la extensión (`js`, `css`, `json`, `html`, `svg`, `png`,
 `jpg`, `webp`, `woff2`, `wasm`; el resto cae a `application/octet-stream`).
 
 ```wit
-assets: ["assets/nota.js", "assets/nota.css"],
+asset("assets/nota.js"),
+asset("assets/nota.css"),
 ```
 
 Un asset `.js` que coincida con un `code-path` de un widget puede servirse desde
 la fila editada del DocType `Widget`, para que una edición del Desk gane sobre la
 copia embebida y los imports relativos sigan resolviendo.
+
+**El build de la app es responsabilidad de la app.** El servidor no compila
+`.ts`/`.vue`/`.scss`, no ejecuta un bundler ni vigila los assets: `ui-asset`
+devuelve los bytes que el guest tenga bajo `assets/`. Lo que sí garantiza el
+host es la caché del navegador:
+
+- Toda respuesta lleva un `ETag` débil (SHA-256 de los bytes), así que un `GET`
+  con `If-None-Match` se contesta `304` sin cuerpo.
+- Un nombre con hash (`app.3f2a1b9c.js`, `app-3f2a1b9c.js`) o un query
+  `?v=`/`?hash=`/`?version=`/`?digest=` con un digest se sirve
+  `Cache-Control: public, max-age=31536000, immutable`.
+- Un nombre sin hash se sirve `public, max-age=300, must-revalidate`: el
+  navegador revalida barato en vez de quedar con una copia vieja.
+
+El `plugin.toml` actual no trae hashes por asset, así que el host los calcula de
+los bytes; si tu pipeline ya emite nombres con hash, úsalos y la respuesta será
+inmutable sin configuración extra.
 
 ## Dashboards
 
@@ -200,6 +254,25 @@ En la proyección JSON el campo `kind` se llama **`type`**. El `path` admite
 `:param` para un segmento y `*rest` para el resto, y se sirve como página del
 Desk. `bare` renderiza sin barra lateral ni cabecera.
 
+## Ganchos DOM estables
+
+El Desk no ofrece huecos de extensión, pero sí una API de facto sobre el DOM
+para los scripts de una app instalada. Son los selectores e IDs que se mantienen
+(no son CSS de producto):
+
+- `#root`, `#desk-main`, `#desk-search-results`, `#form-tabs`.
+- `[data-slot="sidebar"]`, `[data-slot="sidebar-trigger"]`, `[data-slot="button"]`,
+  `[data-slot="dialog-content"]`, `[data-slot="sheet-content"]`,
+  `[data-slot="table"]`.
+- `[data-name="FormField"]`, `#field-<fieldname>`, `[data-name="ListRow"]`,
+  `[data-name="DesktopIcons"]`, `[data-name="DocPicker"]`.
+- Los eventos propios del host: `ferris-document` en la vista custom y el canal
+  `data-*` de un widget (`data-widget`, `data-component`, `data-label`,
+  `data-params`).
+
+Un cambio incompatible en estos ganchos es un cambio de contrato y se anuncia en
+el `CHANGELOG.md`.
+
 ## El límite de confianza
 
 :::danger[Los assets son código de confianza, no guest arenado]
@@ -226,5 +299,5 @@ curl -s localhost:8000/plugins/mi-app | jq '.widgets, .dashboards, .assets'
 
 Si un widget no aparece: comprueba que la app está cargada, que la definición
 tiene nombre kebab-case, que la fila del DocType `Widget` está habilitada y que
-`revision` cambió tras la recarga. Si el script no carga, mira el content-type y
-si `code-path` apunta a una ruta que `ui-asset` sabe servir.
+`revision` cambió tras la recarga. Si no se monta, mira que `code_url` apunte a
+`/api/widgets/…` o `/plugins/…` y que la app defina de verdad el custom element.

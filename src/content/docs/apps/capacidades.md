@@ -19,18 +19,29 @@ redundante pero inocuo), no se configuran y no se pueden retirar:
 |---|---|
 | `routes` | declarar rutas y recibirlas en `handle-request` |
 | `http` | HTTP saliente bajo `http-policy` y los topes del host |
-| `docstore-read` | `list-docs`, `get-docs`, `count-docs`, `aggregate-docs`, metadatos |
-| `docstore-write` | `write-doc`, `apply-ops`, `next-name` |
+| `docstore-read` | `data::list`, `get`, `count`, `aggregate`, metadatos |
+| `docstore-write` | `data::write`, `apply`, `next-name` |
 | `filesystem` | el mundo propio, `<wasm_dir>/<app>/` montado en `/world` |
 | `config` | claves de configuración no secretas de la app |
 | `schema` | introspección de metadatos de DocType |
-| `scheduler` | cron, `enqueue-job`, listar y cancelar schedules |
-| `notifications` | `io::notify` |
-| `pubsub` | `io::publish` en los canales declarados |
+| `scheduler` | `jobs::schedule`, `enqueue`, `enqueue-id`, `status`, `cancel`, `%list` |
+| `notifications` | `events::notify` |
+| `pubsub` | `events::publish` en los canales declarados |
+
+El guest recibe WASI preview 2 para reloj, random y stdio; `wasi:filesystem` solo se enlaza con el world montado, así que `std::fs` ve `/world` y nada más. Los sockets no se enlazan: toda la red pasa por `http`, `streams`, `datagrams` y `dns`.
 
 `filesystem` es primordial porque el montaje se resuelve al **instanciar**, antes
 de que `describe()` pueda ejecutarse. Si dependiera de una declaración, ninguna
 app tendría mundo. El preopen es el límite, no un flag posterior.
+
+La **caché efímera** (`cache::get/set/delete/clear`) es primordial:
+está disponible desde que la app se instancia, sin declararla y sin aprobación
+del operador. No añade una variante al enum `capability` —eso sería un cambio de
+cable incompatible con los guests ya compilados— ni aparece en `grants()`; su
+frontera es el namespace de la app y sus topes (256 bytes de clave, 64 KiB de
+valor, 24 h de TTL, 1 024 entradas y 4 MiB por app), no un permiso. No es Redis:
+vive en la memoria del proceso y no sobrevive a un reinicio. Se documenta en
+[el contrato WIT](/apps/wit/#config-caché-y-trabajos).
 
 ## Específicas — declarar es conceder
 
@@ -43,13 +54,13 @@ host las instala y son las que `platform::grants()` reporta.
 | `tls-client` | TLS saliente con certificado de cliente, CA propia, SNI y ALPN |
 | `tls-server` | servir TLS/mTLS con el material de la app |
 | `streams` | abrir streams salientes y recibir los entrantes aceptados |
-| `streams-listen` | bindear un listener propio (`io::listen-stream`) |
+| `streams-listen` | bindear un listener propio (`streams::listen`) |
 | `overrides` | sustituir un método existente (base del host u otra app) |
 | `pki` | firmar CSR con la CA del host, leer su certificado, revocar lo propio |
-| `udp` | abrir sockets UDP (`io::udp-connect`, `io::udp-listen`) y recibir datagramas |
-| `dns-server` | servir una zona autoritativa (`io::dns-serve`) sobre UDP y TCP |
-| `raw-sockets` | abrir sockets raw/ICMP (`io::raw-open`) y construir paquetes enteros |
-| `process` | ejecutar programas del mundo (`platform::process-run`/`spawn`) |
+| `udp` | abrir sockets UDP (`datagrams::udp-connect`, `udp-listen`) y recibir datagramas |
+| `dns-server` | servir una zona autoritativa (`dns::serve`) sobre UDP y TCP |
+| `raw-sockets` | abrir sockets raw/ICMP (`datagrams::raw-open`) y construir paquetes enteros |
+| `process` | ejecutar programas del mundo (`process::run`/`spawn`) |
 | `threads` | usar los hilos del propio guest (propuesta threads de WebAssembly) |
 
 ```wit
@@ -64,7 +75,7 @@ política del host.
 
 ## Datagramas, DNS, raw, procesos e hilos
 
-Las cinco capacidades específicas nuevas de la ola 0.3.0 siguen la regla de
+Las capacidades específicas de red y ejecución siguen la regla de
 siempre: **el host ejecuta; la app controla**. La app declara la capacidad,
 decide el protocolo y el payload; el host posee el descriptor, el socket, el
 proceso y los límites. Ninguna de ellas se configura por app en el operador.
@@ -86,19 +97,19 @@ export handle-datagram: func(stream-id: string, data: list<u8>, peer: string)
     -> result<list<u8>, error>;
 ```
 
-`io::stream-describe(id).protocol` dice `udp`, `raw` o `icmp`, y
+`streams::describe(id).protocol` dice `udp`, `raw` o `icmp`, y
 `local-addr`/`remote-addr` el par efectivo. En un socket raw la app construye la
 cabecera IP completa; el host solo mueve los bytes y aplica sus topes.
 
 `dns-server` es la excepción deliberada: la app entrega la zona y **nunca ve una
 consulta ni un socket**. El host contesta las preguntas con los registros
 declarados, liga UDP y TCP en el mismo puerto (53 por defecto) y aplica
-`dns-update` de forma atómica.
+`dns::update` de forma atómica.
 
 `process` ejecuta programas que viven en el mundo de la app, sin shell: los
 argumentos llegan literales y el entorno es el declarado (el host añade solo
-`PATH` y un `HOME` dentro del directorio de trabajo temporal). `process-run`
-espera y devuelve `stdout`/`stderr` capturados; `process-spawn`/`wait`/`kill`
+`PATH` y un `HOME` dentro del directorio de trabajo temporal). `process::run`
+espera y devuelve `stdout`/`stderr` capturados; `process::spawn`/`wait`/`kill`
 cubren el ciclo largo. Un proceso que supera el tope de salida se mata y la
 llamada falla con `validation-failed` nombrando el tope: nunca se trunca en
 silencio.
@@ -111,8 +122,8 @@ concede.
 ### Puertos y configuración
 
 Los puertos y direcciones no se configuran por app: cada llamada lleva
-`address`/`port`, `none`/`0` significa **inferido** y `stream-describe` reporta
-el par efectivo. `dns-serve` usa 53 cuando el host puede ligarlo y un puerto
+`address`/`port`, `none`/`0` significa **inferido** y `streams::describe` reporta
+el par efectivo. `dns::serve` usa 53 cuando el host puede ligarlo y un puerto
 inferido en caso contrario; `0` siempre pide uno inferido. No existe una tabla
 de límites por app: los topes globales del host se aplican a todas por igual, así
 que una app nueva no necesita una treintena de parámetros para arrancar.
@@ -155,9 +166,9 @@ puede_pki = "pki" in platform::grants().capabilities
 ```
 
 Cuando el host no compiló el subsistema, la superficie no existe: llamarla
-devuelve `internal` con el prefijo `unsupported: `. Ese prefijo es la señal de
-«este binario no tiene la superficie», deliberadamente distinta de un error de la
-petición.
+devuelve la variante tipada `unsupported` (o `unimplemented` si no hay
+implementación alguna). Es la señal de «este binario no tiene la superficie»,
+deliberadamente distinta de un error de la petición.
 
 ## El host es el dueño del socket
 

@@ -25,7 +25,7 @@ Naming Rules y el contador transaccional.
 **[DocStatus](/conceptos/docstatus/)** — `0/1/2`, las transiciones válidas y qué
 significa cada una en la base de datos y en el JSON.
 
-**[Controladores y hooks](/conceptos/controladores/)** — los 19 `HookPoint`, el
+**[Controladores y hooks](/conceptos/controladores/)** — los 20 `HookPoint`, el
 registro global, la prioridad y cómo se reenvía un evento a un plugin WASM.
 
 **[Workflows](/conceptos/workflows/)** — estados y transiciones con roles,

@@ -96,8 +96,8 @@ FerrisDocs/
 
 - `__FERRIS_VERSION__` — the workspace version (also in both `Cargo.toml`, both
   `ferris.wit` copies and `CHANGELOG.md`).
-- `__FERRIS_CRATES__` — **21** (9 Core + 12 Framework).
-- `__FERRIS_TOOLCHAIN__` — Rust **1.98.1**.
+- `__FERRIS_CRATES__` — **25** (9 Core + 16 Framework).
+- `__FERRIS_TOOLCHAIN__` — Rust **1.100.0**.
 
 The release process bumps `project.json` together with the two Rust workspaces.
 Never write the number into a page or a component.
@@ -131,7 +131,7 @@ page; every internal link would 404.
   Every endpoint, config key, feature, WIT signature and CLI flag must be
   checked against the source. A limitation is written as a limitation (and,
   where the code is fail-closed, the error the user will see).
-- **Two workspaces**: Core is 9 crates, Framework is 12; `FerrisDocs` is the
+- **Two workspaces**: Core is 9 crates, Framework is 16; `FerrisDocs` is the
   third repository and is not a Rust workspace. Framework references Core by
   `../../FerrisCore/…`; the checkouts must be siblings.
 - **Frontmatter**: every page declares at least `title` and `description`.
@@ -255,8 +255,8 @@ result, and anything left unverified or knowingly skipped.
 - [ ] Page in the explicit sidebar, in the correct block.
 - [ ] Internal links absolute and with a trailing slash; no `docs-site/` path.
 - [ ] Examples copyable, with real keys and flags verified against the source.
-- [ ] Facts current: version `0.3.0`, Rust `1.98.1`, 21 crates (9 + 12), WIT
-      `ferris:framework@0.3.0` — and none of them hardcoded in a page.
+- [ ] Facts current: version `0.4.0`, Rust `1.100.0`, 25 crates (9 + 16), WIT
+      `ferris:framework@0.4.0` — and none of them hardcoded in a page.
 - [ ] `npm run check` and `npm run build` pass.
 - [ ] No `node_modules/`, `dist/` or `.astro/` staged.
 - [ ] `git diff` reread.

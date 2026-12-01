@@ -58,9 +58,10 @@ lenguaje.
 | Otros | `wit-bindgen <lenguaje> wit --world ferris-app` |
 
 Los bindings generan dos cosas: los **tipos** del contrato (records, variantes,
-enums) y los **stubs** de los exports que debes implementar. Los imports
-(`types`, `data`, `schema`, `io`, `platform`, `descriptor`) aparecen como
-funciones y tipos que usas.
+enums) y los **stubs** de los exports que debes implementar. Las interfaces que
+importa el world (`types`, `data`, `schema`, `http`, `streams`, `datagrams`,
+`dns`, `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events` y
+`descriptor`) aparecen como funciones y tipos que usas.
 
 ## Paso 3 — Implementa `describe()`
 
@@ -70,13 +71,8 @@ funciones y tipos que usas.
 ```wit
 // Forma del valor devuelto, no código de tu lenguaje.
 capabilities: []
-routes: []
-auth-mode: session
-doctypes: []
-themes: []
-folders: []
-workspaces: []
-methods: []
+declarations: []
+version: none
 ```
 
 Eso ya es una app válida: se carga y no expone nada. A partir de ahí añade
@@ -84,27 +80,29 @@ secciones. Un `describe()` mínimo con un DocType y una ruta se ve así en el
 contrato:
 
 ```wit
-doctypes: [{
-    name: "Nota",
-    is-submittable: false,
-    is-single: false,
-    allow-delete: true,
-    allow-copy: true,
-    allow-print: true,
-    view: form,
-    fields: [name("titulo"), name("cuerpo")],
-    indexes: [],
-}],
-routes: [{
-    id: "api",
-    method: "*",
-    path: "/notas",
-    kind: http,
-    auth: session,
-}]
+declarations: [
+    route({
+        id: "api",
+        method: "*",
+        path: "/notas",
+        kind: http,
+        auth: session,
+    }),
+    doctype({
+        name: "Nota",
+        is-submittable: false,
+        is-single: false,
+        allow-delete: true,
+        allow-copy: true,
+        allow-print: true,
+        view: form,
+        fields: [name("titulo"), name("cuerpo")],
+        indexes: [],
+    }),
+]
 ```
 
-`auth` se puede omitir: entonces hereda `auth-mode`. Consulta
+`auth` se puede omitir: entonces hereda la `declaration` `auth-mode`. Consulta
 [descriptor](/apps/descriptor/) para cada campo y sus valores por defecto.
 
 ## Paso 4 — Implementa un handler
@@ -118,7 +116,7 @@ handle-request(route-id, petición) -> respuesta
 ```
 
 - `route-id` es el `id` que declaraste, o uno reservado (`plugins`, `api`,
-  `page`, `method:<name>`).
+  `method:<name>`).
 - `req.path` (el campo `path` de la petición) es lo que sigue al prefijo;
   analízalo tú. Los nombres exactos de los parámetros los fija tu binding.
 - La respuesta lleva `status`, `headers` y `body`.
@@ -259,7 +257,7 @@ toolchains.
 | `404` en `/plugins/<app>/algo` bajo `serve` | el reenvío solo existe en `ferris dev`; usa la ruta declarada o `/api/plugins` |
 | fallo al instanciar | es un módulo core, no un componente, o el world no es el contrato |
 | `403` con `permission-denied` | falta una capacidad específica en `describe()` |
-| la ruta responde `404` | no está en `routes`, o choca con un prefijo del framework |
+| la ruta responde `404` | no hay una `declaration` `route` para ella, o choca con un prefijo del framework |
 | el evento no llega | el DocType no es el que declaraste, o el punto no se emite |
 
 Sigue en [Depuración](/apps/depuracion/) para el detalle de cada uno.
