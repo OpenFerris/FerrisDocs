@@ -79,6 +79,27 @@ El nombre debe ser un identificador de crate: letras ASCII, dígitos, `-` y `_`,
 hasta 64 caracteres. Un nombre con `/`, `.` o `..` se rechaza antes de convertirse
 en componente de ruta.
 
+## El target del componente
+
+`ferris new` escribe `target = "wasm32-wasip3"` en `.cargo/config.toml` y fija
+los targets `wasm32-wasip3` y `wasm32-wasip2` en `rust-toolchain.toml`. La app
+declara así su target: `ferris build` y `ferris dev` lo respetan y no mueven una
+app existente.
+
+- una app creada antes de `0.5.0` que declara `wasm32-wasip2` sigue compilando
+  ahí; el host enlaza las superficies de preview 2 y preview 3 a la vez. Para
+  cargarla en un host `0.5.0` hay que recompilarla contra el contrato `0.5.0`
+  (WIT nuevo y exports `async`): el target no cambia, el contrato sí;
+- sin declaración, el CLI usa un único target de componente del
+  `rust-toolchain.toml`, después un artefacto que ya exista en `target/`, y por
+  último `wasm32-wasip3`;
+- el scaffold fija `[profile.dev] opt-level = 1`, para que el perfil de
+  desarrollo compile el componente con una optimización mínima.
+
+La superficie p3 de `wasmtime-wasi` 49 es experimental e incompleta. Los nueve
+exports del contrato `0.5.0` son `async func`; el detalle está en
+[asincronía e hilos](/apps/async-y-hilos/).
+
 ## El mundo
 
 Cada app habilitada posee `<wasm_dir>/<app>/` con cuatro subdirectorios fijos:
@@ -199,8 +220,10 @@ ferris info
 ```
 
 `doctor` comprueba, dentro de una app, que `wit/ferris.wit` declara la versión del
-host, y acepta tanto el layout de bench (`apps/` + `sites/`) como el de app
-(`src/` + `wit/`). Si un componente no aparece:
+host, que hay un target WASM instalado (`wasm32-wasip3`, `wasm32-wasip2`,
+`wasm32-wasip1` o `wasm32-unknown-unknown`) y acepta tanto el layout de bench
+(`apps/` + `sites/`) como el de app (`src/` + `wit/`). Si un componente no
+aparece:
 
 1. comprueba que el fichero está en `wasm_dir` y termina en `.wasm`;
 2. comprueba `[apps] enabled` (una entrada sin fichero falla al arrancar);

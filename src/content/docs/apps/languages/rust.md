@@ -1,6 +1,6 @@
 ---
 title: Rust
-description: Scaffold, wit-bindgen 0.62, build para wasm32-wasip2 y ejemplos de describe y doctype-event, con los errores más comunes.
+description: Scaffold, wit-bindgen 0.62, build para wasm32-wasip3 y ejemplos async de describe y doctype-event, con los errores más comunes.
 ---
 
 Rust produce el componente más pequeño y con menos runtime: el compilador conoce
@@ -19,12 +19,17 @@ El scaffold crea el bench y la app:
 bench/
   config/ferris.toml       # [apps] wasm_dir = "apps"
   apps/mi-app/
-    .cargo/config.toml     # target = wasm32-wasip2
-    Cargo.toml             # cdylib + wit-bindgen 0.62
-    rust-toolchain.toml    # canal y target fijados
+    .cargo/config.toml     # target = wasm32-wasip3
+    Cargo.toml             # cdylib + wit-bindgen 0.62 + [profile.dev]
+    rust-toolchain.toml    # canal y targets wasip3/wasip2 fijados
     wit/ferris.wit         # copia del contrato
-    src/lib.rs             # describe + exports del world
+    src/lib.rs             # describe + exports async del world
 ```
+
+El scaffold fija `[profile.dev] opt-level = 1`, para que el perfil de desarrollo
+no compile el componente sin optimizar. Una app creada antes de `0.5.0` conserva
+`target = "wasm32-wasip2"` y sigue compilando ahí; la declaración de la app
+manda.
 
 Con `ferris new --standalone mi-app` obtienes el layout antiguo
 (`mi-app/config/ferris.toml`, `wasm_dir = "plugins"`).
@@ -46,11 +51,13 @@ serde_json = "1"        # solo si analizas el JSON de `doc.data`
 ```toml
 # .cargo/config.toml
 [build]
-target = "wasm32-wasip2"
+target = "wasm32-wasip3"
 ```
 
-El target `wasm32-wasip2` produce un componente directamente; no hace falta
-`wasm-tools`.
+El target `wasm32-wasip3` produce un componente directamente; no hace falta
+`wasm-tools`. La superficie p3 de `wasmtime-wasi` 49 es experimental e
+incompleta (el host enlaza relojes, aleatoriedad, consola y sistema de ficheros,
+nunca sockets); ver [asincronía e hilos](/apps/async-y-hilos/).
 
 ## Bindings
 
@@ -65,7 +72,10 @@ use ferris::framework::{descriptor, descriptor_data, descriptor_network, descrip
 
 La macro genera los tipos del contrato (`descriptor::Descriptor`,
 `types::Error`, `data::Document`, los records de cada `descriptor-*`, …) y un
-trait `Guest` con los nueve exports.
+trait `Guest` con los nueve exports, declarados **`async fn`** desde `0.5.0`. El
+`impl Guest` debe escribirlos como `async fn` y no se pasa `async: true` a la
+macro: el WIT ya fija el lift asíncrono y la opción forzaría también los imports
+a asíncrono.
 
 ## `describe()` mínimo
 
@@ -73,7 +83,7 @@ trait `Guest` con los nueve exports.
 struct App;
 
 impl Guest for App {
-    fn describe() -> Result<descriptor::Descriptor, types::Error> {
+    async fn describe() -> Result<descriptor::Descriptor, types::Error> {
         Ok(descriptor::Descriptor {
             // Solo las específicas: las primordiales ya están concedidas.
             capabilities: vec![],
@@ -126,7 +136,7 @@ Los records generados no implementan `Default`: cada campo se escribe.
 ## Un `doctype-event` en el mismo `impl`
 
 ```rust
-fn doctype_event(
+async fn doctype_event(
     event: String,
     doctype: String,
     name: String,
@@ -153,7 +163,7 @@ persistido. La tabla completa está en [ciclo de vida](/apps/ciclo-de-vida/).
 ## Un `handle-request` en el mismo `impl`
 
 ```rust
-fn handle_request(
+async fn handle_request(
     route_id: String,
     req: HttpRequest,
 ) -> Result<Response, Error> {
@@ -181,12 +191,13 @@ las cabeceras que no debe devolver el guest.
 ## Build
 
 ```bash
-cargo build --target wasm32-wasip2 --release
+cargo build --target wasm32-wasip3 --release
 ```
 
-Salida: `target/wasm32-wasip2/release/<nombre_del_crate>.wasm`. El crate usa
+Salida: `target/wasm32-wasip3/release/<nombre_del_crate>.wasm`. El crate usa
 guiones bajos (`mi-app` → `mi_app.wasm`); la app se llama como el paquete que
-publiques.
+publiques. Una app legacy que declara `wasm32-wasip2` mantiene la ruta
+`target/wasm32-wasip2/…`.
 
 ```bash
 ferris dev --app mi-app    # desarrolla: compila, carga y recarga al cambiar
@@ -200,10 +211,11 @@ compila el componente que carga.
 
 | Error | Causa | Arreglo |
 |---|---|---|
-| `can't find crate for core` | falta el target | `rustup target add wasm32-wasip2` |
-| el `.wasm` no es un componente | compilaste sin `wasm32-wasip2` | usa el target o `ferris build` |
+| `can't find crate for core` | falta el target | `rustup target add wasm32-wasip3` (o el declarado) |
+| el `.wasm` no es un componente | compilaste sin el target de componente | usa `wasm32-wasip3`/`wasm32-wasip2` o `ferris build` |
 | `not a cdylib` / no hay `.wasm` | falta `crate-type` | añade `crate-type = ["cdylib"]` |
 | falta un export | el trait `Guest` no está completo | implementa los nueve o devuelve error en los que no uses |
+| una firma `fn` no compila | los exports son `async fn` | escribe los nueve como `async fn`; no pongas `async: true` |
 | el host no instancia | `wit/ferris.wit` no es el contrato | cópialo de nuevo, sin editar |
 | `permission-denied` | capacidad específica sin declarar | añádela a `capabilities` |
 
@@ -216,7 +228,7 @@ que no uses deben devolver un error tipado, no quedar vacíos.
 ## Comprobarlo
 
 ```bash
-wasm-tools validate target/wasm32-wasip2/release/mi_app.wasm
-wasm-tools component wit target/wasm32-wasip2/release/mi_app.wasm | head -20
+wasm-tools validate target/wasm32-wasip3/release/mi_app.wasm
+wasm-tools component wit target/wasm32-wasip3/release/mi_app.wasm | head -20
 curl -s localhost:8000/plugins/mi-app | jq '.routes, .doctypes'
 ```

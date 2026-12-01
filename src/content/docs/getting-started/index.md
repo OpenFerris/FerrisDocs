@@ -16,7 +16,7 @@ guardado en la base de datos y visible en el navegador.
 ### 1. Prepara el entorno
 
 Necesitas Rust **1.100.0** (el pin de `rust-toolchain.toml`), los targets
-`wasm32-unknown-unknown` y `wasm32-wasip2`, Bun **1.4.5** para el Desk y una base
+`wasm32-unknown-unknown`, `wasm32-wasip3` y `wasm32-wasip2`, Bun **1.4.5** para el Desk y una base
 de datos. El repositorio trae un dev container con todo eso instalado; fuera de
 él, la instalación es la misma que la de cualquier proyecto Rust, más Bun.
 
@@ -75,7 +75,7 @@ el código: `ferris-server/src/router/` es la tabla de rutas completa y
 - **Operar en producción** → [operaciones](/operaciones/) y
   [features del host](/referencia/host-features/).
 
-:::caution[Estado 0.4.0 (pre-1.0)]
+:::caution[Estado 0.5.0 (pre-1.0)]
 Ferris todavía no es 1.0: hasta esa versión, una **minor** puede cambiar la API
 HTTP o el contrato de apps. Para algo de larga vida, fija un commit o un tag. La
 política completa está en [Versionado](/referencia/versionado/).

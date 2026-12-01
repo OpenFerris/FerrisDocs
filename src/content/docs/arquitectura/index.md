@@ -15,10 +15,10 @@ Datos de versión de esta documentación:
 
 | Dato | Valor |
 |---|---|
-| Ferris | `0.4.0` (pre-1.0) |
+| Ferris | `0.5.0` (pre-1.0) |
 | Toolchain | Rust `1.100.0`, edición 2024 |
 | Crates | 25 (9 en FerrisCore + 16 en FerrisFramework) |
-| Contrato WIT | `ferris:framework@0.4.0` |
+| Contrato WIT | `ferris:framework@0.5.0` |
 | Licencia | MIT |
 
 ## Principios

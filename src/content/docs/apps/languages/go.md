@@ -149,7 +149,8 @@ wasm-tools validate main.wasm
 wasm-tools component wit main.wasm | head -20
 ```
 
-Deben aparecer los imports `ferris:framework/*@0.4.0` y los nueve exports.
+Deben aparecer los imports `ferris:framework/*@0.5.0` y los nueve exports,
+declarados `async func`.
 
 ## Notas
 

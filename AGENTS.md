@@ -255,8 +255,8 @@ result, and anything left unverified or knowingly skipped.
 - [ ] Page in the explicit sidebar, in the correct block.
 - [ ] Internal links absolute and with a trailing slash; no `docs-site/` path.
 - [ ] Examples copyable, with real keys and flags verified against the source.
-- [ ] Facts current: version `0.4.0`, Rust `1.100.0`, 25 crates (9 + 16), WIT
-      `ferris:framework@0.4.0` — and none of them hardcoded in a page.
+- [ ] Facts current: version `0.5.0`, Rust `1.100.0`, 25 crates (9 + 16), WIT
+      `ferris:framework@0.5.0` — and none of them hardcoded in a page.
 - [ ] `npm run check` and `npm run build` pass.
 - [ ] No `node_modules/`, `dist/` or `.astro/` staged.
 - [ ] `git diff` reread.

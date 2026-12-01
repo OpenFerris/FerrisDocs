@@ -7,7 +7,7 @@ El contrato es un fichero WIT con una versión de paquete y un world. Todo lo
 demás —tu lenguaje, tu runtime, tu estructura de proyecto— es indiferente.
 
 ```wit
-package ferris:framework@0.4.0;
+package ferris:framework@0.5.0;
 
 world ferris-app {
     use types.{error, request, stream-event};
@@ -30,15 +30,15 @@ world ferris-app {
     import events;
     import descriptor;
 
-    export describe: func() -> result<descriptor, error>;
-    export handle-request: func(route-id: string, req: request) -> result<response, error>;
-    export doctype-event: func(event: string, doctype: string, name: string, data: string) -> result<_, error>;
-    export handle-stream: func(stream-id: string, chunk: list<u8>) -> result<list<u8>, error>;
-    export handle-stream-event: func(stream-id: string, event: stream-event) -> result<_, error>;
-    export handle-datagram: func(stream-id: string, data: list<u8>, peer: string) -> result<list<u8>, error>;
-    export handle-job: func(job-type: string, payload: string) -> result<string, error>;
-    export ui-asset: func(path: string) -> result<list<u8>, error>;
-    export ui-widget: func(widget: string, params: list<tuple<string, string>>) -> result<string, error>;
+    export describe: async func() -> result<descriptor, error>;
+    export handle-request: async func(route-id: string, req: request) -> result<response, error>;
+    export doctype-event: async func(event: string, doctype: string, name: string, data: string) -> result<_, error>;
+    export handle-stream: async func(stream-id: string, chunk: list<u8>) -> result<list<u8>, error>;
+    export handle-stream-event: async func(stream-id: string, event: stream-event) -> result<_, error>;
+    export handle-datagram: async func(stream-id: string, data: list<u8>, peer: string) -> result<list<u8>, error>;
+    export handle-job: async func(job-type: string, payload: string) -> result<string, error>;
+    export ui-asset: async func(path: string) -> result<list<u8>, error>;
+    export ui-widget: async func(widget: string, params: list<tuple<string, string>>) -> result<string, error>;
 }
 ```
 
@@ -123,6 +123,15 @@ declaración inválida falla `describe()`: no queda una app a medio registrar.
 
 ## Los nueve exports
 
+Los nueve son `async func` desde `0.5.0`. El host conduce cada llamada como una
+tarea concurrente del invitado, así que la implementación puede suspenderse en
+E/S de WASI p3 sin bloquear al worker. Los **imports siguen siendo síncronos** y
+se llaman igual que antes. El tipo de *lift* forma parte del contrato: un export
+con lift síncrono no encaja con la firma y, si bloquea una tarea p3, hace
+*trap*. En Rust, `wit_bindgen::generate!` no lleva `async: true`; el WIT ya
+declara el lift. El recorrido completo —incluido el target WASIp3 y la política
+de hilos— está en [ejecución asíncrona e hilos](/apps/async-y-hilos/).
+
 | Export | Contrato |
 |---|---|
 | `describe` | se llama al cargar; devuelve el `descriptor` |
@@ -196,7 +205,12 @@ Los datagramas entran por `handle-datagram(stream-id, data, peer)`: devuelves lo
 bytes que el host manda al mismo `peer`, o una lista vacía para descartar.
 `streams::describe(id).protocol` dice `udp`, `raw` o `icmp`. `threads` es la única
 capacidad sin función WIT: el guest usa su propio runtime y solo consulta
-`platform::features()`/`grants()`.
+`platform::features()`/`grants()`. Es opt-in y la decide el artefacto, no el
+descriptor: el runtime la trae apagada, el escáner rechaza memoria compartida o
+átomos sin ella y el máximo compartido está topado. **Hoy ningún target de Rust
+produce un componente threaded válido**, así que no es una capacidad
+publicable; el detalle está en
+[asincronía e hilos](/apps/async-y-hilos/#hilos-opt-in-y-decidido-por-el-artefacto).
 
 Los puertos no se configuran por app: `port` `none`/`0` es inferido y
 `streams::describe` lo reporta junto a `local-addr`/`remote-addr`. `dns::serve`
@@ -412,7 +426,7 @@ en [descriptor](/apps/descriptor/).
 ## Compatibilidad
 
 - **Misma versión de paquete.** El host enlaza las interfaces de
-  `ferris:framework@0.4.0`. Un componente compilado contra un paquete
+  `ferris:framework@0.5.0`. Un componente compilado contra un paquete
   incompatible no instancia: los nombres de import y export no coinciden.
   Desde `1.0.0`, un host de la misma major acepta componentes compilados contra
   una versión anterior; mientras Ferris esté en `0.x`, cada minor se trata como
@@ -435,9 +449,9 @@ en [descriptor](/apps/descriptor/).
 wasm-tools component wit mi-app.wasm
 ```
 
-Debe listar los imports de `ferris:framework` con la versión `0.4.0` y los nueve
-exports. Si aparece otro paquete o faltan exports, el componente no es una app de
-Ferris aunque compile.
+Debe listar los imports de `ferris:framework` con la versión `0.5.0` y los nueve
+exports, los nueve con firmas `async`. Si aparece otro paquete o faltan exports,
+el componente no es una app de Ferris aunque compile.
 
 ```bash
 wasm-tools validate mi-app.wasm

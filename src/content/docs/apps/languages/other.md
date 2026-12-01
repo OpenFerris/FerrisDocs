@@ -4,14 +4,24 @@ description: "C, C++, C#, Zig y cualquier toolchain propia: qué debe producir e
 ---
 
 El contrato no exige un lenguaje. Exige un **componente** del world
-`ferris:framework@0.4.0` / `ferris-app`. Si tu toolchain produce uno, sirve.
+`ferris:framework@0.5.0` / `ferris-app`. Si tu toolchain produce uno, sirve.
+
+Una app nueva debería apuntar a **WASI preview 3** (`wasm32-wasip3`), que es el
+target que escribe `ferris new`. Un componente **del contrato `0.5.0`**
+compilado para preview 2 (`wasm32-wasip2`) sigue cargando: el host enlaza las
+dos superficies selectivas a la vez. Un componente contra `0.4.0` no enlaza con
+un host `0.5.0` aunque su target sea válido. La p3 de `wasmtime-wasi` 49 es
+experimental e incompleta; ver
+[asincronía e hilos](/apps/async-y-hilos/).
 
 ## La regla única
 
 El resultado debe:
 
-- exportar las funciones del world `ferris-app`, con sus nombres y firmas;
-- importar `ferris:framework/*` y, si hace falta, WASI preview 2;
+- exportar las funciones del world `ferris-app`, con sus nombres y firmas; los
+  nueve exports son `async func` y deben llevar lift asíncrono;
+- importar `ferris:framework/*` y, si hace falta, WASI preview 3 (o preview 2 en
+  un componente legacy);
 - no importar nada que el host no ofrezca (SQL, sockets propietarios, APIs de
   sistema del host);
 - ser un componente, no un módulo core.
@@ -126,7 +136,11 @@ El host concede un subconjunto de WASI y monta el mundo de la app:
   `config::*`;
 - **sockets**: no. La red sale por `http::send` o `streams::connect`, con la
   política del host;
-- **hilos del sistema**: no cuentes con ellos; diseña llamadas cortas.
+- **hilos del sistema**: opt-in y no publicable. El runtime los trae apagados, el
+  escáner rechaza memoria compartida o átomos sin ellos y ningún target de Rust
+  produce hoy un componente threaded válido. Diseña llamadas cortas y usa
+  `jobs::enqueue` para el trabajo largo. Ver
+  [hilos](/apps/async-y-hilos/#hilos-opt-in-y-decidido-por-el-artefacto).
 
 ## Validación
 
@@ -137,9 +151,9 @@ wasm-tools component wit mi-app.wasm
 
 Criterios de aceptación:
 
-- [ ] el componente importa `ferris:framework/*@0.4.0` y exporta las funciones
+- [ ] el componente importa `ferris:framework/*@0.5.0` y exporta las funciones
       del world `ferris-app`;
-- [ ] los nueve exports existen;
+- [ ] los nueve exports existen y son `async`;
 - [ ] no hay imports fuera del contrato y WASI;
 - [ ] el componente no lee rutas del host distintas de `/world`;
 - [ ] `describe()` responde sin error al cargarlo;

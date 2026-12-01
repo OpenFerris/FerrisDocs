@@ -134,7 +134,7 @@ ferris doctor
 | `Redis` | Solo si `[realtime] enabled`; la cola cae a la base de datos. |
 | `Secret fields` | Clave AEAD y filas cifradas con una clave anterior. |
 | `Migrations` | Estado de las migraciones. |
-| `WASM target` | `wasm32-wasip2` instalado. |
+| `WASM target` | `wasm32-wasip3` instalado (o `wasm32-wasip2` en una instalación legacy). |
 
 ### `ferris info`
 

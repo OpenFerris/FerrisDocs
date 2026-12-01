@@ -43,7 +43,8 @@ Los nombres y la estructura exactos pueden variar entre versiones de `jco`; el
 ## Implementación
 
 El esqueleto ya trae las firmas de los nueve exports. Respétalas: el nombre de la
-función y la forma del valor devuelto los fija el binding, no tu criterio.
+función, la forma del valor devuelto y el lift asíncrono los fija el binding, no
+tu criterio.
 
 ```ts
 export function describe() {
@@ -174,7 +175,14 @@ wasm-tools validate dist/mi-app.wasm
 wasm-tools component wit dist/mi-app.wasm | head -20
 ```
 
-Deben aparecer los imports `ferris:framework/*@0.4.0` y los nueve exports.
+Deben aparecer los imports `ferris:framework/*@0.5.0` y los nueve exports,
+declarados `async func`.
+
+El contrato exige lift asíncrono en los nueve exports. Si tu versión de
+`componentize-js` todavía emite exports síncronos, el componente no enlaza con
+el host; compruébalo con `wasm-tools component wit` antes de publicarlo. Los
+imports siguen siendo síncronos. Ver
+[asincronía e hilos](/apps/async-y-hilos/).
 
 ## Siguiente paso
 

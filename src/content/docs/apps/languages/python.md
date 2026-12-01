@@ -130,7 +130,14 @@ wasm-tools validate app.wasm
 wasm-tools component wit app.wasm | head -20
 ```
 
-Deben aparecer los imports `ferris:framework/*@0.4.0` y los nueve exports.
+Deben aparecer los imports `ferris:framework/*@0.5.0` y los nueve exports,
+declarados `async func`.
+
+El contrato exige lift asíncrono en los nueve exports. Si tu versión de
+`componentize-py` todavía emite exports síncronos, el componente no enlaza con
+el host: compruébalo con `wasm-tools component wit` antes de publicarlo. Los
+imports siguen siendo síncronos. Ver
+[asincronía e hilos](/apps/async-y-hilos/).
 
 ## Limitaciones
 
@@ -154,8 +161,9 @@ Deben aparecer los imports `ferris:framework/*@0.4.0` y los nueve exports.
   mide antes de optimizar; si el cuello es el intérprete, considera Rust o Go.
 - **Tamaño.** El componente incluye CPython. No es un problema para el host, pero
   sí para distribuir por red.
-- **Concurrencia.** No asumas hilos del sistema: diseña para llamadas cortas y
-  encola el trabajo largo con `jobs::enqueue`.
+- **Concurrencia.** No asumas hilos del sistema: están apagados por defecto y no
+  son publicables con el toolchain actual. Diseña para llamadas cortas y encola
+  el trabajo largo con `jobs::enqueue`.
 
 ## Errores comunes
 

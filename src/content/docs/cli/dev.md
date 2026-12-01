@@ -8,6 +8,10 @@ cuando cambian sus fuentes. Debe ejecutarse en un **bench** o dentro de una app
 (con `Cargo.toml` y `wit/ferris.wit`); desde la raíz del bench hay que nombrar la
 app con `--app`, salvo que `apps/` contenga exactamente una.
 
+El contrato del scaffold es `ferris:framework@0.5.0`: los nueve exports son
+`async fn` y el target por defecto, `wasm32-wasip3`. Ver
+[asincronía e hilos](/apps/async-y-hilos/).
+
 ```bash
 ferris dev [--app NAME] [--site NAME] [--host HOST] [--port PORT] [--open]
 ```
@@ -25,9 +29,14 @@ ferris dev [--app NAME] [--site NAME] [--host HOST] [--port PORT] [--open]
 1. Resuelve la app antes de tocar el directorio de trabajo: `--app <name>` (o la
    única app de `apps/`) coloca el proceso en `apps/<app>/`, de modo que el
    build, el watcher y el bundle SPA ven la misma crate.
-2. Compila el componente con `cargo build --target wasm32-wasip2 --profile dev`
-   y lo busca en `target/wasm32-wasip2/debug/<crate>.wasm` (el nombre del crate
-   cambia `-` por `_`).
+2. Compila el componente con `cargo build --target <target> --profile dev` y lo
+   busca en `target/<target>/debug/<crate>.wasm` (el nombre del crate cambia `-`
+   por `_`). `<target>` es `wasm32-wasip3` para una app nueva y
+   `wasm32-wasip2` para una que lo declara en `.cargo/config.toml`; la
+   resolución completa —declaración, pin del toolchain, artefacto existente y
+   defecto— está en [`ferris build`](/cli/build-y-deploy/). El scaffold fija
+   `[profile.dev] opt-level = 1`, así que el perfil de desarrollo compila con
+   una optimización mínima.
 3. Asegura el bundle SPA (`ferris-desk-web/dist`). Si falta, intenta generar los
    artefactos wasm (`scripts/build-wasm.sh`) y lo construye con Bun
    (`bun install --frozen-lockfile` y `bun run build`); el servidor lo sirve en

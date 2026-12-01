@@ -19,8 +19,8 @@ wasm-tools component wit mi-app.wasm
 ```
 
 La segunda orden imprime el world del componente. Debe listar los imports
-`ferris:framework/*@0.4.0` y los nueve exports; si no, el binario no es el que el
-host espera.
+`ferris:framework/*@0.5.0` y los nueve exports, los nueve `async func`; si no, el
+binario no es el que el host espera.
 
 ## Paso 1 — Obtén el contrato
 
@@ -35,7 +35,7 @@ mi-app/
 
 El fichero es la fuente de verdad del contrato. No lo adaptes, no lo recortes y
 no le cambies el `package`: el host enlaza exactamente las interfaces de
-`ferris:framework@0.4.0`.
+`ferris:framework@0.5.0`.
 
 :::caution[No inventes el WIT]
 Un contrato parafraseado produce un componente que compila y no instancia. Si
@@ -62,6 +62,11 @@ enums) y los **stubs** de los exports que debes implementar. Las interfaces que
 importa el world (`types`, `data`, `schema`, `http`, `streams`, `datagrams`,
 `dns`, `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events` y
 `descriptor`) aparecen como funciones y tipos que usas.
+
+Los nueve exports son **`async func`** desde `0.5.0`: impleméntalos en su forma
+asíncrona. Los imports siguen siendo síncronos. El tipo de *lift* lo fija el
+WIT, no una opción del generador; un export síncrono no encaja con el world. Ver
+[asincronía e hilos](/apps/async-y-hilos/).
 
 ## Paso 3 — Implementa `describe()`
 
@@ -147,7 +152,7 @@ fichero será el nombre de la app.
 
 | Lenguaje | Salida típica |
 |---|---|
-| Rust | `target/wasm32-wasip2/release/<crate>.wasm` |
+| Rust | `target/wasm32-wasip3/release/<crate>.wasm` (una app legacy puede seguir en `wasm32-wasip2`) |
 | Python | `app.wasm` (`-o app.wasm`) |
 | JS/TS | `dist/<nombre>.wasm` del proyecto generado |
 | Go | `main.wasm` |
@@ -163,9 +168,9 @@ wasm-tools component wit mi-app.wasm
 
 Criterios de aceptación:
 
-- valida sin errores y la salida importa `ferris:framework/*@0.4.0` (el world
+- valida sin errores y la salida importa `ferris:framework/*@0.5.0` (el world
   sintetizado puede llamarse `root`; lo que importa son las interfaces);
-- están los nueve exports (`describe`, `handle-request`, `doctype-event`,
+- están los nueve exports `async` (`describe`, `handle-request`, `doctype-event`,
   `handle-stream`, `handle-stream-event`, `handle-datagram`, `handle-job`,
   `ui-asset`, `ui-widget`);
 - no hay imports fuera del contrato (WASI permitido, nada de SQL ni sockets).
@@ -238,8 +243,8 @@ ruta declarada o `/api/plugins/<app>/*`.
 
 | Lenguaje | Estructura típica |
 |---|---|
-| Rust (bench) | `apps/<app>/{Cargo.toml,src/lib.rs,wit/ferris.wit}`, `config/ferris.toml`, `sites/` |
-| Rust (`--standalone`) | `Cargo.toml`, `src/lib.rs`, `wit/ferris.wit`, `plugins/` |
+| Rust (bench) | `apps/<app>/{.cargo/config.toml,Cargo.toml,src/lib.rs,wit/ferris.wit}`, `config/ferris.toml`, `sites/` |
+| Rust (`--standalone`) | `.cargo/config.toml`, `Cargo.toml`, `src/lib.rs`, `wit/ferris.wit`, `plugins/` |
 | Python | `mi_app.py`, `wit/ferris.wit`, `app.wasm` |
 | JS/TS | `package.json`, `src/`, `wit/`, `types/`, `dist/` |
 | Go | `go.mod`, `main.go`, `wit/`, `main.wasm` |

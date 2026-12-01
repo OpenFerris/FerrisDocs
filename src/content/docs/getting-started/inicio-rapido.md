@@ -106,7 +106,7 @@ docker compose run --rm --service-ports --workdir /workspace/bench \
 
 Con una sola app bajo `apps/` el flag es opcional; con varias es obligatorio (o
 entras en `apps/<app>/` y ejecutas `ferris dev` allí). El comando compila a
-`wasm32-wasip2`, sirve API, Desk SPA y realtime en el puerto 8000 y recarga la
+`wasm32-wasip3`, sirve API, Desk SPA y realtime en el puerto 8000 y recarga la
 app al cambiar sus fuentes. `--service-ports` publica `8000` y `4321` en el host.
 
 Si `ferris-desk-web/dist` no existe, `ferris dev` construye el bundle con Bun

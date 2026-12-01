@@ -4,7 +4,7 @@ description: Crea un bench con apps/, config/ y sites/, o una app --standalone, 
 ---
 
 `ferris new` genera el esqueleto de una **app Ferris**: un crate `cdylib` que
-compila a `wasm32-wasip2` y se ejecuta como plugin dentro del servidor. Se
+compila a `wasm32-wasip3` y se ejecuta como plugin dentro del servidor. Se
 ejecuta **desde la raíz de un bench** creado con
 [`ferris init`](/cli/init-y-contexto/) y escribe la app en `apps/<nombre>`;
 fuera de un bench exige `--standalone` y crea un proyecto de una sola app.
@@ -21,6 +21,10 @@ ferris new <name> [--into DIR] [--standalone]
 
 `--into` no es el `--dir` global: `--dir` mueve la CLI a un proyecto existente,
 `--into` elige dónde nace el nuevo.
+
+El contrato que copia es `ferris:framework@0.5.0`, con los nueve exports
+`async func`; los imports siguen siendo síncronos. Ver
+[asincronía e hilos](/apps/async-y-hilos/).
 
 ## Reglas del nombre
 
@@ -48,9 +52,9 @@ El directorio de trabajo es la raíz del bench (la que `ferris init` dejó con
 │   └── ferris.toml        # config única (creada por `ferris init`)
 ├── apps/
 │   └── billing/
-│       ├── .cargo/config.toml
+│       ├── .cargo/config.toml    # target = wasm32-wasip3
 │       ├── .gitignore
-│       ├── Cargo.toml
+│       ├── Cargo.toml            # [profile.dev] opt-level = 1
 │       ├── README.md
 │       ├── rust-toolchain.toml
 │       ├── src/lib.rs
@@ -112,23 +116,31 @@ aislada que se sirve sola, no para un bench con varios sitios.
 ## Fichero por fichero
 
 - **`Cargo.toml`** — `crate-type = ["cdylib"]`, dependencia única
-  `wit-bindgen = "0.62"` y una tabla `[workspace]` vacía para que el crate sea
-  independiente del workspace del framework.
-- **`.cargo/config.toml`** — `[build] target = "wasm32-wasip2"`, para que un
-  `cargo build` normal produzca el módulo correcto.
+  `wit-bindgen = "0.62"`, `[profile.dev] opt-level = 1` y una tabla `[workspace]`
+  vacía para que el crate sea independiente del workspace del framework.
+- **`.cargo/config.toml`** — `[build] target = "wasm32-wasip3"`, para que un
+  `cargo build` normal produzca el módulo correcto. Es la declaración que
+  `ferris build` y `ferris dev` respetan: una app anterior a `0.5.0` que diga
+  `wasm32-wasip2` sigue compilando ahí.
 - **`rust-toolchain.toml`** — canal `1.100.0`, componentes `rust-analyzer`,
-  `clippy` y `rustfmt`, y el target `wasm32-wasip2`.
+  `clippy` y `rustfmt`, y los targets `wasm32-wasip3` y `wasm32-wasip2` (el
+  segundo mantiene compilable una app legacy en el mismo checkout).
 - **`wit/ferris.wit`** — copia byte a byte del contrato del host. Si no se
   encuentra el WIT de origen, `ferris new` falla **antes** de crear nada.
 - **`src/lib.rs`** — invitado del mundo `ferris-app`: implementa los nueve
-  exports y declara sus capacidades. El scaffold incluye una ruta HTTP en
-  `/apps/<name>` y un stream WebSocket en `/ws`.
+  exports como `async fn` y declara sus capacidades. El scaffold incluye una ruta
+  HTTP en `/apps/<name>` y un stream WebSocket en `/ws`.
 - **`.gitignore` de la app** — `/target`, `Cargo.lock`, `*.db` y `.env`.
 - **`README.md`** — qué es la app, qué capacidades pide y los comandos del bench.
 
 La creación es atómica: si cualquier paso falla, se borra lo que se creó en esa
 invocación (incluida la configuración, si la escribió este comando) y no se toca
 lo que ya existía. Si el destino ya existe, el comando se niega.
+
+`ferris new` no reescribe una app existente. Una app creada antes de `0.5.0`
+conserva su `target = "wasm32-wasip2"` y sus exports síncronos; para adoptar el
+contrato `0.5.0` hay que actualizar el WIT, recompilar y adaptar los nueve
+exports a `async fn`. El host no cambia el target de una app por su cuenta.
 
 ## Siguiente paso
 
@@ -154,9 +166,10 @@ firmado.
 :::
 
 :::tip Si rustup no tiene el target
-Si `wasm32-wasip2` no está instalado en el toolchain del proyecto, `ferris new`
-lo avisa al terminar. Añádelo con `rustup target add wasm32-wasip2` antes de
-compilar.
+Si `wasm32-wasip3` no está instalado en el toolchain del proyecto, `ferris new`
+lo avisa al terminar. Añádelo con `rustup target add wasm32-wasip3` antes de
+compilar. La superficie p3 de `wasmtime-wasi` 49 es experimental e incompleta;
+ver [asincronía e hilos](/apps/async-y-hilos/).
 :::
 
 ## Qué no hace
