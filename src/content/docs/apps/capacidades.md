@@ -7,6 +7,10 @@ Una **capacidad** es un permiso sobre la app, no sobre una persona. Decide si la
 app puede *llamar* a un import. Después, el host decide además qué filas ve el
 usuario que actúa. Las dos comprobaciones son independientes y ambas obligatorias.
 
+En el contrato `0.4.0` todos los imports son `async func`: las llamadas de los
+ejemplos (`platform::grants()`, `platform::features()`, …) se esperan en el guest
+(`.await` en Rust).
+
 No hay perfiles ni una segunda tabla de aprobación: la concesión efectiva es la
 suma de dos listas.
 
@@ -93,7 +97,7 @@ proceso y los límites. Ninguna de ellas se configura por app en el operador.
 
 ```wit
 // Un datagrama entra con su peer; los bytes devueltos salen al mismo peer.
-export handle-datagram: func(stream-id: string, data: list<u8>, peer: string)
+export handle-datagram: async func(stream-id: string, data: list<u8>, peer: string)
     -> result<list<u8>, error>;
 ```
 

@@ -21,14 +21,23 @@ ferris build [--app NAME] [-p PROFILE] [-o OUT_DIR]
 | `-p`, `--profile <PROFILE>` | `release` | Perfil de cargo. `dev` escribe en `target/.../debug/`. |
 | `-o`, `--out-dir <DIR>` | ninguno | Copia el componente y los assets del proyecto a ese directorio. |
 
+El scaffold de `ferris new` fija `[profile.dev] opt-level = 1`, así que un build
+`--profile dev` no compila el componente sin optimizar. `ferris build` no cambia
+el perfil: usa el que pidas.
+
 El comando resuelve la app y ejecuta:
 
-1. `cargo build --profile <profile>` en `apps/<app>/` (o el directorio actual).
-   El target `wasm32-wasip2` lo pone `.cargo/config.toml` del scaffold.
+1. `cargo build --target <target> --profile <profile>` en `apps/<app>/` (o el
+   directorio actual). El target se elige por este orden: el `[build] target` de
+   `.cargo/config.toml` de la app; un único target de componente en su
+   `rust-toolchain.toml`; un artefacto que ya exista bajo `target/`; y, si no hay
+   nada, `wasm32-wasip3`. Una app anterior a `0.4.0` que declara
+   `wasm32-wasip2` sigue compilando ahí: la declaración manda.
 2. Localiza el módulo compilado en
-   `target/wasm32-wasip2/<carpeta>/<crate>.wasm`. La carpeta es `debug` para el
-   perfil `dev` y el nombre del perfil en el resto de casos; el fichero usa el
-   nombre del crate, así que `mi-app` produce `mi_app.wasm`.
+   `target/<target>/<carpeta>/<crate>.wasm` — `target/wasm32-wasip3/release/…`
+   para una app nueva, `target/wasm32-wasip2/…` para una legacy. La carpeta es
+   `debug` para el perfil `dev` y el nombre del perfil en el resto de casos; el
+   fichero usa el nombre del crate, así que `mi-app` produce `mi_app.wasm`.
 3. Lo pasa por el pipeline de `ferris-wasm` para garantizar que es un
    **componente**, no un módulo básico.
 4. Escribe `plugins/<package>.wasm` dentro de la app, esta vez con el nombre del
@@ -46,6 +55,14 @@ apps/mi-app/
 `plugin.toml` no se reescribe si ya existe, y `world/` conserva lo que ya tenía;
 solo se copian (o reemplazan) los `customizations/*.json` de la app. El paquete
 es exactamente lo que copia `ferris site install-app mi-app --site <site>`.
+
+Una app nueva produce un componente del contrato `ferris:framework@0.4.0` para
+`wasm32-wasip3`; en ese contrato los nueve exports y las 63 funciones importadas
+son `async func`, y los cuerpos de `request`/`response` son `stream<u8>`. El
+build no convierte nada de eso: si el componente declara otro contrato, el host
+no lo instancia. La superficie p3 de `wasmtime-wasi` 49 es experimental e
+incompleta. Una app legacy que declara `wasm32-wasip2` se empaqueta igual, desde
+su propio target. Ver [asincronía e hilos](/apps/async-y-hilos/).
 
 ```bash
 # release, paquete de catálogo bajo apps/
@@ -67,8 +84,9 @@ Con `--out-dir`, además del componente se copian los assets que existan:
 
 No se copia `target/` ni el bundle del Desk (`ferris-desk-web/dist`: lo sirve el
 servidor, no la app). Un binario nativo solo
-se copiaría si existiera, y un crate `cdylib` para `wasm32-wasip2` no lo genera:
-el comando lo dice en vez de inventar un fichero.
+se copiaría si existiera, y un crate `cdylib` para un target de componente
+(`wasm32-wasip3` o `wasm32-wasip2`) no lo genera: el comando lo dice en vez de
+inventar un fichero.
 
 :::note El nombre del plugin es la identidad
 `<package>.wasm` se publica como app `<package>` (el *stem* con guiones). Si

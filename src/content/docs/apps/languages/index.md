@@ -10,7 +10,7 @@ cambia es la herramienta que genera los bindings y empaqueta el `.wasm`.
 
 | Lenguaje | Toolchain | Requisito mínimo | Salida | Runtime embebido |
 |---|---|---|---|---|
-| Rust | `wit-bindgen` 0.62 + Cargo | Rust estable con target `wasm32-wasip2` | `target/wasm32-wasip2/…/<crate>.wasm` | no |
+| Rust | `wit-bindgen` 0.62 + Cargo | Rust estable con target `wasm32-wasip3` | `target/wasm32-wasip3/…/<crate>.wasm` | no |
 | Python | `componentize-py` | Python 3.10+ | `app.wasm` | sí (CPython) |
 | JS/TS | `jco` + `componentize-js` | Node 22.12+ | `dist/<nombre>.wasm` | sí (SpiderMonkey) |
 | Go | `componentize-go` | Go 1.27.1+ | `main.wasm` | sí (runtime de Go) |
@@ -26,7 +26,8 @@ Rust o C puede ser una fracción de eso. Es un intercambio, no un defecto.
 
 - cuando el tamaño y el arranque importan;
 - cuando quieres tipos generados en compilación y cero runtime;
-- cuando ya tienes un proyecto con `cargo` y `wasm32-wasip2`.
+- cuando ya tienes un proyecto con `cargo` y el target `wasm32-wasip3` (una app
+  anterior a `0.4.0` que declare `wasm32-wasip2` sigue compilando ahí).
 
 Es la opción con menos sorpresas en el límite: el compilador conoce el WIT y un
 campo mal escrito no llega a ejecutarse.
@@ -77,10 +78,16 @@ En todos los casos:
 
 1. copias `wit/ferris.wit` y no lo editas;
 2. generas bindings para el world `ferris-app`;
-3. implementas `describe()` y los exports que uses;
+3. implementas `describe()` y los exports que uses, los nueve con lift asíncrono;
 4. produces un componente, no un módulo core;
 5. validas con `wasm-tools validate` y `wasm-tools component wit`;
 6. dejas el fichero en `plugins/<app>.wasm`.
+
+El contrato `0.4.0` declara `async func` los nueve exports **y** las 63 funciones
+importadas: cada llamada al host se espera. Los cuerpos de `request` y `response`
+son `stream<u8>`; el HTTP saliente sigue en `list<u8>`. No es una preferencia del
+lenguaje: el world fija el lift y los tipos. Ver
+[asincronía e hilos](/apps/async-y-hilos/).
 
 ## Cómo elegir por restricciones
 

@@ -19,8 +19,9 @@ wasm-tools component wit mi-app.wasm
 ```
 
 La segunda orden imprime el world del componente. Debe listar los imports
-`ferris:framework/*@0.4.0` y los nueve exports; si no, el binario no es el que el
-host espera.
+`ferris:framework/*@0.4.0` y los nueve exports; los nueve exports y las 63
+funciones importadas son `async func`. Si no, el binario no es el que el host
+espera.
 
 ## Paso 1 — Obtén el contrato
 
@@ -62,6 +63,13 @@ enums) y los **stubs** de los exports que debes implementar. Las interfaces que
 importa el world (`types`, `data`, `schema`, `http`, `streams`, `datagrams`,
 `dns`, `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events` y
 `descriptor`) aparecen como funciones y tipos que usas.
+
+Los nueve exports y las 63 funciones importadas son **`async func`**:
+implementa los exports en su forma asíncrona y espera cada llamada importada
+(`.await` en Rust). El tipo de *lift* lo fija el WIT, no una opción del
+generador; un export síncrono no encaja con el world. El scaffold de Rust activa
+la feature `async-spawn` de `wit-bindgen` para escribir la respuesta en una tarea
+hija. Ver [asincronía e hilos](/apps/async-y-hilos/).
 
 ## Paso 3 — Implementa `describe()`
 
@@ -119,7 +127,15 @@ handle-request(route-id, petición) -> respuesta
   `method:<name>`).
 - `req.path` (el campo `path` de la petición) es lo que sigue al prefijo;
   analízalo tú. Los nombres exactos de los parámetros los fija tu binding.
-- La respuesta lleva `status`, `headers` y `body`.
+- La respuesta lleva `status`, `headers` y `body`, pero `body` es un
+  `stream<u8>`, igual que `req.body`: no es una lista de bytes.
+
+En Rust, el cuerpo entrante se lee con `req.body.collect().await` y el saliente
+se crea con `wit_stream::new::<u8>()`: el writer escribe en
+`wit_bindgen::spawn_local` y el export devuelve el reader de inmediato. Escribir
+todo el cuerpo antes de devolver bloquea la llamada, porque el host no lee el
+stream hasta recibirlo. El patrón completo está en
+[Rust](/apps/languages/rust/#los-cuerpos-son-streams).
 
 Devuelve `404` para lo que no reconozcas. El host respeta tu status y filtra
 solo cabeceras hop-by-hop y las que posee el framework.
@@ -147,7 +163,7 @@ fichero será el nombre de la app.
 
 | Lenguaje | Salida típica |
 |---|---|
-| Rust | `target/wasm32-wasip2/release/<crate>.wasm` |
+| Rust | `target/wasm32-wasip3/release/<crate>.wasm` (una app legacy puede seguir en `wasm32-wasip2`) |
 | Python | `app.wasm` (`-o app.wasm`) |
 | JS/TS | `dist/<nombre>.wasm` del proyecto generado |
 | Go | `main.wasm` |
@@ -165,9 +181,11 @@ Criterios de aceptación:
 
 - valida sin errores y la salida importa `ferris:framework/*@0.4.0` (el world
   sintetizado puede llamarse `root`; lo que importa son las interfaces);
-- están los nueve exports (`describe`, `handle-request`, `doctype-event`,
+- están los nueve exports `async` (`describe`, `handle-request`, `doctype-event`,
   `handle-stream`, `handle-stream-event`, `handle-datagram`, `handle-job`,
-  `ui-asset`, `ui-widget`);
+  `ui-asset`, `ui-widget`) y las 63 funciones importadas también son `async`;
+- los cuerpos de `request` y `response` son `stream<u8>` (el HTTP saliente sigue
+  en `list<u8>`);
 - no hay imports fuera del contrato (WASI permitido, nada de SQL ni sockets).
 
 ## Paso 7 — Cárgalo
@@ -238,8 +256,8 @@ ruta declarada o `/api/plugins/<app>/*`.
 
 | Lenguaje | Estructura típica |
 |---|---|
-| Rust (bench) | `apps/<app>/{Cargo.toml,src/lib.rs,wit/ferris.wit}`, `config/ferris.toml`, `sites/` |
-| Rust (`--standalone`) | `Cargo.toml`, `src/lib.rs`, `wit/ferris.wit`, `plugins/` |
+| Rust (bench) | `apps/<app>/{.cargo/config.toml,Cargo.toml,src/lib.rs,wit/ferris.wit}`, `config/ferris.toml`, `sites/` |
+| Rust (`--standalone`) | `.cargo/config.toml`, `Cargo.toml`, `src/lib.rs`, `wit/ferris.wit`, `plugins/` |
 | Python | `mi_app.py`, `wit/ferris.wit`, `app.wasm` |
 | JS/TS | `package.json`, `src/`, `wit/`, `types/`, `dist/` |
 | Go | `go.mod`, `main.go`, `wit/`, `main.wasm` |

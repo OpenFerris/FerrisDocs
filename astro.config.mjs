@@ -258,6 +258,7 @@ export default defineConfig({
             { label: 'Visión general', link: '/apps/' },
             { label: 'Primeros pasos', slug: 'apps/getting-started' },
             { label: 'El contrato WIT', slug: 'apps/wit' },
+            { label: 'Asincronía e hilos', slug: 'apps/async-y-hilos' },
             { label: 'descriptor y describe()', slug: 'apps/descriptor' },
             { label: 'Capacidades', slug: 'apps/capacidades' },
             { label: 'Ciclo de vida', slug: 'apps/ciclo-de-vida' },

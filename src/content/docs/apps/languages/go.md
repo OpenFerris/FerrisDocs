@@ -95,7 +95,7 @@ func handleRequest(routeID string, req HTTPRequest) (Response, error) {
     return Response{
         Status:  200,
         Headers: [][2]string{{"content-type", "application/json"}},
-        Body:    []byte(`{"ok":true}`),
+        Body:    respuestaStream, // stream<u8> del binding, no []byte
     }, nil
 }
 ```
@@ -103,6 +103,8 @@ func handleRequest(routeID string, req HTTPRequest) (Response, error) {
 Los identificadores (`Descriptor`, `RouteKindHTTP`, `BareName`, …) son
 representativos: el paquete generado puede añadir prefijos o usar constructores.
 No los escribas de memoria; abre el código de `bindings` y copia sus nombres.
+`respuestaStream` también es un marcador: en `0.4.0` los cuerpos de la petición
+y la respuesta son `stream<u8>` y el paquete generado fija su tipo exacto.
 
 ### Un evento
 
@@ -149,7 +151,10 @@ wasm-tools validate main.wasm
 wasm-tools component wit main.wasm | head -20
 ```
 
-Deben aparecer los imports `ferris:framework/*@0.4.0` y los nueve exports.
+Deben aparecer los imports `ferris:framework/*@0.4.0`, los nueve exports y las
+63 funciones importadas, todos declarados `async func`. Los cuerpos de
+`request`/`response` aparecen como `stream<u8>`; el HTTP saliente sigue en
+`list<u8>`.
 
 ## Notas
 
@@ -160,9 +165,10 @@ Deben aparecer los imports `ferris:framework/*@0.4.0` y los nueve exports.
   paquetes.
 - **Tamaño.** El componente incluye el runtime de Go. Un binario de unos pocos MB
   es normal; mide antes de optimizar.
-- **Concurrencia.** Puedes usar goroutines dentro del componente, pero las
-  llamadas del host son síncronas y tienen un presupuesto de CPU: no dejes trabajo
-  indefinido en segundo plano. Encola jobs con `jobs::enqueue`.
+- **Concurrencia.** Puedes usar goroutines dentro del componente, pero los
+  exports y las importaciones son `async` y cada llamada tiene un presupuesto de
+  CPU: no dejes trabajo indefinido en segundo plano. Encola jobs con
+  `jobs::enqueue`.
 - **`go mod tidy` no es opcional.** El primer build tras `bindings` falla si no
   se resolvieron las dependencias generadas.
 

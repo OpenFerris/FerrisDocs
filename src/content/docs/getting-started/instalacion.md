@@ -33,7 +33,8 @@ etapa `oven/bun:1.4.5-slim`. Sobre esa base instala:
 | `rustc` y `cargo` | **1.100.0** (pin de `rust-toolchain.toml`) | Compilar el workspace y la CLI |
 | Bun | **1.4.5** | Dependencias, typecheck, tests y build del Desk; scripts del repo |
 | Target | `wasm32-unknown-unknown` | `pkg/*.wasm` del Desk (`form` y `list`) |
-| Target | `wasm32-wasip2` | Componente de app que hospeda `ferris dev` |
+| Target | `wasm32-wasip3` | Componente de app que hospeda `ferris dev` (nuevo en 0.4.0) |
+| Target | `wasm32-wasip2` | Componente legacy de una app anterior a 0.4.0 |
 | `wasm-bindgen` | **0.2.130** | Generar el glue JS de `pkg/*.wasm` |
 | `wasm-tools` | 1.263.0 | Componentizar el módulo wasm de la app |
 | Sistema | `build-essential`, `pkg-config`, `libsqlite3-dev`, `libssl-dev`, `sqlite3` | Enlazar el workspace |
@@ -102,8 +103,9 @@ docker compose run --rm ferris bash -lc \
   'wasm-bindgen --version && wasm-tools --version'
 ```
 
-La primera orden debe listar `wasm32-unknown-unknown` y `wasm32-wasip2`. La
-segunda debe responder con `wasm-bindgen 0.2.130` y la versión de `wasm-tools`.
+La primera orden debe listar `wasm32-unknown-unknown`, `wasm32-wasip3` y
+`wasm32-wasip2`. La segunda debe responder con `wasm-bindgen 0.2.130` y la
+versión de `wasm-tools`.
 
 :::tip[Un alias para no repetir]
 ```bash
@@ -183,7 +185,7 @@ puedes usarlo, necesitas reproducir la imagen a mano:
 ```bash
 rustup toolchain install 1.100.0 --profile minimal \
   --component rustfmt clippy rust-analyzer \
-  --target wasm32-unknown-unknown wasm32-wasip2
+  --target wasm32-unknown-unknown wasm32-wasip3 wasm32-wasip2
 cargo install wasm-bindgen-cli --version 0.2.130 --locked
 cargo install wasm-tools --version 1.263.0 --locked
 ```

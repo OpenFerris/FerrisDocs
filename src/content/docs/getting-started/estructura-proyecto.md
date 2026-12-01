@@ -18,7 +18,7 @@ bench/
 ├── apps/
 │   └── billing/
 │       ├── .cargo/
-│       │   └── config.toml  # target = "wasm32-wasip2"
+│       │   └── config.toml  # target = "wasm32-wasip3"
 │       ├── .gitignore
 │       ├── Cargo.toml       # crate cdylib, solo wit-bindgen
 │       ├── README.md
@@ -76,15 +76,19 @@ lleva ficheros y secretos: nada de eso pertenece al repositorio.
 
 ### La app
 
-`Cargo.toml` declara `crate-type = ["cdylib"]`, la dependencia `wit-bindgen` y un
-`[workspace]` vacío para que la crate sea independiente. `.cargo/config.toml`
-fija `wasm32-wasip2`, así que un `cargo build` normal produce el módulo core que
-el framework envuelve en un componente. El `rust-toolchain.toml` del scaffold
-fija **1.100.0**.
+`Cargo.toml` declara `crate-type = ["cdylib"]`, `wit-bindgen` con la feature
+`async-spawn` y un `[workspace]` vacío para que la crate sea independiente.
+`.cargo/config.toml`
+fija `wasm32-wasip3`, así que un `cargo build` normal produce el módulo core que
+el framework envuelve en un componente; una app anterior a `0.4.0` que declare
+`wasm32-wasip2` sigue compilando ahí. El `rust-toolchain.toml` del scaffold fija
+**1.100.0** y los targets `wasm32-wasip3` y `wasm32-wasip2`.
 
 `src/lib.rs` implementa el mundo `ferris-app`. Los exports son `describe`,
 `handle_request`, `doctype_event`, `handle_stream`, `handle_stream_event`,
-`handle_datagram`, `handle_job`, `ui_asset` y `ui_widget`. `describe()` declara
+`handle_datagram`, `handle_job`, `ui_asset` y `ui_widget`, todos `async fn` desde
+el contrato `0.4.0`; las 63 funciones importadas también son `async` y los
+cuerpos de `request`/`response` son `stream<u8>`. `describe()` declara
 capacidades, rutas y DocTypes; no hay `main` ni acceso directo a la base de
 datos.
 
@@ -113,7 +117,8 @@ apps/billing/
 
 - `plugins/billing.wasm` es el artefacto plano del build (el que usa un
   `--standalone`); `ferris dev` compila y carga directamente desde
-  `target/wasm32-wasip2/debug/`, sin pasar por él.
+  `target/wasm32-wasip3/debug/` (o `target/wasm32-wasip2/debug/` en una app
+  legacy), sin pasar por él.
 - `billing.wasm` + `plugin.toml` + `world/` forman el paquete que
   `ferris site install-app` copia. `plugin.toml` y `world/` existentes **no** se
   sobrescriben: el manifest guarda la versión y el operador puede haberlos

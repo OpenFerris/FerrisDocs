@@ -5,7 +5,17 @@ description: Comandos exactos por toolchain para producir un componente del worl
 
 El host solo acepta un **componente WebAssembly** cuyo world sea
 `ferris:framework@0.4.0` / `ferris-app`. Un módulo core, un binario nativo o un
-componente de otro world no instancian.
+componente de otro world no instancian. En el contrato `0.4.0` las 63 funciones
+importadas y los nueve exports son `async func`, y los cuerpos de la petición y
+la respuesta de la app son `stream<u8>`; el HTTP saliente sigue en `list<u8>`.
+
+Una app nueva compila para **`wasm32-wasip3`** (WASI preview 3). Una app creada
+antes de `0.4.0` que declara `wasm32-wasip2` en su `.cargo/config.toml` sigue
+compilando en ese target: la declaración de la app manda. El host enlaza a la vez
+las superficies selectivas de preview 2 y preview 3, así que un componente del
+contrato `0.4.0` puede venir de cualquiera de los dos. La superficie p3 de
+`wasmtime-wasi` 49 es experimental e incompleta;
+ver [asincronía e hilos](/apps/async-y-hilos/).
 
 Elige tu toolchain; el resto del recorrido es idéntico.
 
@@ -13,7 +23,7 @@ Elige tu toolchain; el resto del recorrido es idéntico.
 
 | Lenguaje | Herramienta | Comando de build | Salida |
 |---|---|---|---|
-| Rust | `wit-bindgen` 0.62 | `cargo build --target wasm32-wasip2 --release` | `target/wasm32-wasip2/release/<crate>.wasm` |
+| Rust | `wit-bindgen` 0.62 | `cargo build --target wasm32-wasip3 --release` | `target/wasm32-wasip3/release/<crate>.wasm` |
 | Python 3.10+ | `componentize-py` | `componentize-py … componentize` | `app.wasm` |
 | JS/TS | `jco` + `componentize-js` | `npm run build` | el `.wasm` del proyecto |
 | Go 1.27.1+ | `componentize-go` | `componentize-go --world ferris-app build` | `main.wasm` |
@@ -22,30 +32,53 @@ Elige tu toolchain; el resto del recorrido es idéntico.
 ## Rust
 
 `wit-bindgen = "0.62"` genera los tipos y el trait de exports del world. El crate
-es un `cdylib` para `wasm32-wasip2`:
+es un `cdylib` para `wasm32-wasip3`:
 
 ```toml
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-wit-bindgen = "0.62"
+wit-bindgen = { version = "0.62", features = ["async-spawn"] }
 ```
+
+La feature `async-spawn` aporta `wit_bindgen::spawn_local`, necesario para
+escribir un cuerpo de respuesta en una tarea hija. Sin ella, el guest no puede
+devolver un `stream<u8>` sin bloquearse.
 
 ```bash
-cargo build --target wasm32-wasip2 --release
+cargo build --target wasm32-wasip3 --release
 ```
 
-Salida: `target/wasm32-wasip2/release/<nombre_del_crate>.wasm`. El nombre del
+Salida: `target/wasm32-wasip3/release/<nombre_del_crate>.wasm`. El nombre del
 crate usa guiones bajos donde el paquete usa guiones (`mi-app` →
 `mi_app.wasm`); el nombre de la **app** es el que le des al publicarlo. En perfil
 de desarrollo la ruta es `debug/`.
+
+Una app anterior a `0.4.0` que declara `wasm32-wasip2` conserva su ruta
+`target/wasm32-wasip2/…` y sigue compilando ahí. Los nueve exports deben ser
+`async`: el trait `Guest` los declara `async fn` y una firma síncrona no cumple
+el world.
 
 `ferris build --app <name>` hace lo mismo, escribe
 `apps/<name>/plugins/<paquete>.wasm` y el paquete de catálogo
 `apps/<name>/<paquete>.wasm` con `plugin.toml`, `world/` y `assets/`. En un
 `--standalone` todo queda en `plugins/`. Guía completa:
 [Rust](/apps/languages/rust/).
+
+### Cuerpos en stream
+
+`types.request.body` y `types.response.body` son `stream<u8>`. El guest lee el
+cuerpo entrante (`req.body.collect().await`) y devuelve un stream creado con
+`wit_stream::new::<u8>()`; el writer escribe desde `wit_bindgen::spawn_local` y
+el export retorna el reader. Escribir todo el cuerpo antes de devolver bloquea
+la llamada, porque el host no lee el stream hasta que el export termina.
+
+El host todavía bufferiza en el límite: el servidor lee la petición antes de
+entregarla y drena la respuesta a un `Vec<u8>` dentro del lock de la instancia
+antes de responder. Los streams están en el contrato, pero no son zero-copy ni
+un reenvío en vivo. Detalle en
+[asincronía e hilos](/apps/async-y-hilos/).
 
 ## Python 3.10+
 
@@ -146,8 +179,10 @@ wasm-tools component wit mi-app.wasm
 
 La primera comprueba la estructura del componente. La segunda imprime su world:
 debe listar los imports de `ferris:framework` con la versión `0.4.0` y los nueve
-exports. El world sintetizado puede llamarse `root`; el nombre del world no es lo
-que se valida, sino las interfaces y las firmas.
+exports; tanto los nueve exports como las 63 funciones importadas aparecen
+declarados `async func`, y `request.body`/`response.body` como `stream<u8>`. El
+world sintetizado puede llamarse `root`; el nombre del world no es lo que se
+valida, sino las interfaces y las firmas.
 
 ```bash
 # ¿es un componente y no un módulo core?
@@ -160,7 +195,10 @@ Antes de publicar el fichero:
 
 - [ ] `wasm-tools validate` termina sin error.
 - [ ] `wasm-tools component wit` muestra los imports `ferris:framework/*@0.4.0`
-      y los nueve exports del contrato.
+      y los nueve exports del contrato, todos `async`; las 63 funciones
+      importadas también son `async`.
+- [ ] `request.body` y `response.body` son `stream<u8>` en el WIT del
+      componente (el HTTP saliente sigue en `list<u8>`).
 - [ ] están `describe`, `handle-request`, `doctype-event`, `handle-stream`,
       `handle-stream-event`, `handle-datagram`, `handle-job`, `ui-asset` y
       `ui-widget` (los que no uses pueden devolver un error tipado, pero deben

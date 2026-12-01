@@ -26,8 +26,9 @@ rust:1.100.0-bookworm      ──►  base + sistema + toolchain + Bun
 2. **Etapa final.** Parte de `rust:1.100.0-bookworm`, que ya trae `rustup` y el
    toolchain **1.100.0**. Añade `build-essential`, `ca-certificates`, `curl`,
    `git`, `libsqlite3-dev`, `libssl-dev`, `pkg-config` y `sqlite3`.
-3. **Targets.** `rustup target add wasm32-unknown-unknown wasm32-wasip2`: el
-   primero produce `pkg/desk_{form,list}.wasm`, el segundo el componente de app.
+3. **Targets.** `rustup target add wasm32-unknown-unknown wasm32-wasip3 wasm32-wasip2`:
+   el primero produce `pkg/desk_{form,list}.wasm`, `wasm32-wasip3` es el
+   componente de app nuevo y `wasm32-wasip2` mantiene compilable una app legacy.
 4. **Herramientas.** `wasm-bindgen-cli` **0.2.130** y `wasm-tools` **1.263.0**,
    instalados con `--locked` en `/usr/local/cargo/bin`, fuera del workspace y
    congelados en la capa de la imagen.

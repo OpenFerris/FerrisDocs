@@ -43,10 +43,11 @@ Los nombres y la estructura exactos pueden variar entre versiones de `jco`; el
 ## Implementación
 
 El esqueleto ya trae las firmas de los nueve exports. Respétalas: el nombre de la
-función y la forma del valor devuelto los fija el binding, no tu criterio.
+función, la forma del valor devuelto y el lift asíncrono los fija el binding, no
+tu criterio.
 
 ```ts
-export function describe() {
+export async function describe() {
   return {
     capabilities: [],
     declarations: [
@@ -86,20 +87,28 @@ variante que no uses no se declara. `version` es opcional.
 ### Un handler
 
 ```ts
-export function handleRequest(routeId: string, req: HttpRequest) {
+export async function handleRequest(routeId: string, req: HttpRequest) {
   if (routeId !== "api") {
-    return { status: 404, headers: [], body: new Uint8Array() };
+    return { status: 404, headers: [], body: emptyStream };
   }
+  // `req.body` es un stream<u8>: léelo antes de responder.
+  // `body` también es un stream; un Uint8Array ya no es un cuerpo válido.
   return {
     status: 200,
     headers: [["content-type", "application/json"]],
-    body: new TextEncoder().encode('{"ok":true}'),
+    body: responseStream,
   };
 }
 ```
 
-En el componente, `list<u8>` es un `Uint8Array`. `req.path` es lo que sigue al
-prefijo y `req.query` llega sin `?`.
+`emptyStream` y `responseStream` son marcadores: el binding de `stream<u8>` de
+`componentize-js` fija el tipo exacto y el constructor. En el componente,
+`list<u8>` (por ejemplo el cuerpo de `http.send`) sigue siendo un `Uint8Array`;
+`req.path` es lo que sigue al prefijo y `req.query` llega sin `?`.
+
+Los nueve exports y las 63 funciones importadas son `async`: declara los
+exports como `async function` y espera cada llamada al host con `await`. El HTTP
+saliente conserva cuerpos `list<u8>`.
 
 El binding representa un `result` como una unión etiquetada: el fallo se
 devuelve con la rama `err` y el variante `error` correspondiente. La forma exacta
@@ -109,7 +118,7 @@ antes de escribirla a mano.
 ### Un evento
 
 ```ts
-export function doctypeEvent(event: string, doctype: string, name: string, data: string) {
+export async function doctypeEvent(event: string, doctype: string, name: string, data: string) {
   if (event === "validate" && doctype === "Nota") {
     const doc = JSON.parse(data);
     if (!String(doc.titulo ?? "").trim()) {
@@ -174,7 +183,13 @@ wasm-tools validate dist/mi-app.wasm
 wasm-tools component wit dist/mi-app.wasm | head -20
 ```
 
-Deben aparecer los imports `ferris:framework/*@0.4.0` y los nueve exports.
+Deben aparecer los imports `ferris:framework/*@0.4.0` y los nueve exports,
+declarados `async func`.
+
+El contrato exige lift asíncrono en los nueve exports y en las 63 funciones
+importadas. Si tu versión de `componentize-js` todavía emite firmas síncronas,
+el componente no enlaza con el host; compruébalo con `wasm-tools component wit`
+antes de publicarlo. Ver [asincronía e hilos](/apps/async-y-hilos/).
 
 ## Siguiente paso
 

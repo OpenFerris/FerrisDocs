@@ -7,7 +7,7 @@ Cuando un documento cambia, el host recorre sus puntos de ciclo de vida y
 reenvía cada punto emitido a la app que declaró ese DocType:
 
 ```wit
-export doctype-event: func(
+export doctype-event: async func(
     event: string,
     doctype: string,
     name: string,
@@ -73,7 +73,9 @@ Dos consecuencias que suelen sorprender:
 Los diez puntos que abortan (`before-naming`, `before-validate`, `validate`,
 `before-insert`, `before-save`, `before-submit`, `before-cancel`,
 `before-update-after-submit`, `before-delete`, `before-rename`)
-se entregan **en línea**: tu app decide antes de que la fila se escriba.
+se entregan **en línea**: tu app decide antes de que la fila se escriba. «En
+línea» describe el orden, no la firma: `doctype-event` es `async func` y el host
+lo espera; un `error` devuelto aborta la escritura.
 
 Los demás observan una escritura que ya ocurrió. Si la instancia está ocupada, el
 host los encola y los entrega cuando queda libre, para que una petición lenta no

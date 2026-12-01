@@ -33,7 +33,7 @@ El número describe **compatibilidad**, no cantidad de cambios:
 | Corrección, rendimiento, documentación, refactor interno | `0.4.0` → `0.4.1` | Ninguno: el WIT no cambia |
 | Nueva capacidad del WIT, compatible hacia atrás (desde 1.0.0) | `1.0.0` → `1.1.0` | La app sigue instanciando; puede ignorar lo nuevo |
 | Ruptura (desde 1.0.0) | `1.1.0` → `2.0.0` | La app debe recompilarse y adaptarse |
-| Cualquier cambio mientras Ferris sea `0.x` | `0.4.0` → `0.5.0` | Pre-1.0: puede romper; fija un tag |
+| Cualquier cambio mientras Ferris sea `0.x` | `0.4.0` → siguiente minor | Pre-1.0: puede romper; fija un tag |
 
 En otras palabras:
 

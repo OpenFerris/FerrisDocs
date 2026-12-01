@@ -16,7 +16,7 @@ guardado en la base de datos y visible en el navegador.
 ### 1. Prepara el entorno
 
 Necesitas Rust **1.100.0** (el pin de `rust-toolchain.toml`), los targets
-`wasm32-unknown-unknown` y `wasm32-wasip2`, Bun **1.4.5** para el Desk y una base
+`wasm32-unknown-unknown`, `wasm32-wasip3` y `wasm32-wasip2`, Bun **1.4.5** para el Desk y una base
 de datos. El repositorio trae un dev container con todo eso instalado; fuera de
 él, la instalación es la misma que la de cualquier proyecto Rust, más Bun.
 

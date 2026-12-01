@@ -49,7 +49,7 @@ Ejecuta doce comprobaciones, en este orden, y devuelve un informe con `✓ PASS`
 | `Redis` | no | Se salta como “not required: realtime is disabled”. Con realtime activo, hace `PING`. |
 | `Secret fields` | no | Busca valores almacenados en campos `Secret` que no sean sobres cifrados (los anteriores al cifrado). |
 | `Migrations` | no | Cuenta ficheros en `migrations/`; los subdirectorios son espacios de nombres, no migraciones. |
-| `WASM target` | no | `rustup target list --installed` contiene `wasm32-wasip2`, `wasm32-wasip1` o `wasm32-unknown-unknown`. |
+| `WASM target` | no | `rustup target list --installed` contiene `wasm32-wasip3`, `wasm32-wasip2`, `wasm32-wasip1` o `wasm32-unknown-unknown`. El mensaje nombra el que encontró; `wasm32-wasip3` es el que escribe `ferris new`. |
 
 La **matriz de features** se imprime siempre, coincida o no, porque es la
 respuesta a “¿por qué `serve` se negó a arrancar?”. Un *mismatch* es crítico: el

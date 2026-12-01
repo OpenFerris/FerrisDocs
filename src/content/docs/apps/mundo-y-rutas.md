@@ -197,7 +197,9 @@ Hay **una entrada por app**: una recarga reemplaza la suya, no apila otra. Un
 resultado = data::call("files.list", params_json)
 ```
 
-Ejecuta el handler inmediatamente por debajo del tuyo. Reglas:
+`data::call` es un import asíncrono como los demás: en Rust se escribe
+`data::call("files.list", params_json).await`. Ejecuta el handler inmediatamente
+por debajo del tuyo. Reglas:
 
 - el ámbito es el **llamante**: un método que la app no sobrescribe responde
   `permission-denied`;
