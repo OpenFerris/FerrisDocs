@@ -71,10 +71,10 @@ fieldtype al compilar: `type = "Dat"` no compila.
 ## Camino 2: `describe()` de una app
 
 El scaffold de `ferris new` declara tres campos con nombre y deja que el host
-infiera el fieldtype:
+infiera el fieldtype; la entrada va en la lista `declarations` de `describe():`
 
 ```rust
-doctypes: vec![descriptor::Doctype {
+descriptor::Declaration::Doctype(descriptor_data::Doctype {
     name: "Task".to_string(),
     is_submittable: false, is_single: false,
     allow_submit: false, allow_cancel: false, allow_amend: false,
@@ -82,19 +82,19 @@ doctypes: vec![descriptor::Doctype {
     allow_rename: false,
     in_calendar: false, in_kanban: false, in_gantt: false,
     in_tree_view: false, in_report_view: false,
-    view: descriptor::DocView::Form,
+    view: descriptor_ui::DocView::Form,
     fields: vec![
-        descriptor::Field::Name("subject".to_string()),
-        descriptor::Field::Name("status".to_string()),
-        descriptor::Field::Name("due_date".to_string()),
+        descriptor_data::Field::Name("subject".to_string()),
+        descriptor_data::Field::Name("status".to_string()),
+        descriptor_data::Field::Name("due_date".to_string()),
     ],
     indexes: Vec::new(),
     list_default_order: None,
-}],
+})
 ```
 
 Para controlar tipo, obligatoriedad, opciones o columna de lista, usa
-`descriptor::Field::Config(descriptor::FieldConfig { … })` con `fieldtype`
+`descriptor_data::Field::Config(descriptor_data::FieldConfig { … })` con `fieldtype`
 (`"Data"`, `"Select"`, `"Date"`, …), `reqd`, `options`, `in_list_view` y el
 resto de knobs del record `field-config` del WIT.
 

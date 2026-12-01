@@ -212,7 +212,7 @@ ni preview; el editor es el formulario genérico); Print como motor + formatos,
 preview y render + visor simple (sin builder ni `Letterhead`); Email como API
 `/api/email/*` sobre los DocTypes (sin inbox ni composer). Una app WASM extiende
 u sobrescribe **métodos publicados** (`descriptor.method.overrides` +
-`data::call-method`); no duplica la superficie nativa, y sin `overrides` falla
+`data::call`); no duplica la superficie nativa, y sin `overrides` falla
 al cargar.
 
 ## Qué sigue siendo framework

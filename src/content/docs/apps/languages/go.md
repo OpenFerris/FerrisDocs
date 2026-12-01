@@ -57,37 +57,34 @@ build falla con módulos que faltan, no con un error del contrato.
 
 El world tiene nueve exports. El paquete generado define dónde se registra cada
 uno; el esqueleto que produce `bindings` es la referencia para los nombres
-exactos de tipos y campos.
+exactos de tipos y campos de cada `declaration`.
 
 ```go
 package main
 
-// Forma del descriptor: los campos son los del WIT.
-// Las listas obligatorias van siempre, aunque estén vacías.
+// Forma del descriptor: capabilities, declarations y version.
+// Cada declaration es una variante del WIT; solo declaras lo que usas.
 func describe() (Descriptor, error) {
     return Descriptor{
         Capabilities: []Capability{},
-        Routes: []Route{{
-            ID:     "api",
-            Method: "*",
-            Path:   "/notas",
-            Kind:   RouteKindHTTP,
-            Auth:   RouteAuthSession,
-        }},
-        AuthMode: RouteAuthSession,
-        Doctypes: []Doctype{{
-            Name:         "Nota",
-            AllowDelete:  true,
-            AllowCopy:    true,
-            AllowPrint:   true,
-            Fields:       []Field{BareName("titulo"), BareName("cuerpo")},
-            Indexes:      []Index{},
-        }},
-        Themes:        []Theme{},
-        Folders:       []Folder{},
-        Workspaces:    []Workspace{},
-        Methods:       []Method{},
-        PluginVersion: "0.1.0",
+        Declarations: []Declaration{
+            Route(Route{
+                ID:     "api",
+                Method: "*",
+                Path:   "/notas",
+                Kind:   RouteKindHTTP,
+                Auth:   RouteAuthSession,
+            }),
+            Doctype(Doctype{
+                Name:        "Nota",
+                AllowDelete: true,
+                AllowCopy:   true,
+                AllowPrint:  true,
+                Fields:      []Field{BareName("titulo"), BareName("cuerpo")},
+                Indexes:     []Index{},
+            }),
+        },
+        Version: "0.1.0",
     }, nil
 }
 
@@ -165,7 +162,7 @@ Deben aparecer los imports `ferris:framework/*@0.4.0` y los nueve exports.
   es normal; mide antes de optimizar.
 - **Concurrencia.** Puedes usar goroutines dentro del componente, pero las
   llamadas del host son síncronas y tienen un presupuesto de CPU: no dejes trabajo
-  indefinido en segundo plano. Encola jobs con `platform::enqueue-job`.
+  indefinido en segundo plano. Encola jobs con `jobs::enqueue`.
 - **`go mod tidy` no es opcional.** El primer build tras `bindings` falla si no
   se resolvieron las dependencias generadas.
 

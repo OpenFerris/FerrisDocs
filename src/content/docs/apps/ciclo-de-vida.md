@@ -16,7 +16,7 @@ export doctype-event: func(
 ```
 
 `data` es el documento en JSON canónico (claves ordenadas), la misma forma que
-devuelve `data::get-docs`. `name` puede ser la cadena vacía en los puntos
+devuelve `data::get`. `name` puede ser la cadena vacía en los puntos
 anteriores al naming.
 
 ## Los 20 eventos
@@ -121,7 +121,7 @@ enum write-disposition {
 ```
 
 ```text
-data::write-doc({
+data::write({
     kind: upsert,
     doctype: "Nota",
     name: none,
@@ -133,13 +133,13 @@ data::write-doc({
 `silent` no desactiva los eventos de otras apps ni los del host: solo evita que
 **esta** app vuelva a entrar en su propio evento. Es la salida explícita del
 bucle, no un atajo para saltarse la validación de otros. Se honra en `create`,
-`update`, `upsert` y `delete` de `data::write-doc` y en cada op de
-`data::apply-ops`.
+`update`, `upsert` y `delete` de `data::write` y en cada op de
+`data::apply`.
 
 ## Cuando un `before-*` no puede ejecutarse
 
 Si la escritura nace **dentro** de una llamada de tu propia app (por ejemplo, un
-`data::write-doc` durante `handle-request`), la instancia única no puede
+`data::write` durante `handle-request`), la instancia única no puede
 reentrar. El host **rechaza** la escritura con un `validation-failed` (422) que
 nombra el punto que no pudo ejecutar y te recuerda la salida explícita:
 `write-disposition: silent`.
@@ -160,7 +160,7 @@ log con la app, el DocType y el nombre.
 - No devuelvas éxito desde un validador que no valida: el host lo trata como
   aprobación.
 - No uses `doctype-event` para trabajo largo. Encola un job con
-  `platform::enqueue-job` y responde: el presupuesto de CPU por llamada es finito.
+  `jobs::enqueue` y responde: el presupuesto de CPU por llamada es finito.
 - No supongas que una clave ausente llega como `null`; ausente significa «no está
   en el documento».
 - No escribas el mismo DocType desde su propio `after-save` con

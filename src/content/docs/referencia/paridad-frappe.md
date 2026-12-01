@@ -56,12 +56,12 @@ renderizado en servidor del Desk.
 | ID | Característica de Frappe | Estado | Dónde / nota |
 |---|---|---|---|
 | B1 | Métodos de controlador invocables sobre el documento | Implementado | `POST /api/method/run_doc_method` carga el documento con los permisos del llamante y ejecuta un método registrado sobre él. |
-| B2 | Hooks de controlador | Implementado | 20 puntos del motor; `BeforeInsert` corre antes de validar, el submit ejecuta `validate`/`OnUpdate`/`OnChange`, `AfterDelete` sigue a `OnTrash` y `apply-ops` emite ambos al borrar. `autoname` se cubre con `BeforeNaming` y `db_insert`/`db_update` no aplican: el motor es el dueño de la fila. |
-| B3 | Crear/cargar/insert/as_dict/campos estándar | Implementado | `POST/GET /api/resource`, `/api/single`, `write-doc`/`get-docs`; el documento reconstruido expone los campos de sistema. |
+| B2 | Hooks de controlador | Implementado | 20 puntos del motor; `BeforeInsert` corre antes de validar, el submit ejecuta `validate`/`OnUpdate`/`OnChange`, `AfterDelete` sigue a `OnTrash` y `data.apply` emite ambos al borrar. `autoname` se cubre con `BeforeNaming` y `db_insert`/`db_update` no aplican: el motor es el dueño de la fila. |
+| B3 | Crear/cargar/insert/as_dict/campos estándar | Implementado | `POST/GET /api/resource`, `/api/single`, `data.write`/`data.get`; el documento reconstruido expone los campos de sistema. |
 | B4 | ORM y API de documento (`save`, `submit`, `cancel`, `rename`, `delete`, `db_set`, `get_doc`) | Implementado | CRUD REST, ciclo de vida, `PATCH /api/resource/{doctype}/{name}` como `db_set`, lista, agregado y `rename`. |
 | B5 | Anotaciones de tipo generadas | Implementado | `bindings/` lo genera `ts-rs` y `ferris generate typescript` emite interfaces de los DocTypes compilados. No hay controlador Python que anotar; un DocType de runtime usa el formulario genérico y el contrato dinámico. |
 | B6 | Client Script / Server Script | Implementado | Server Script Rhai en hooks y `/api/method/script.<name>`; Client Script con `on/off/abort` y eventos `validate`, `before_save`, `after_save` y `refresh`. |
-| B7 | Document API REST/WASM (CRUD, lista, count, aggregate, rename, docstatus) | Implementado | Cobertura REST completa, 14/14 funciones `data`, `apply-ops` en una transacción y `write-disposition.silent` respetado en create/update/upsert/delete. |
+| B7 | Document API REST/WASM (CRUD, lista, count, aggregate, rename, docstatus) | Implementado | Cobertura REST completa, 14/14 funciones `data`, `data.apply` en una transacción y `write-disposition.silent` respetado en create/update/upsert/delete. |
 
 ## C. Usuarios y permisos
 
@@ -105,7 +105,7 @@ renderizado en servidor del Desk.
 | ID | Característica de Frappe | Estado | Dónde / nota |
 |---|---|---|---|
 | E1 | Realtime pub/sub | Implementado | socket.io en `/socket.io` y SSE en `/events`; el Desk consume SSE para notificaciones y el backend emite los eventos de documento. |
-| E2 | Background jobs / workers / scheduler | Implementado | Cola con reintentos, dead-letter y timeout; roles `worker`/`scheduler` y `platform.enqueue-job`/`schedule` para apps. |
+| E2 | Background jobs / workers / scheduler | Implementado | Cola con reintentos, dead-letter y timeout; roles `worker`/`scheduler` y `jobs.enqueue`/`jobs.schedule` para apps. |
 | E3 | Email envío/recepción/vinculación | Implementado | Envío SMTP con cola, IMAP entrante, plantillas, `reference_doctype`/`reference_name` y adjuntos; la `Communication` se archiva bajo el documento. Sin inbox/composer propios: es app WASM. |
 | E4 | Printing Jinja/Typst/PDF/builder | Implementado | Motor MiniJinja→Typst, formatos, preview y render. El builder visual es app WASM; el core edita la fila `Print Format`. |
 | E5 | Sites/multitenancy/resolución por Host | Implementado | `ferris site *`, `serve --site/--all-sites`, resolución por `Host`, `X-Frappe-Site-Name`, `currentsite.txt` y `default_site`. |
@@ -117,10 +117,10 @@ renderizado en servidor del Desk.
 | E11 | Architecture/bench init | Implementado | `ferris init/serve/dev` y `compose.yaml`; no hay virtualenv ni Redis propio del bench, se usan servicios externos. |
 | E12 | Multi-tenant por puerto | **N/A** | Frappe lo usa para servir versiones distintas en puertos distintos; Ferris fija la versión por sitio (wasm) y despacha por `Host`/`--all-sites`. |
 | E13 | Deployment nginx/supervisor | Implementado | `ferris deploy --target binary` escribe `nginx.conf` y `supervisord.conf` como ejemplos; Docker/Kubernetes son los otros targets. |
-| E14 | Cache Redis / sesiones | Implementado | Caché de texto por app en memoria del proceso (`platform.cache-*`, TTL y topes) y sesiones en la base de datos. **No es Redis**: no se comparte entre procesos ni sobrevive a un reinicio. |
-| E15 | SMS | Implementado | Canal `sms` de `io.notify`, proveedor por webhook HTTP y `SMS Log`; sin URL el canal falla cerrado. |
+| E14 | Cache Redis / sesiones | Implementado | Caché de texto por app en memoria del proceso (`cache.get/set/delete/clear`, TTL y topes) y sesiones en la base de datos. **No es Redis**: no se comparte entre procesos ni sobrevive a un reinicio. |
+| E15 | SMS | Implementado | Canal `sms` de `events.notify`, proveedor por webhook HTTP y `SMS Log`; sin URL el canal falla cerrado. |
 | E16 | Web Pages | Implementado | `Web Page`/`Web Form` crudos con HTML/JS/CSS, nonce CSP y un `POST` de alta; sin builder, adjuntos ni multi-paso (app WASM). |
-| E17 | Extensibilidad por apps | Implementado | `descriptor.method.overrides` + `data.call-method`, DocTypes/campos virtuales por `virtual-call`/`virtual-field` y assets de UI. |
+| E17 | Extensibilidad por apps | Implementado | `descriptor.method.overrides` + `data.call`, DocTypes/campos virtuales por `virtual-call`/`virtual-field` y assets de UI. |
 | E18 | RAD/batteries/easy deployment | Implementado | CLI amplia, WIT amplio, matriz de features, init/serve/dev/deploy y sitios; la capa operativa que faltaba en la auditoría (E6/E8/E10/E11/E13/E15) está cerrada. |
 
 ## F. APIs públicas
@@ -128,8 +128,8 @@ renderizado en servidor del Desk.
 | ID | Característica de Frappe | Estado | Dónde / nota |
 |---|---|---|---|
 | F1 | REST `/api/resource`, `/list`, `/api/method`, `/api/single` | Implementado | `/api/resource` (GET/POST/PUT/PATCH/DELETE), `/list`, `/api/method` (incluido `run_doc_method`) y `/api/single`; `/api/data/*` para import/export/bulk. |
-| F2 | WIT `data` completo | Implementado | 14/14 funciones `data` y métodos base (`print.*`, `email.send`, `collab.*`, `search.query`, `workspace.*`, `data.export/import`, `tour.list`) invocables con `call-method`. |
-| F3 | WIT `schema`/`io`/`platform`/`descriptor` | Implementado | `schema` declara DocTypes —incluidos virtuales—, `io.notify` cubre email/push/in-app/webhook/SMS, `platform` incluye `cache-*` y `descriptor` declara la superficie de la app. |
+| F2 | WIT `data` completo | Implementado | 14/14 funciones `data` y métodos base (`print.*`, `email.send`, `collab.*`, `search.query`, `workspace.*`, `data.export/import`, `tour.list`) invocables con `data.call`. |
+| F3 | WIT `schema`, red y plataforma | Implementado | `schema` declara DocTypes —incluidos virtuales—; `http`, `streams`, `datagrams` y `dns` cubren la red; `events.notify` entrega email/push/in-app/webhook/SMS; `cache`, `jobs`, `pki` y `process` son interfaces propias y `descriptor` declara la superficie de la app. |
 | F4 | Contrato `Module` nativo | Implementado | Todas las verticales implementan `Module`: files, print, report, email, integrations, website, realtime, jobs, scheduler y script; `boot`/`shutdown` existen y el host compone el registro antes del router. |
 
 ## Gaps declarados

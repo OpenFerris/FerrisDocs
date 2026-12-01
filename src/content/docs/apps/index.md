@@ -18,10 +18,11 @@ en [lenguajes](/apps/languages/).
 
 ## El contrato en una frase
 
-El paquete `ferris:framework@0.4.0` define seis interfaces de importación
-(`types`, `data`, `schema`, `io`, `platform`, `descriptor`) y nueve funciones de
-exportación. Todo lo que la app puede hacer entra por ahí, y todo lo que el host
-le pide sale por ahí.
+El paquete `ferris:framework@0.4.0` define dieciocho interfaces; el world
+importa quince (`types`, `data`, `schema`, `http`, `streams`, `datagrams`, `dns`,
+`platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events` y `descriptor`)
+y exporta nueve funciones. Todo lo que la app puede hacer entra por ahí, y todo
+lo que el host le pide sale por ahí.
 
 | Export | Cuándo lo llama el host |
 |---|---|
@@ -41,18 +42,19 @@ le pide sale por ahí.
 interprete a ciegas: es el registro del contrato, así que un campo mal escrito no
 compila en tu lenguaje. Con él la app declara:
 
-| Sección | Efecto |
+| `declaration` | Efecto |
 |---|---|
-| `doctypes` | DocTypes, campos, índices y vistas del Desk |
-| `routes` | endpoints HTTP que el host monta y te entrega |
-| `methods` | handlers en `/api/method/<name>` |
-| `workspaces`, `folders`, `themes` | navegación y paleta del Desk |
-| `ui-extensions`, `dashboards`, `widgets`, `website` | superficie visual (`ui-extensions` solo aporta `form.view` al Desk) |
-| `capabilities` | privilegios **específicos** que la app pide |
-| `subscriptions` | canales de pubsub a los que publica |
+| `doctype` | DocTypes, campos, índices y vistas del Desk |
+| `route` | endpoints HTTP que el host monta y te entrega |
+| `method` | handlers en `/api/method/<name>` |
+| `workspace`, `folder`, `theme` | navegación y paleta del Desk |
+| `form-view`, `dashboard`, `widget`, `website` | superficie visual (`form-view` es el único slot de UI del Desk) |
 | `config` | esquema de ajustes que el Desk renderiza |
-| `assets` | ficheros que sirve `ui-asset` |
-| `plugin-version`, `requires` | versión de la app y requisitos que declara |
+| `subscription` | canales de pubsub a los que publica |
+| `locale`, `asset` | idiomas que traduce y ficheros que sirve `ui-asset` |
+| `requires-app` | apps que deben cargarse antes |
+| `capabilities` | privilegios **específicos** que la app pide (fuera de `declarations`) |
+| `version` | versión de la app |
 
 El detalle, campo por campo, está en [descriptor y describe()](/apps/descriptor/).
 
@@ -111,10 +113,10 @@ host. Una app extiende el producto por cuatro vías:
 
 | Vía | Qué consigue |
 |---|---|
-| Página de app (`website.routes`) | Una ruta propia con su elemento, con o sin chrome. |
+| Página de app (`website`) | Una ruta propia con su elemento, con o sin chrome. |
 | Dashboard | Una página de rejilla con widgets. |
 | Widget de código | Un `ferris-*` con script y CSS guardados en el `Widget` DocType. |
-| `form.view` | Sustituye el **cuerpo** del formulario de un DocType; la barra, el guardado y los permisos siguen siendo del host. |
+| `form-view` | Sustituye el **cuerpo** del formulario de un DocType; la barra, el guardado y los permisos siguen siendo del host. |
 
 Para cualquier otro cambio —un botón en la barra, una columna, un panel— la app
 escribe su propio JavaScript sobre el DOM del Desk, con los ganchos estables
@@ -137,7 +139,7 @@ host ── resuelve la app ── aplica la política ── limita el cuerpo
 
 El host no interpreta tus rutas: te entrega el `route-id` que resolvió y el
 `path` que sigue al prefijo. Analizar el resto es tu trabajo. Si la ruta está
-declarada en `describe().routes`, el `route-id` es el `id` de esa ruta y el host
+declarada como `route` en `describe()`, el `route-id` es el `id` de esa ruta y el host
 la monta en la raíz, con su `auth` y su límite.
 
 ## Los assets son código de confianza
@@ -163,7 +165,7 @@ log al arrancar y sirve los assets con el origen del Desk a propósito.
 | [Ciclo de vida](/apps/ciclo-de-vida/) | eventos, orden, abortos y `write-disposition` |
 | [Mundo, rutas y métodos](/apps/mundo-y-rutas/) | `/world`, namespaces y cadena de métodos |
 | [Documentos](/apps/data/) | leer, escribir, listar, contar y agregar |
-| [UI extensions](/apps/ui-extensions/) | páginas, dashboards, widgets, `form.view` y ganchos DOM |
+| [UI extensions](/apps/ui-extensions/) | páginas, dashboards, widgets, `form-view` y ganchos DOM |
 | [Construir](/apps/building/) | comandos exactos por toolchain |
 | [Distribuir](/apps/distribution/) | empaquetado, versión, actualización y rollback |
 | [Lenguajes](/apps/languages/) | comparativa y guía por lenguaje |

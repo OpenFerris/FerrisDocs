@@ -49,41 +49,39 @@ función y la forma del valor devuelto los fija el binding, no tu criterio.
 export function describe() {
   return {
     capabilities: [],
-    routes: [
+    declarations: [
       {
-        id: "api",
-        method: "*",
-        path: "/notas",
-        kind: "http",
-        auth: { tag: "session" },
+        tag: "route",
+        val: {
+          id: "api",
+          method: "*",
+          path: "/notas",
+          kind: "http",
+          auth: { tag: "session" },
+        },
+      },
+      {
+        tag: "doctype",
+        val: {
+          name: "Nota",
+          isSubmittable: false,
+          isSingle: false,
+          allowDelete: true,
+          allowCopy: true,
+          allowPrint: true,
+          view: { tag: "form" },
+          fields: [{ tag: "name", val: "titulo" }, { tag: "name", val: "cuerpo" }],
+          indexes: [],
+        },
       },
     ],
-    authMode: { tag: "session" },
-    doctypes: [
-      {
-        name: "Nota",
-        isSubmittable: false,
-        isSingle: false,
-        allowDelete: true,
-        allowCopy: true,
-        allowPrint: true,
-        view: { tag: "form" },
-        fields: ["titulo", "cuerpo"],
-        indexes: [],
-      },
-    ],
-    themes: [],
-    folders: [],
-    workspaces: [],
-    methods: [],
-    pluginVersion: "0.1.0",
+    version: "0.1.0",
   };
 }
 ```
 
-Los campos opcionales (`uiExtensions`, `dashboards`, `widgets`, `website`,
-`assets`, `config`, …) se omiten o se pasan como `undefined`. Los obligatorios
-deben estar aunque estén vacíos.
+`declarations` es una lista plana de variantes etiquetadas (`{ tag, val }`); una
+variante que no uses no se declara. `version` es opcional.
 
 ### Un handler
 
@@ -146,7 +144,7 @@ Salida: un componente del world que declare el WIT, listo para `plugins/`.
   el navegador. Eso es para **probar** tu app fuera del host, no para publicarla:
   el host no carga módulos JavaScript.
 - El `fetch` del componente es el del runtime embebido; para salir a la red desde
-  la app, el contrato ofrece `io::http-send`, que pasa por la política y los
+  la app, el contrato ofrece `http::send`, que pasa por la política y los
   topes del host. No hay acceso directo a sockets.
 
 ## Tamaño y arranque
@@ -164,9 +162,9 @@ arranca muchas instancias, considera:
 |---|---|
 | `describe` no se encuentra | renombraste el export del esqueleto |
 | el componente no valida | el build generó un módulo, no un componente |
-| `TypeError` al devolver el descriptor | falta un campo obligatorio o un enum sin etiqueta |
+| `TypeError` al devolver el descriptor | una `declaration` mal etiquetada o un campo con el tipo equivocado |
 | el host responde 404 | el `.wasm` no está en `plugins/` o el nombre no coincide |
-| `fetch` falla | el host no permite el destino: usa `io::http-send` con política |
+| `fetch` falla | el host no permite el destino: usa `http::send` con política |
 | el componente pesa demasiado | dependencia grande o build sin optimizar |
 
 ## Validación

@@ -60,11 +60,12 @@ wit_bindgen::generate!({
     path: "wit/ferris.wit",
 });
 
-use ferris::framework::{descriptor, types};
+use ferris::framework::{descriptor, descriptor_data, descriptor_network, descriptor_ui, types};
 ```
 
 La macro genera los tipos del contrato (`descriptor::Descriptor`,
-`types::Error`, `data::Doc`, …) y un trait `Guest` con los nueve exports.
+`types::Error`, `data::Document`, los records de cada `descriptor-*`, …) y un
+trait `Guest` con los nueve exports.
 
 ## `describe()` mínimo
 
@@ -76,57 +77,43 @@ impl Guest for App {
         Ok(descriptor::Descriptor {
             // Solo las específicas: las primordiales ya están concedidas.
             capabilities: vec![],
-            routes: vec![descriptor::Route {
-                id: "api".to_string(),
-                method: "*".to_string(),
-                path: "/notas".to_string(),
-                kind: descriptor::RouteKind::Http,
-                auth: Some(types::RouteAuth::Session),
-                body_limit: Some(256 * 1024),
-                tls_server: None,
-                listener: None,
-            }],
-            auth_mode: types::RouteAuth::Session,
-            http_policy: None,
-            tls_client: None,
-            tls_server: None,
-            doctypes: vec![descriptor::Doctype {
-                name: "Nota".to_string(),
-                is_submittable: false,
-                is_single: false,
-                allow_submit: false,
-                allow_cancel: false,
-                allow_amend: false,
-                allow_delete: true,
-                allow_copy: true,
-                allow_print: true,
-                allow_rename: false,
-                in_calendar: false,
-                in_kanban: false,
-                in_gantt: false,
-                in_tree_view: false,
-                in_report_view: false,
-                view: descriptor::DocView::Form,
-                fields: vec![
-                    descriptor::Field::Name("titulo".to_string()),
-                    descriptor::Field::Name("cuerpo".to_string()),
-                ],
-                indexes: vec![],
-                list_default_order: Some("titulo asc".to_string()),
-            }],
-            themes: vec![],
-            folders: vec![],
-            workspaces: vec![],
-            methods: vec![],
-            ui_extensions: None,
-            dashboards: None,
-            widgets: None,
-            website: None,
-            assets: None,
-            subscriptions: None,
-            config: None,
-            plugin_version: Some("0.1.0".to_string()),
-            requires: None,
+            declarations: vec![
+                descriptor::Declaration::Route(descriptor_network::Route {
+                    id: "api".to_string(),
+                    method: "*".to_string(),
+                    path: "/notas".to_string(),
+                    kind: descriptor_network::RouteKind::Http,
+                    auth: Some(types::RouteAuth::Session),
+                    body_limit: Some(256 * 1024),
+                    tls_server: None,
+                    listener: None,
+                }),
+                descriptor::Declaration::Doctype(descriptor_data::Doctype {
+                    name: "Nota".to_string(),
+                    is_submittable: false,
+                    is_single: false,
+                    allow_submit: false,
+                    allow_cancel: false,
+                    allow_amend: false,
+                    allow_delete: true,
+                    allow_copy: true,
+                    allow_print: true,
+                    allow_rename: false,
+                    in_calendar: false,
+                    in_kanban: false,
+                    in_gantt: false,
+                    in_tree_view: false,
+                    in_report_view: false,
+                    view: descriptor_ui::DocView::Form,
+                    fields: vec![
+                        descriptor_data::Field::Name("titulo".to_string()),
+                        descriptor_data::Field::Name("cuerpo".to_string()),
+                    ],
+                    indexes: vec![],
+                    list_default_order: Some("titulo asc".to_string()),
+                }),
+            ],
+            version: Some("0.1.0".to_string()),
         })
     }
 

@@ -125,7 +125,7 @@ Un documento enviado no se borra: hay que cancelarlo primero, con el mismo mensa
 que Frappe (*"Submitted Record cannot be deleted. You must Cancel it first."*).
 `OnTrash` y `AfterDelete` corren **después** del commit, con el documento en
 memoria; todo lo demás ocurre dentro de la transacción y se deshace si algo falla.
-El borrado por lote (`data::apply-ops` / `DocumentEngine::apply`) ejecuta esos dos
+El borrado por lote (`data::apply` / `DocumentEngine::apply`) ejecuta esos dos
 mismos puntos al confirmar el lote: no hay un delete silencioso por la puerta del
 batch.
 

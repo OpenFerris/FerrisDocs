@@ -26,7 +26,7 @@ concreta con datos tomados del código, y enlaza a la guía que explica el porqu
 | Contrato de plugins | el mismo número, `ferris:framework@<versión>` |
 | Crates del workspace | 25 |
 | Fieldtypes canónicos | 46 |
-| Interfaces WIT | `types`, `data`, `schema`, `io`, `platform`, `descriptor` |
+| Interfaces WIT | `types`, `data`, `schema`, `http`, `streams`, `datagrams`, `dns`, `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events`, `descriptor` |
 
 La versión no se repite aquí: `astro.config.mjs` la lee de `project.json` (el
 dato que el release sincroniza con los dos `Cargo.toml` y el WIT) y la inyecta

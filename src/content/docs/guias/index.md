@@ -28,7 +28,7 @@ el mundo de la app.
 
 | Guía | Cuándo abrirla |
 |---|---|
-| [UI extensions](/apps/ui-extensions/) | añadir botones, widgets o páginas al Desk |
+| [UI extensions](/apps/ui-extensions/) | sustituir el formulario, añadir widgets o páginas al Desk |
 | [Mundo, rutas y métodos](/apps/mundo-y-rutas/) | `/world`, namespaces y overrides |
 
 ## Procesamiento en segundo plano
@@ -78,7 +78,7 @@ guías suponen que ya estás ahí.
 
 - Las rutas y campos reales van en `backticks`, igual que los tipos WIT.
 - Los ejemplos de guest usan los módulos generados
-  (`ferris::framework::{data, io, platform, descriptor, types}`).
+  (`ferris::framework::{data, http, platform, descriptor, types}`).
 - Los ejemplos de configuración son fragmentos de `config/ferris.toml`.
 - Cuando algo no está implementado, la guía lo dice y muestra la respuesta real
   (por ejemplo, el `404` de `/api/report/{name}/prepare`, que no se monta).

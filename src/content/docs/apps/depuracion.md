@@ -44,8 +44,8 @@ Al arrancar se registran, entre otras:
 
 - cada ruta **rechazada**, con app, id y motivo
   (`declared route not mounted (fail-closed)`);
-- un namespace de página que no se pudo montar
-  (`app page namespace not mounted`);
+- el montaje de los espacios de la app
+  (`app namespaces mounted at /api/plugins/ and /desk/<app>/`);
 - un método que sustituye a otro (`app method overrides an existing API`);
 - un `overrides` sin base
   (`declared an overrides method with nothing below it; not registered`);
@@ -99,7 +99,7 @@ El host no la montó. Busca en el log `declared route not mounted` y comprueba:
 - que no colisione con otra ruta de la misma app u otra;
 - que hayas **reiniciado** si la ruta es nueva;
 - que el `route-id` que esperas sea el que declaraste (o `plugins`, `api`,
-  `page`, `method:<name>` para los espacios del host).
+  `method:<name>` para los espacios del host).
 
 Si la ruta responde `404` solo en `serve` y no en `dev`, no es la ruta: es el
 reenvío `/plugins/<app>/*`, que **solo existe en desarrollo**. En producción,
@@ -118,7 +118,7 @@ es nuevo, pon `overrides: false`. Si de verdad sustituyes, declara la capacidad
 ### 5. El evento no llega
 
 - ¿El DocType es exactamente el que declaraste?
-- ¿El punto es uno de los 19 de [ciclo de vida](/apps/ciclo-de-vida/)?
+- ¿El punto es uno de los 20 de [ciclo de vida](/apps/ciclo-de-vida/)?
 - ¿El `event` llega en kebab-case (`before-save`, no `before_save`)?
 - Si el handler anterior abortó, los posteriores no se ejecutan.
 
@@ -132,7 +132,7 @@ descartes, no se pierde en silencio.
 ### 7. Una superficie no compilada
 
 ```text
-unsupported: io::udp-connect (no datagram transport in this runtime)
+unsupported: datagrams::udp-connect (no datagram transport in this runtime)
 ```
 
 El error llega con la variante tipada `unsupported` (o `unimplemented` cuando no

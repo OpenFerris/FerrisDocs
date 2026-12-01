@@ -137,7 +137,7 @@ leer el fichero; no se desactiva TLS en silencio.
 | `FERRIS_SECRET_PREVIOUS_KEYS` | Claves anteriores, separadas por comas | Permiten descifrar valores cifrados con ellas |
 | `FERRIS_ADMIN_PASSWORD` | Contraseña del admin para `ferris tenant create` | Evita pasarla por argv |
 | `FERRIS_UNLOCK_SOURCE` | `true` desbloquea el modo fuente del CLI | Booleano; un valor inválido se ignora |
-| `FERRIS_SMS_WEBHOOK_URL` | URL del proveedor del canal `sms` de `io.notify` | Sin ella, el canal falla cerrado |
+| `FERRIS_SMS_WEBHOOK_URL` | URL del proveedor del canal `sms` de `events.notify` | Sin ella, el canal falla cerrado |
 | `FERRIS_SMS_WEBHOOK_TOKEN` | Token opcional del webhook SMS | Se envía como `Authorization: Bearer …` |
 | `FERRIS_SMS_FROM` | Remitente opcional que se reenvía al proveedor | Cadena libre |
 | `FERRIS_SMS_TIMEOUT_SECS` | Timeout de la petición SMS | 10 s por defecto |
@@ -178,7 +178,7 @@ configuran por entorno: pertenecen al fichero.
 | `FERRIS_HTTP_MAX_BODY` | Tamaño máximo de cuerpo de salida | límite del host |
 | `FERRIS_HTTP_TIMEOUT_MS` | Timeout de la petición saliente | límite del host |
 | `FERRIS_PLUGIN_STREAM_AUTH` | `required` exige sesión o certificado en streams de plugin | `optional` |
-| `FERRIS_APP_ALLOWED_PROGRAMS` | Lista separada por `:` de binarios del host que una app puede ejecutar con `platform::process`; sin ella, solo se ejecutan programas dentro de su `world` | vacío (solo `world`) |
+| `FERRIS_APP_ALLOWED_PROGRAMS` | Lista separada por `:` de binarios del host que una app puede ejecutar con `process::run`; sin ella, solo se ejecutan programas dentro de su `world` | vacío (solo `world`) |
 
 ## Otros
 

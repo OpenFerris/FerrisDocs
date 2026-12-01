@@ -1,6 +1,6 @@
 ---
 title: El contrato WIT
-description: El world ferris-app, las seis interfaces de importación, los nueve exports, los tipos fundamentales y la regla de compatibilidad.
+description: El world ferris-app, las dieciocho interfaces, los nueve exports, el descriptor con `declarations`, los tipos fundamentales y la regla de compatibilidad.
 ---
 
 El contrato es un fichero WIT con una versión de paquete y un world. Todo lo
@@ -10,15 +10,28 @@ demás —tu lenguaje, tu runtime, tu estructura de proyecto— es indiferente.
 package ferris:framework@0.4.0;
 
 world ferris-app {
+    use types.{error, request, stream-event};
+    use http.{response};
+    use descriptor.{descriptor};
+
     import types;
     import data;
     import schema;
-    import io;
+    import http;
+    import streams;
+    import datagrams;
+    import dns;
     import platform;
+    import config;
+    import cache;
+    import jobs;
+    import pki;
+    import process;
+    import events;
     import descriptor;
 
     export describe: func() -> result<descriptor, error>;
-    export handle-request: func(route-id: string, req: http-request) -> result<response, error>;
+    export handle-request: func(route-id: string, req: request) -> result<response, error>;
     export doctype-event: func(event: string, doctype: string, name: string, data: string) -> result<_, error>;
     export handle-stream: func(stream-id: string, chunk: list<u8>) -> result<list<u8>, error>;
     export handle-stream-event: func(stream-id: string, event: stream-event) -> result<_, error>;
@@ -29,60 +42,73 @@ world ferris-app {
 }
 ```
 
-Ese bloque es el contrato entero desde el punto de vista del host: seis imports
-que la app puede llamar y nueve exports que el host puede llamar.
+El paquete declara **dieciocho interfaces** y el world importa quince: las tres
+restantes (`descriptor-data`, `descriptor-ui`, `descriptor-network`) las compone
+la interfaz `descriptor` que devuelve `describe()`.
 
-## Las seis interfaces
+## Las dieciocho interfaces
 
-| Interfaz | Qué aporta | Capacidad asociada |
-|---|---|---|
-| `types` | vocabulario común: `error`, `capability`, `http-policy`, TLS, `route-auth` | — |
-| `data` | documentos, consultas, agregados, naming, metadatos y `call-method` | `docstore-read`, `docstore-write`, `schema` |
-| `schema` | declaración de un DocType completo desde JSON | `schema` |
-| `io` | HTTP saliente, streams, datagramas, DNS, `publish`, `notify` (`email`, `push`, `in-app`, `webhook`, `sms`, `all`) | `http`, `streams`, `streams-listen`, `udp`, `raw-sockets`, `dns-server`, `pubsub`, `notifications` |
-| `platform` | usuario, permisos, contexto de ejecución, log, config, caché efímera, scheduler, PKI, procesos y detección de features | `config`, `scheduler`, `pki`, `process`, `threads` (contexto, log y caché no piden ninguna) |
-| `descriptor` | la forma tipada de `describe()`; incluye `requires-apps` para el orden de carga | — |
+| Interfaz | Qué aporta | Importada | Capacidad |
+|---|---|---|---|
+| `types` | vocabulario común: `error`, `capability`, `http-policy`, TLS, `route-auth` | sí | — |
+| `data` | documentos, listas, escrituras, agregados, naming, metadatos y `call` | sí | `docstore-read`, `docstore-write`, `schema` |
+| `schema` | declaración de un DocType completo desde JSON | sí | `schema` |
+| `http` | `send`: una petición saliente bajo política | sí | `http`, `http-unrestricted` |
+| `streams` | `connect`, `listen`, `send`, `close`, `describe`, `read-state`, `write-state` | sí | `streams`, `streams-listen`, `tls-server` |
+| `datagrams` | `udp-connect`, `udp-listen`, `udp-send`, `udp-close`, `raw-open`, `raw-send`, `raw-close` | sí | `udp`, `raw-sockets` |
+| `dns` | `serve`, `update`, `stop` de una zona autoritativa | sí | `dns-server` |
+| `platform` | `current-user`, `can`, `grants`, `features`, `context`, `log` | sí | — |
+| `config` | `get`, `set`, `%list`, `delete` de claves no secretas | sí | `config` |
+| `cache` | `get`, `set`, `delete`, `clear` de una caché efímera por app | sí | — |
+| `jobs` | `schedule`, `enqueue`, `enqueue-id`, `status`, `cancel`, `%list` | sí | `scheduler` |
+| `pki` | `sign`, `ca`, `revoke`, `is-revoked` con la CA del host | sí | `pki` |
+| `process` | `run`, `spawn`, `wait`, `kill` de programas del mundo | sí | `process` |
+| `events` | `publish` a un canal declarado y `notify` a un destinatario | sí | `pubsub`, `notifications` |
+| `descriptor-data` | records `doctype`, `field`, `field-config` e `index` | no | — |
+| `descriptor-ui` | `doc-view`, temas, navegación, métodos, `form-view`, widgets, dashboards, web y `config-item` | no | — |
+| `descriptor-network` | `route` y `route-kind` | no | — |
+| `descriptor` | `declaration` y el record que devuelve `describe()` | sí | — |
 
 Las interfaces se declaran siempre para que el contrato sea estático, pero un
 host puede estar compilado sin un vertical (realtime, jobs, email…).
 `platform::features()` dice qué contiene el binario que te ejecuta; llamar a una
-superficie ausente produce la variante tipada `unsupported` (o
-`unimplemented` cuando no existe implementación alguna).
+superficie ausente produce la variante tipada `unsupported` (o `unimplemented`
+cuando no existe implementación alguna).
 
 ### Documentos, ciclo de vida y metadata
 
-`data` no solo lee y escribe documentos. La misma interfaz expone el ciclo de
-vida y la metadata completa, para que una app no tenga que adivinar la forma de
-un DocType:
+`data` no solo lee y escribe documentos: expone el ciclo de vida y la metadata
+completa para que una app no tenga que adivinar la forma de un DocType.
 
 | Función | Para qué |
 |---|---|
-| `list-docs`/`get-docs`/`count-docs`/`aggregate-docs` | consultas tipadas y agregados (`list-docs` acepta `or-groups` y `search`) |
-| `list-docs-json` | el JSON de `POST /api/resource/<doctype>/list`: grupos OR, `search`, orden y paginación por el mismo motor |
-| `write-doc`/`apply-ops` | crear, actualizar, upsert y borrar (una transacción en el batch) |
+| `list`/`get`/`count`/`aggregate` | consultas tipadas y agregados (`list` acepta `or-groups` y `search`) |
+| `list-json` | el JSON de `POST /api/resource/<doctype>/list`: grupos OR, `search`, orden y paginación por el mismo motor |
+| `write`/`apply` | crear, actualizar, upsert y borrar (una transacción en el batch) |
 | `next-name` | reservar el siguiente valor de una serie |
-| `rename-doc` | mover la clave primaria con `before-rename`/`after-rename` |
-| `set-docstatus` | `submit`, `cancel` o `amend` con las mismas reglas que la ruta REST |
-| `doctype-json` | la metadata completa: campos, layout, `virtual`, `allow-on-submit`, naming, vistas, actions, links y permission types |
+| `rename` | mover la clave primaria con `before-rename`/`after-rename` |
+| `set-status` | `submit`, `cancel` o `amend` con las mismas reglas que la ruta REST |
+| `meta` | la metadata **efectiva** en JSON: campos, layout, `virtual`, `allow-on-submit`, naming, vistas, actions, links y permission types |
 | `field-types` | el vocabulario canónico de fieldtypes |
-| `get-doctype`/`list-doctypes` | la forma básica y el catálogo |
-| `call-method` | ejecutar el handler siguiente en la cadena de overrides |
+| `doctypes` | todos los DocType conocidos por el registro |
+| `call` | ejecutar el handler siguiente en la cadena de overrides |
 
-`doctype-json` es la vía para leer la metadata efectiva sin hardcodear campos;
-el Desk usa la misma proyección en `GET /api/doctype/meta/{doctype}`. Las
-operaciones nuevas son funciones, no campos de un `record`, así que un guest
-compilado contra una versión anterior sigue instanciando.
+`list` es `%list` en el WIT porque `list` es palabra reservada; el binding de tu
+lenguaje decide el nombre (`list`, `list_`, …). `meta` es la vía para leer la
+metadata efectiva sin hardcodear campos; el Desk usa la misma proyección en
+`GET /api/doctype/meta/{doctype}`. Las operaciones nuevas son funciones, no
+campos de un record, así que un guest compilado contra una versión anterior sigue
+instanciando.
 
 ### Declarar un DocType completo
 
-`descriptor.doctype` es el subconjunto cómodo que el host valida al cargar. Si
-tu app necesita una propiedad que ese subconjunto no lleva (tipo de naming, una
+`descriptor-data.doctype` es el subconjunto cómodo que el host valida al cargar.
+Si tu app necesita una propiedad que ese subconjunto no lleva (tipo de naming, una
 vista guardada, `allow-on-submit`, `mask`, cambios rastreados, flags de impresión
 por campo…), llama a `schema.declare-doctype(json)` **dentro de `describe()`**
 con un JSON de `ferris_schema::DoctypeMeta` (la definición de registro; la
-proyección de lectura es `data.doctype-json`). Las propiedades ausentes toman su
-valor por defecto; `name`, `fieldname` y `fieldtype` se validan antes de
-registrar:
+proyección de lectura es `data.meta`). Las propiedades ausentes toman su valor
+por defecto; `name`, `fieldname` y `fieldtype` se validan antes de registrar:
 
 ```wit
 import schema;
@@ -113,28 +139,54 @@ El host solo llama a los exports cuya superficie declaraste: sin rutas no hay
 `handle-request`; sin DocTypes no hay `doctype-event`; sin widgets no hay
 `ui-widget`.
 
-## Sustituir un método publicado
+## El descriptor: capacidades y `declarations`
 
-Una app no solo añade métodos: puede **reemplazar** uno que ya existe —el de una
-base del framework o el de otra app—. Declara el método con `overrides: true` en
-`descriptor.methods` (la capacidad `overrides` es obligatoria) y el host no crea
-un método nuevo: sustituye el handler del método con ese `name` en una cadena
-ordenada `base → apps`.
+`describe()` devuelve un único registro con tres campos:
 
-Desde el handler, `data::call-method(name, params)` ejecuta la implementación
-**siguiente** de la cadena: la base si tu app es la primera, o la app siguiente
-si hay más de una. Recibe y devuelve JSON, igual que el cuerpo de
-`handle-request`. La llamada está limitada a tu propia entrada: un método que no
-sobrescribes es `permission-denied` y no puedes reentrar en ti mismo. Así una
-app puede envolver un método publicado, no solo duplicarlo.
+```wit
+record descriptor {
+    capabilities: list<capability>,
+    declarations: list<declaration>,
+    version: option<string>,
+}
+```
+
+`capabilities` es lo que la app pide; `declarations` es una **lista plana**
+—no una sección por cada cosa— y el host la proyecta por tipo. Cada variante es
+opcional: una app enumera solo lo que usa y la ausencia de un tipo es una sección
+vacía, nunca un valor por defecto inventado.
+
+| `declaration` | Qué monta |
+|---|---|
+| `route(route)` | un endpoint HTTP o un listener de stream |
+| `doctype(doctype)` | un DocType con su subconjunto de schema |
+| `theme(theme)` | una paleta de variables CSS |
+| `folder(folder)` | un grupo de iconos en la rejilla del Desk |
+| `workspace(workspace)` | una sección del sidebar |
+| `method(method)` | un método en `/api/method/<name>`, o el override de uno existente |
+| `form-view(form-view)` | el cuerpo del formulario de un DocType; el único slot de UI |
+| `widget(widget-def)` | una definición en el catálogo global de widgets |
+| `dashboard(dashboard)` | un tablero de instancias de widget |
+| `website(website-route)` | una ruta del sitio público |
+| `config(config-item)` | una clave de configuración no secreta |
+| `locale(string)` | un idioma que la app traduce (BCP 47) |
+| `asset(string)` | una ruta de asset same-origin |
+| `subscription(string)` | un canal de pubsub al que publica |
+| `auth-mode(route-auth)` | la autenticación por defecto de las rutas (ausente = `session`) |
+| `http-policy(http-policy)` | la política HTTP saliente de toda la app |
+| `tls-client(tls-client)` | los valores TLS salientes por defecto |
+| `tls-server(tls-server)` | los valores TLS entrantes por defecto |
+| `requires-app(app)` | una app que debe cargarse antes |
+
+El detalle de cada record y su ejemplo completo están en
+[descriptor y describe()](/apps/descriptor/).
 
 ## El host ejecuta; la app controla
 
-Las superficies nuevas siguen la misma regla: la app declara qué quiere y
-controla el protocolo; el host posee el recurso.
-
 | Superficie | La app controla | El host posee |
 |---|---|---|
+| HTTP (`http`) | método, URL, cabeceras y cuerpo | el socket, la política, los topes y los redirects |
+| Streams (`streams`) | el framing y el protocolo | conecta, liga, negocia TLS y lee/escribe |
 | UDP (`udp`) | el payload de cada datagrama y su respuesta | el descriptor, el bind y los límites |
 | Raw/ICMP (`raw-sockets`) | la cabecera IP completa del paquete | el descriptor y la política |
 | DNS (`dns-server`) | la zona: `origin`, registros y SOA | los sockets UDP+TCP, el puerto y las respuestas |
@@ -142,15 +194,15 @@ controla el protocolo; el host posee el recurso.
 
 Los datagramas entran por `handle-datagram(stream-id, data, peer)`: devuelves los
 bytes que el host manda al mismo `peer`, o una lista vacía para descartar.
-`stream-info.protocol` dice `udp`, `raw` o `icmp`. `threads` es la única capacidad
-sin función WIT: el guest usa su propio runtime y solo consulta
+`streams::describe(id).protocol` dice `udp`, `raw` o `icmp`. `threads` es la única
+capacidad sin función WIT: el guest usa su propio runtime y solo consulta
 `platform::features()`/`grants()`.
 
 Los puertos no se configuran por app: `port` `none`/`0` es inferido y
-`stream-describe` lo reporta junto a `local-addr`/`remote-addr`. `dns-serve` liga
-UDP y TCP en el mismo puerto (53 por defecto). `platform::process-run` y
-`process-spawn` capturan `stdout`/`stderr` y aplican `timeout-ms` (`0` = sin
-límite); `cwd` es relativo a `/world` y no puede salir de él.
+`streams::describe` lo reporta junto a `local-addr`/`remote-addr`. `dns::serve`
+liga UDP y TCP en el mismo puerto (53 por defecto). `process::run`/`spawn`
+capturan `stdout`/`stderr` y aplican `timeout-ms` (`0` = sin límite); `cwd` es
+relativo a `/world` y no puede salir de él.
 
 ## Contexto de ejecución y log
 
@@ -173,38 +225,36 @@ El `site` lo fija el host (nunca una cabecera del cliente). `locale` sale de
 `accept-language`, `timezone` de `x-timezone`, y `request-id` de
 `x-request-id`/`x-correlation-id`/`x-frappe-request-id`. En un job, un evento de
 stream o cualquier llamada que no sea HTTP, `request-id` es `none`: el host no
-lo inventa. Úsalo para elegir idioma, formatear una fecha o correlacionar tu
-propia traza con la petición.
+lo inventa.
 
 `platform::log(level, message)` escribe una línea en el `tracing` del host con
 el nombre de tu app. Los niveles son exactamente `debug`, `info`, `warn` y
 `error`; el mensaje no puede estar vacío ni superar 8 KiB. Un nivel desconocido,
 un mensaje vacío o uno demasiado largo es `validation-failed`, nunca una línea
-truncada o descartada en silencio. El host añade el nombre de la app: no hace
-falta repetirlo, y **nunca escribas secretos, tokens o contraseñas** en el
-mensaje — el texto lo decides tú.
+truncada o descartada en silencio. **Nunca escribas secretos, tokens o
+contraseñas** en el mensaje: el texto lo decides tú.
 
-## Caché efímera por app
+`platform::current-user()` devuelve el usuario firmado (o el invitado anónimo) y
+no pide capacidad. `platform::can(checks)` responde varias preguntas de permiso
+en una llamada —una por `permission-check`, en orden—; sin `name` la pregunta es
+sobre el DocType, con `name` es por fila y honra `if_owner`. `platform::grants()`
+devuelve el `grant-set` efectivo para que la app ramifique en vez de provocar
+fallos.
 
-`platform` expone cuatro funciones de caché de texto. El namespace es la app:
-una clave escrita por una app es invisible para las demás y el host nunca
-devuelve el valor de otra. El valor es texto libre —JSON es el caso habitual— y
-el host no lo interpreta.
+## Config, caché y trabajos
+
+`config` guarda claves **no secretas** de la app (`get`, `set`, `%list`,
+`delete`). Una clave declarada como `secret` es del operador: el guest recibe
+`permission-denied` y sus propios secretos van en `/world/secrets/`.
+
+`cache` es una caché de texto **efímera y primordial**, con namespace por app:
 
 ```wit
-cache-get: func(key: string) -> result<option<string>, error>;
-cache-set: func(key: string, value: string, ttl-seconds: option<u32>) -> result<_, error>;
-cache-delete: func(key: string) -> result<bool, error>;
-cache-clear: func() -> result<_, error>;
+get:    func(key: string) -> result<option<string>, error>;
+set:    func(key: string, value: string, ttl-seconds: option<u32>) -> result<_, error>;
+delete: func(key: string) -> result<bool, error>;
+clear:  func() -> result<_, error>;
 ```
-
-Es **primordial**: está disponible desde que la app se instancia, como
-`current-user` o `features`, y no añade una variante al enum `capability` (un
-cambio de cable incompatible con los guests ya compilados). Su frontera es el
-namespace de la app más los topes, no un grant.
-**No es Redis.** Vive en la memoria del proceso del host, no se comparte entre
-procesos ni sobrevive a un reinicio; úsala para resultados memoizados y estado
-corto, nunca para datos que deban persistir o ser visibles desde otra instancia.
 
 | Límite | Valor | Al superarlo |
 |---|---|---|
@@ -214,22 +264,19 @@ corto, nunca para datos que deban persistir o ser visibles desde otra instancia.
 | entradas por app | 1 024 | se descarta la más antigua |
 | bytes por app (clave + valor) | 4 MiB | se descarta la más antigua |
 
-La limpieza es perezosa: una lectura de una clave caducada la elimina, y cada
-escritura purga primero las caducadas de esa app. Cuando aun así no cabe, el host
-descarta la entrada más antigua, así que `cache-set` nunca falla por falta de
-espacio. `cache-delete` devuelve `true` solo si la clave existía y no había
-caducado; `cache-clear` vacía únicamente el namespace de quien llama.
+**No es Redis.** Vive en la memoria del proceso del host, no se comparte entre
+procesos ni sobrevive a un reinicio.
 
-## Jobs y su estado
-
-Una app encola trabajo de un solo uso con `platform::enqueue-job` (compatibilidad)
-o `platform::enqueue-job-id`, que devuelve el id real asignado por la cola. El
-worker vuelve a entrar por `handle-job` con el `job-type` y el payload JSON.
+`jobs` encola trabajo de un solo uso y registra cron. El worker vuelve a entrar
+por `handle-job` con el `job-type` y el payload JSON.
 
 ```wit
-enqueue-job:    func(job-type: string, payload: string) -> result<_, error>;
-enqueue-job-id: func(job-type: string, payload: string) -> result<string, error>;
-job-status:     func(job-id: string) -> result<job-state, error>;
+schedule:   func(payload: string) -> result<string, error>;
+enqueue:    func(job-type: string, payload: string) -> result<_, error>;
+enqueue-id: func(job-type: string, payload: string) -> result<string, error>;
+status:     func(job-id: string) -> result<job-state, error>;
+cancel:     func(schedule-id: string) -> result<_, error>;
+%list:      func() -> result<list<schedule-info>, error>;
 
 record job-state {
     id: string,
@@ -239,17 +286,26 @@ record job-state {
 ```
 
 El tipo debe ser `<tu-app>.<job>` (o un nombre sin prefijo en una instalación de
-una sola app, igual que `enqueue-job`). `job-status` es más estricto: solo el
-dueño del prefijo `<app>.` puede leer el job; el de otra app es
-`permission-denied`, un id inexistente es `not-found` y un tipo sin prefijo no
-es consultable. Sin backend de cola, `enqueue-job-id` y `job-status` fallan con
-`unsupported`: un id que no nombra ningún job no es un éxito.
+una sola app). `status` es más estricto: solo el dueño del prefijo `<app>.`
+puede leer el job; el de otra app es `permission-denied`, un id inexistente es
+`not-found` y un tipo sin prefijo no es consultable. Sin backend de cola,
+`enqueue-id` y `status` fallan con `unsupported`: un id que no nombra ningún job
+no es un éxito.
+
+`pki` firma CSR con la CA del host (`sign`), entrega su certificado (`ca`) y
+revoca por huella SHA-256 (`revoke`, `is-revoked`). La clave privada de la CA
+nunca cruza al guest.
+
+`events::publish(channel, event-type, payload)` publica en un canal que la app
+debe haber declarado con `subscription`; `events::notify(to, channel, title,
+message)` entrega por `email`, `push`, `in-app`, `webhook`, `sms` o `all`.
 
 ## DocTypes y campos virtuales
 
 Una app puede aportar el proveedor de un DocType o de un campo virtual sin una
 función WIT nueva. Declara el DocType con `"is_virtual": true` (o el campo con
-`"virtual": true`) y responde en `handle-request` a una ruta reservada:
+`"virtual": true`) en `schema.declare-doctype` y responde en `handle-request` a
+una ruta reservada:
 
 | Ruta reservada | Cuándo la llama el host |
 |---|---|
@@ -270,6 +326,18 @@ declare esos nombres. `count` debe ser el total real ignorando `limit`/`offset`;
 si no, la lista paginada mentiría en `total`. El detalle de la petición y la
 respuesta está en [DocTypes virtuales](/conceptos/doctypes-virtuales/) y
 [Campos virtuales](/conceptos/campos-virtuales/).
+
+## Sustituir un método publicado
+
+Una app no solo añade métodos: puede **reemplazar** uno que ya existe —el de una
+base del framework o el de otra app—. Declara `method` con `overrides: true`
+(la capacidad `overrides` es obligatoria) y el host no crea un método nuevo:
+sustituye el handler de ese `name` en una cadena ordenada `base → apps`.
+
+Desde el handler, `data::call(name, params)` ejecuta la implementación
+**siguiente** de la cadena. Recibe y devuelve JSON, igual que el cuerpo de
+`handle-request`. La llamada está limitada a tu propia entrada: un método que no
+sobrescribes es `permission-denied` y no puedes reentrar en ti mismo.
 
 ## Tipos fundamentales
 
@@ -295,10 +363,10 @@ variant error {
 En `permission-denied` el texto es el **nombre kebab-case de la capacidad** que
 falta, no un mensaje libre.
 
-### `http-request` y `http-response`
+### `request` y `response`
 
 ```wit
-record http-request {
+record request {
     method: string,
     path: string,          // lo que sigue al prefijo; "/" para el prefijo mismo
     query: string,         // sin el "?"
@@ -315,10 +383,10 @@ usuario es asunto tuyo.
 La respuesta es `status`, `headers` y `body`. El host descarta cabeceras
 hop-by-hop, `content-length` y las que posee el framework, y respeta tu status.
 
-### `doc`
+### `document`
 
 ```wit
-record doc {
+record document {
     name: string,
     doctype: string,
     owner: string,
@@ -358,7 +426,7 @@ en [descriptor](/apps/descriptor/).
   deliberadamente distinto de un error de la petición: aparece en logs y no se
   arregla reintentando.
 - **Los nombres reservados son contrato.** Los route ids `plugins`, `api`,
-  `page`, `virtual-call`, `virtual-field`, `app-install`, `app-migrate`,
+  `virtual-call`, `virtual-field`, `app-install`, `app-migrate`,
   `app-uninstall` y `method:<name>` no los eliges tú; los asigna el host.
 
 ## Cómo leer el contrato de tu propio binario

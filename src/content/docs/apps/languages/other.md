@@ -27,7 +27,7 @@ wit-bindgen c wit --world ferris-app --out-dir bindings
 
 Genera cabeceras y un fichero de pegamento que implementa la traducción entre el
 componente y tu código. Tu implementación rellena las funciones exportadas y usa
-las importadas para llamar a `data`, `io` o `platform`.
+las importadas para llamar a `data`, `http` o `platform`.
 
 Compila con un SDK de WASI:
 
@@ -123,8 +123,8 @@ El host concede un subconjunto de WASI y monta el mundo de la app:
   absolutas que salgan de la raíz y un root simbólico se rechazan;
 - **relojes y aleatoriedad**: disponibles;
 - **entorno y argumentos**: no son una vía de configuración; usa
-  `platform::config-*`;
-- **sockets**: no. La red sale por `io::http-send` o `io::connect-stream`, con la
+  `config::*`;
+- **sockets**: no. La red sale por `http::send` o `streams::connect`, con la
   política del host;
 - **hilos del sistema**: no cuentes con ellos; diseña llamadas cortas.
 
@@ -154,7 +154,7 @@ Criterios de aceptación:
 | el componente valida pero no instancia | import de una interfaz que el host no implementa |
 | el host responde 404 | el `.wasm` no está en `plugins/` o el nombre no coincide |
 | el guest no ve ficheros | estás usando una ruta fuera de `/world` |
-| el componente agota el plazo | trabajo largo en una llamada; usa `platform::enqueue-job` |
+| el componente agota el plazo | trabajo largo en una llamada; usa `jobs::enqueue` |
 
 ## Cuándo este camino tiene sentido
 

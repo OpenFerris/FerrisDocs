@@ -33,8 +33,7 @@ orden entre apps es el de su nombre, así que es determinista.
 - **Bases del framework:** hoy solo `files.list` (montada cuando la feature
   `files` está compilada y el rol `api` activo). Es la que adapta
   `GET /api/files` y la que un app puede sobrescribir.
-- **Apps WASM:** cada `describe().methods` se declara en el registro al cargar el
-  plugin. Un método con `overrides: true` exige que el nombre ya exista y que la
+- **Apps WASM:** cada `declaration` `method` se registra al cargar el plugin. Un método con `overrides: true` exige que el nombre ya exista y que la
   app tenga la capacidad `overrides`.
 
 No hay un `ping` ni un `version` universales. Para descubrir qué hay montado en
@@ -57,7 +56,7 @@ plugins cargados. Si un método no aparece en `x-ferris-methods`, no está.
 ### Herencia explícita
 
 Una app que sobrescribe `files.list` puede llamar a la implementación de debajo
-con `data::call-method` (el `super` explícito). El registro expone
+con `data::call` (el `super` explícito). El registro expone
 `call_next(name, caller, params)`: si `caller` no tiene entrada en esa cadena, la
 llamada se rechaza con `PermissionDenied`. **No hay fallback automático en caso
 de error**: si el override falla, la llamada falla. Caer a la base convertiría
@@ -203,5 +202,5 @@ permiso que el REST.
 :::caution[Batch no es transaccional]
 `/api/batch` es un bucle sobre `dispatch`. Si la segunda entrada falla, la
 primera ya se aplicó. Para atomicidad real, la app debe exponer **un** método que
-haga el trabajo dentro de una transacción (`data::apply-ops` en el guest).
+haga el trabajo dentro de una transacción (`data::apply` en el guest).
 :::

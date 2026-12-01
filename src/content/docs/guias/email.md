@@ -334,7 +334,7 @@ después, por IMAP o fuera del sistema. No prometas entrega en tu UI.
   el campo `Secret` o el TOML con `SecretValue`.
 - El host no registra el cuerpo del mensaje en los logs de fallo, solo la cuenta
   y el destinatario.
-- Una app puede pedir `io::notify(..., "email", ...)` sin gestionar SMTP: el
+- Una app puede pedir `events::notify(..., "email", ...)` sin gestionar SMTP: el
   transporte es del host.
 - No hay unsubscribe público con token firmado; la baja se guarda en
   `Email Group.unsubscribed` y la aplicación que la ofrece debe autenticar quién

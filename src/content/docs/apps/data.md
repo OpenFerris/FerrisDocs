@@ -17,7 +17,7 @@ petición no trae sesión, la app actúa como invitado anónimo.
 ## El documento en el límite
 
 ```wit
-record doc {
+record document {
     name: string,
     doctype: string,
     owner: string,
@@ -45,7 +45,7 @@ resultado se combina con AND con `filters`. Es decir,
 subcadena sin distinguir mayúsculas sobre el documento; vacío no filtra.
 
 ```text
-filas = data::list-docs("Nota", {
+filas = data::list("Nota", {
     filters: [{ field: "estado", op: eq, value: "abierta" }],
     or-groups: [
         [{ field: "region", op: eq, value: "oeste" }],
@@ -68,16 +68,16 @@ Los campos avanzados pasan por el mismo runner `ListRequest` que la ruta REST
 (`DocStore::list_requested`): un solo motor, la misma política de permisos y un
 `total` real. `ne` y `between` se resuelven en Rust y no se pueden combinar con
 `or-groups`/`search` en la llamada tipada: para esa combinación, o para la
-gramática completa de filtros del Desk, usa `list-docs-json`.
+gramática completa de filtros del Desk, usa `list-json`.
 
 ### Consulta avanzada: OR, búsqueda y el sobre del Desk
 
-`data::list-docs-json(doctype, request)` recibe el **mismo JSON** que
+`data::list-json(doctype, request)` recibe el **mismo JSON** que
 `POST /api/resource/<doctype>/list` (`ListRequest`) y devuelve la respuesta de
 esa ruta tal cual, sin volver a serializar cada fila:
 
 ```text
-json = data::list-docs-json("Nota", `{
+json = data::list-json("Nota", `{
   "limit_start": 0,
   "limit_page_length": 20,
   "filters": "[[\"titulo\",\"like\",\"informe\",false],[\"estado\",\"equals\",\"urgente\",true]]",
@@ -111,7 +111,7 @@ usuario puede leer (no la página) y una fila que no puede leer no aparece. Un
 ### Por nombre, en lote
 
 ```text
-docs = data::get-docs("Nota", ["N-1", "N-2"])
+docs = data::get("Nota", ["N-1", "N-2"])
 ```
 
 El resultado es **posicional**: la entrada *i* es el documento `names[i]`, o
@@ -122,17 +122,17 @@ es ambos.
 ## Contar y agregar sin traer filas
 
 ```text
-total = data::count-docs("Nota", { filters: [...] })
+total = data::count("Nota", { filters: [...] })
 ```
 
-`count-docs` empuja predicados y cuenta en la base cuando los campos están
+`count` empuja predicados y cuenta en la base cuando los campos están
 indexados; `limit`, `offset` y `fields` se ignoran.
 
 Un `aggregate-spec` es `fn` (`count`, `sum`, `avg`, `min`, `max`), `field` y un
 `alias` opcional.
 
 ```text
-filas = data::aggregate-docs("Nota", query, ["estado"], [
+filas = data::aggregate("Nota", query, ["estado"], [
     { fn: count, field: "", alias: "total" },
 ])
 ```
@@ -144,7 +144,7 @@ forma decimal canónica y cada valor se nombra con `alias` o con
 ## Escribir
 
 ```wit
-record write {
+record write-op {
     kind: op-kind,
     doctype: string,
     name: option<string>,
@@ -164,7 +164,7 @@ record write {
 `data` se ignora en `delete`.
 
 ```text
-creado = data::write-doc({
+creado = data::write({
     kind: create,
     doctype: "Nota",
     name: none,
@@ -179,7 +179,7 @@ DocType declara.
 ### Lotes como una transacción
 
 ```text
-resultados = data::apply-ops([create, update, delete])
+resultados = data::apply([create, update, delete])
 ```
 
 Aplica el lote como **una transacción**: si una operación falla (validación,
@@ -200,28 +200,52 @@ mano; dos peticiones concurrentes producirían el mismo nombre.
 
 `disposition: silent` persiste y sella la fila sin reentrar en los handlers de
 **esta** app, sin desactivar los de otras ni los del host. Se aplica a `create`,
-`update`, `upsert` y `delete` de `write-doc` y a cada op de `apply-ops`. Es la
+`update`, `upsert` y `delete` de `write` y a cada op de `apply`. Es la
 forma de reaccionar a un documento propio sin llamarte a ti mismo. Ver
 [ciclo de vida](/apps/ciclo-de-vida/).
 
 ## Metadatos
 
-`data::get-doctype("<doctype>")` devuelve `name`, los campos con `fieldtype`,
-`label`, `required`, `read-only` y `options`, y los flags `is-submittable`,
-`is-child-table` e `is-single`. `data::list-doctypes()` enumera los nombres.
-Requiere `schema` (primordial). Úsalo para construir formularios o validar
-opciones sin duplicar el esquema en tu código.
+`data::meta("<doctype>")` devuelve, en JSON, la metadata **efectiva**: la
+definición del registro con los custom fields y property setters del sitio y los
+overrides de `Custom DocPerm` aplicados, más las actions, links, permission types
+y cada propiedad de campo (layout, `virtual`, `mask`, `allow-on-submit`,
+`permlevel`, naming, vistas y ajustes de formulario y lista). Es la misma forma
+que sirve `GET /api/doctype/meta/{doctype}`, así que una app lee la metadata real
+en vez de hardcodear una lista de campos.
+
+`data::doctypes()` enumera todos los DocType del registro y
+`data::field-types()` el vocabulario canónico de fieldtypes. Requieren `schema`
+(primordial). Úsalos para construir formularios o validar opciones sin duplicar
+el esquema en tu código.
+
+## Renombrar y cambiar de estado
+
+```text
+doc = data::rename("Nota", "N-1", "N-1-bis")
+doc = data::set-status("Nota", "N-1", submit)
+```
+
+`rename` mueve la clave primaria (siempre que el DocType permita
+`allow-rename`): el motor ejecuta `before-rename`/`after-rename` y traslada en la
+misma transacción las versiones y los shares. Devuelve el documento renombrado.
+
+`set-status` mueve el documento por su ciclo (`draft → submitted → cancelled`) o
+lo enmienda: `submit` y `cancel` devuelven el documento actualizado y `amend`
+clona el documento en un borrador nuevo (`NAME-1`, `NAME-2`, …). La legalidad de
+la transición, el workflow, los permisos y `allow-on-submit` se aplican igual que
+en `POST /api/resource/.../{action}`.
 
 ## Sustituir un método publicado
 
 `data` también resuelve la cadena de métodos. Si tu app declara un método con
 `overrides: true` (y la capacidad `overrides`), no crea uno nuevo: reemplaza el
 handler del método con ese nombre. Desde el tuyo,
-`data::call-method(name, params)` ejecuta el siguiente de la cadena —la base del
+`data::call(name, params)` ejecuta el siguiente de la cadena —la base del
 framework o la app que estaba debajo—, con JSON de entrada y salida.
 
 ```text
-respuesta = data::call-method("metodo.publicado", params)
+respuesta = data::call("metodo.publicado", params)
 ```
 
 La llamada solo alcanza la posición de tu app: un método que no sobrescribes es
@@ -234,7 +258,7 @@ y la autorización de `/api/method`, en
 
 Estos métodos son bases del host: existen en todo arranque, se ejecutan como el
 usuario ambiente y comprueban el permiso del documento o del `DocType`. Una app
-los usa con `data::call-method` y puede sustituirlos declarándolos con
+los usa con `data::call` y puede sustituirlos declarándolos con
 `overrides: true`. Todos reciben y devuelven JSON.
 
 | Método | Payload | Permiso |
@@ -408,11 +432,11 @@ mensaje de validación puede cambiar sin que cambie el contrato.
 
 ## Buenas prácticas
 
-- Filtra en la consulta, no en memoria: `count-docs` y `aggregate-docs` existen
+- Filtra en la consulta, no en memoria: `count` y `aggregate` existen
   para no traer N filas.
 - Pagina siempre con `limit`/`offset`; un listado sin límite depende del tope del
   host.
 - Para reacciones en cadena, `silent` en la escritura propia y un job para el
   trabajo largo.
-- No leas un DocType entero para comprobar si existe una fila: `get-docs` con un
+- No leas un DocType entero para comprobar si existe una fila: `get` con un
   nombre y un `none` es suficiente.

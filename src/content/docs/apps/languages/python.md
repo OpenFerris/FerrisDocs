@@ -55,10 +55,13 @@ from componentize_py_types import Ok, Err
 @wit.guest
 class App(wit.WorldExports):
     def describe(self):
-        # Construye el Descriptor generado. Los campos son los del WIT:
-        # capabilities, routes, auth-mode, doctypes, themes, folders,
-        # workspaces, methods y las secciones opcionales.
-        return Ok(self.descriptor())
+        # El descriptor son las capacidades específicas, una lista plana
+        # de declarations y la versión de la app.
+        return Ok(wit.Descriptor(
+            capabilities=[],
+            declarations=[],
+            version="0.1.0",
+        ))
 
     def doctype_event(self, event, doctype, name, data):
         if event == "validate" and doctype == "Nota":
@@ -88,17 +91,16 @@ en los exports que devuelven `result<_, error>`, el éxito es `Ok(None)`.
 
 ## El descriptor
 
-`describe()` devuelve el record `descriptor`. Las listas obligatorias
-(`capabilities`, `routes`, `doctypes`, `themes`, `folders`, `workspaces`,
-`methods`) deben ir siempre, aunque estén vacías; `auth-mode` también. Las
-secciones opcionales se omiten o se pasan como `None`.
+`describe()` devuelve el record `descriptor` con tres campos: `capabilities`
+(solo las específicas que necesites), `declarations` y `version`.
 
-Un descriptor mínimo con un DocType y una ruta declara:
+Un descriptor mínimo con un DocType y una ruta declara dos entradas en
+`declarations`:
 
-- `capabilities`: solo las específicas que necesites;
-- `routes`: `id`, `method`, `path`, `kind`, `auth`, `body-limit`;
-- `doctypes`: nombre, flags, `view`, `fields`, `indexes`;
-- `plugin-version`.
+- `route`: `id`, `method`, `path`, `kind`, `auth`, `body-limit`;
+- `doctype`: nombre, flags, `view`, `fields`, `indexes`.
+
+Cada variante de `declaration` es opcional: si no la usas, no aparece.
 
 La forma completa, con todos los campos, está en
 [descriptor](/apps/descriptor/).
@@ -153,7 +155,7 @@ Deben aparecer los imports `ferris:framework/*@0.4.0` y los nueve exports.
 - **Tamaño.** El componente incluye CPython. No es un problema para el host, pero
   sí para distribuir por red.
 - **Concurrencia.** No asumas hilos del sistema: diseña para llamadas cortas y
-  encola el trabajo largo con `platform::enqueue-job`.
+  encola el trabajo largo con `jobs::enqueue`.
 
 ## Errores comunes
 
@@ -162,7 +164,7 @@ Deben aparecer los imports `ferris:framework/*@0.4.0` y los nueve exports.
 | `ModuleNotFoundError` al instanciar | import perezoso dentro de una función |
 | el componente no valida | se generó un módulo core, no un componente |
 | falta un export | la clase no implementa un método del world |
-| `Err` inesperado en cada llamada | el descriptor devuelve una sección obligatoria vacía o mal tipada |
+| `Err` inesperado en cada llamada | una `declaration` del descriptor está mal tipada |
 | el host responde 404 | el `.wasm` no está en `plugins/` o el nombre no coincide |
 
 ## Siguiente paso

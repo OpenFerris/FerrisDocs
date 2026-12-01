@@ -116,7 +116,7 @@ El host no lleva constructores visuales: el portal y los Web Forms son
 `html`/`javascript`/`css` crudos, Print es el motor más un visor simple y Email
 es la API `/api/email/*` sobre los DocTypes. Un builder es una app que usa esa
 misma API. El límite: una app WASM extiende o sobrescribe métodos publicados
-(`descriptor.method.overrides` + `data::call-method`), no añade una segunda
+(`descriptor.method.overrides` + `data::call`), no añade una segunda
 superficie al host. Guías vivas: [Sitio público](/guias/sitio-publico/) y
 [Paridad con Frappe](/referencia/paridad-frappe/).
 

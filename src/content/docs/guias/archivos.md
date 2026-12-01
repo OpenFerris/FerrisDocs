@@ -88,14 +88,15 @@ DELETE /api/files/{id}
 cadena de métodos. Por eso una app que sobrescribe `files.list` cambia lo que el
 selector del Desk muestra —por ejemplo, un Drive propio— sin tocar el frontend:
 
-```rust
-methods: vec![descriptor::Method {
-    name: "files.list".to_string(),
-    params: vec![("search".to_string(), "string".to_string())],
-    returns: "array".to_string(),
-    description: "Drive de la app".to_string(),
+```wit
+// dentro de descriptor.declarations
+method({
+    name: "files.list",
+    params: [("search", "string")],
+    returns: "array",
+    description: "Drive de la app",
     overrides: true,
-}],
+}),
 ```
 
 Necesita la capacidad `overrides`. Ver

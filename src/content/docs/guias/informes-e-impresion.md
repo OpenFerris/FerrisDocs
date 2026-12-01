@@ -428,7 +428,7 @@ Una app puede sustituir el comportamiento de impresión declarando un método co
 
 El llamante se toma del **usuario ambiente** de la petición, nunca de los
 parámetros. Una app que declare `print.render` puede llamar a la base con
-`data::call-method("print.render", params)` (el `super` explícito).
+`data::call("print.render", params)` (el `super` explícito).
 
 ## Feature gates
 

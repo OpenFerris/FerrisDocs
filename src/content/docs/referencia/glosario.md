@@ -96,7 +96,10 @@ habla por efectos contra `/api`.
 **WIT**
 WebAssembly Interface Types: el contrato estático entre el host y un plugin.
 Ferris publica `ferris:framework@0.4.0` en `ferris-wasm/wit/ferris.wit`, con
-seis interfaces: `types`, `data`, `schema`, `io`, `platform`, `descriptor`.
+dieciocho interfaces: `types`, `data`, `schema`, `http`, `streams`, `datagrams`,
+`dns`, `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events`,
+`descriptor-data`, `descriptor-ui`, `descriptor-network` y `descriptor`. El world
+`ferris-app` importa quince y exporta nueve funciones.
 
 **World** (mundo)
 El directorio propio de una app, `<wasm_dir>/<app>/`, montado en `/world` dentro
@@ -117,8 +120,10 @@ qué le **has concedido** a una app. Ver
 [features del host](/referencia/host-features/).
 
 **Descriptor / `describe()`**
-La exportación con la que una app declara DocTypes, rutas, métodos, temas,
-workspaces, widgets y suscripciones. Es un valor tipado del WIT, no JSON libre.
+La exportación con la que una app declara su superficie: un record con
+`capabilities`, una lista plana de `declaration` (rutas, DocTypes, métodos, temas,
+workspaces, widgets, canales…) y `version`. Es un valor tipado del WIT, no JSON
+libre.
 
 **Hook**
 Código que el motor ejecuta en un punto del ciclo de vida (validación, antes o

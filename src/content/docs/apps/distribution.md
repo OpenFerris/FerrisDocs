@@ -30,7 +30,7 @@ apps/mi-app/                 # catálogo global
 `.wasm` suelto también se acepta en `ferris app install`; se envuelve en un
 paquete mínimo con versión `0.1.0` y un `world/` vacío.
 
-`locales/<tag>.toml` lleva los mensajes de la app y `descriptor.locales` los
+`locales/<tag>.toml` lleva los mensajes de la app y la `declaration` `locale` los
 declara; ambos deben coincidir y `ferris app install` lo comprueba (tags, TOML,
 claves y tamaño). `ferris site install-app` copia la carpeta al sitio y el
 arranque la fusiona con los catálogos embebidos. Detalle en
@@ -53,7 +53,7 @@ Hay dos números y no son lo mismo:
 |---|---|
 | `plugin.toml` → `version` | La versión del **paquete** en el catálogo. `ferris build` escribe `0.1.0` si el manifest no existe; edítalo al subir la versión. |
 | `site_config.json` → `app_versions` | La versión que **ese sitio** instaló, capturada al copiar su componente. |
-| `describe().plugin-version` | La versión que el componente declara en caliente; aparece en `GET /plugins/<app>`. |
+| `describe().version` | La versión que el componente declara en caliente; aparece en `GET /plugins/<app>`. |
 
 Una actualización que olvida subir `plugin.toml` convierte el diagnóstico en una
 adivinanza, y `site info` mostrará la versión antigua. No hay un campo de
@@ -194,7 +194,7 @@ ferris site migrate acme
 
 # 3. comprueba la versión servida
 ferris site info acme            # versions: mi-app=<versión>
-curl -s localhost:8000/plugins/mi-app | jq '.plugin_version'
+curl -s localhost:8000/plugins/mi-app | jq '.version'
 ```
 
 Guardar la versión anterior **fuera** del catálogo evita que el descubrimiento la

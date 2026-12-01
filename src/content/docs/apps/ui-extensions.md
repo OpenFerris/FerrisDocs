@@ -38,30 +38,27 @@ cuando sí cambia.
 Los widgets se siembran en el DocType `Widget` y los dashboards guardados se
 añaden aparte; un fallo de lectura se registra y el resto sigue sirviendo.
 
-El campo `slot` es el nombre que el contrato da a la declaración de una
-extensión. En el Desk Solid solo tiene consumidor `form.view`; cualquier otro
-nombre —`form.toolbar.right`, `list.before_table`, `shell.sidebar.bottom` o uno
-futuro— se **descarta al cablear la app**: el host registra un warning que nombra
-la app, el slot y el componente, y no lo publica en `/api/ui-extensions`. No se
-falla el descriptor por ello (una app existente sigue cargando), pero tampoco se
-promete un montaje que nunca ocurriría. Las acciones se hacen desde el JavaScript
-de la app sobre los ganchos DOM, no declarando un slot que el Desk no pinta.
+La `declaration` `form-view` no lleva nombre de slot: es el único punto de
+extensión que el contrato define y el feed lo publica con `slot: "form.view"`.
+No existe un catálogo de anclas ni un loader de assets por slot. Las acciones
+—un botón en la barra, una columna, un panel— se hacen desde el JavaScript de la
+app sobre los ganchos DOM, no declarando un slot que el Desk no pinta.
 
 ## Qué puede extender una app
 
 | Superficie | Qué aporta | Quién dibuja |
 |---|---|---|
-| Página de app (`website.routes`) | Una ruta propia con su elemento, con o sin chrome | El Desk monta el componente en la ruta |
+| Página de app (`website`) | Una ruta propia con su elemento, con o sin chrome | El Desk monta el componente en la ruta |
 | Dashboard | Una página de rejilla con instancias de widgets | El Desk pinta el marco; el widget dibuja su cuerpo |
 | Widget de código | Un `ferris-*` con script y CSS guardados en el DocType `Widget` | La app, dentro de la tarjeta del host |
-| `form.view` | Sustituye el **cuerpo** del formulario de un DocType | La app; el chrome y el guardado siguen siendo del host |
+| `form-view` | Sustituye el **cuerpo** del formulario de un DocType | La app; el chrome y el guardado siguen siendo del host |
 
 Todo lo demás —un botón en la barra, una columna en la lista, un panel en el
 formulario— no tiene hueco reservado: la app lo inserta desde su JavaScript
 sobre el DOM del Desk. No existe `UiSlot`, ni un contrato de anclas por DocType,
 ni un loader de assets por slot.
 
-## `form.view`: la vista de documento declarada
+## `form-view`: la vista de documento declarada
 
 Es la única declaración de extensión que el Desk consume hoy. Sustituye el
 cuerpo del formulario, no la ruta: la barra superior, el guardado, el historial y
@@ -84,7 +81,7 @@ los permisos siguen siendo del host.
   pintar. Un `iframe` del mismo origen no recibe eventos del padre: lee el mismo
   payload de `window.frameElement` (`data-doc`/`data-props`).
 
-Un `form.view` que la app no define deja un nodo de error visible y etiquetado,
+Un `form-view` que la app no define deja un nodo de error visible y etiquetado,
 nunca un hueco silencioso. `requires` limita quién lo ve, pero no es una frontera
 de seguridad: los datos siguen pasando por los permisos del servidor.
 
@@ -184,13 +181,14 @@ o un SVG inline que el Desk sanea, y en un enlace `doctype` gana sobre `href`.
 
 ## Assets
 
-`descriptor.assets` enumera los scripts y hojas de estilo que el Desk carga para
-definir tus custom elements. Se sirven en `/plugins/<app>/asset/<path>` con el
+La `declaration` `asset` enumera los scripts y hojas de estilo que el Desk carga
+para definir tus custom elements. Se sirven en `/plugins/<app>/asset/<path>` con el
 content-type deducido de la extensión (`js`, `css`, `json`, `html`, `svg`, `png`,
 `jpg`, `webp`, `woff2`, `wasm`; el resto cae a `application/octet-stream`).
 
 ```wit
-assets: ["assets/nota.js", "assets/nota.css"],
+asset("assets/nota.js"),
+asset("assets/nota.css"),
 ```
 
 Un asset `.js` que coincida con un `code-path` de un widget puede servirse desde

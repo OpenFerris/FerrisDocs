@@ -101,17 +101,17 @@ mirando», usa realtime.
 
 ## Publicar desde una app
 
-`io::publish` entrega al bus SSE y a la sala socket.io `channel:<channel>`:
+`events::publish` entrega al bus SSE y a la sala socket.io `channel:<channel>`:
 
 ```rust
-use ferris::framework::io;
+use ferris::framework::events;
 
-io::publish("user:42:app:notas", "message", r#"{"texto":"listo"}"#)?;
+events::publish("user:42:app:notas", "message", r#"{"texto":"listo"}"#)?;
 ```
 
 Reglas:
 
-- el canal debe estar **declarado** en `describe().subscriptions`; el host rechaza
+- el canal debe estar **declarado** con `subscription` en `describe()`; el host rechaza
   uno no declarado. La declaración es la aplicación de la política, no
   documentación;
 - `event-type` es una cadena que el consumidor interpreta;
@@ -120,15 +120,14 @@ Reglas:
   `Ok(())` con un warning dejaría a la app creyendo que entregó algo que nadie
   recibió.
 
-```rust
-subscriptions: Some(vec![descriptor::Subscription {
-    channel: "user:42:app:notas".to_string(),
-}]),
+```wit
+// dentro de descriptor.declarations
+subscription("user:42:app:notas"),
 ```
 
 ### Cómo llega al navegador
 
-`io::publish` hace fan-out por dos vías:
+`events::publish` hace fan-out por dos vías:
 
 - **SSE**: `GET /events?channel=<canal>` con `EventSource`. Requiere sesión y el
   canal debe estar en el namespace del llamante: `user:42` o `user:42:…`.
@@ -150,11 +149,11 @@ JSON crudo de la app: si el nombre del canal bastara, cualquiera podría escucha
 
 ## Notificaciones
 
-`io::notify` es distinto de pubsub: no va a una sala, va a un destinatario por un
-canal de entrega del host.
+`events::notify` es distinto de pubsub: no va a una sala, va a un destinatario por
+un canal de entrega del host.
 
 ```rust
-io::notify(
+events::notify(
     &user.id,
     "in-app",
     "Reindexado",
@@ -175,7 +174,7 @@ la siguiente).
 incluye un webhook HTTP; no hay SDK de Twilio:
 
 ```rust
-io::notify("+34600000000", "sms", "Alerta", "Tu pedido está listo")?;
+events::notify("+34600000000", "sms", "Alerta", "Tu pedido está listo")?;
 ```
 
 Configuración por entorno (sin secretos en `ferris.toml`):
@@ -188,7 +187,7 @@ Configuración por entorno (sin secretos en `ferris.toml`):
 | `FERRIS_SMS_TIMEOUT_SECS` | Opcional; por defecto 10. |
 
 El cuerpo de respuesta puede traer `id` o `message_id`; se guarda como
-`provider_id`. **Sin URL el canal falla cerrado**: `io::notify(..., "sms", ...)`
+`provider_id`. **Sin URL el canal falla cerrado**: `events::notify(..., "sms", ...)`
 devuelve error y no simula una entrega. Cada intento (éxito o fallo) se registra
 en el DocType `SMS Log` (`sms_to`, `title`, `message`, `status`, `provider`,
 `provider_id`, `error`), legible por `System Manager`.
@@ -225,7 +224,7 @@ pestaña. Es lo que permite que un despliegue no se quede colgado en el
 - [ ] El binario compiló `realtime` (`ferris info`).
 - [ ] El rol `realtime` está en `[server] roles`.
 - [ ] El proxy permite *upgrade* de WebSocket en `/socket.io/`.
-- [ ] Un canal publicado está en `subscriptions`.
+- [ ] Un canal publicado está declarado con `subscription`.
 - [ ] El cliente se re-suscribe (`subscribe-doc`) tras reconectar.
-- [ ] Los canales pubsub están en `subscriptions` y dentro de `user:<id>` para
+- [ ] Los canales pubsub están declarados con `subscription` y dentro de `user:<id>` para
       llegar al navegador.
