@@ -86,18 +86,21 @@ los targets `wasm32-wasip3` y `wasm32-wasip2` en `rust-toolchain.toml`. La app
 declara así su target: `ferris build` y `ferris dev` lo respetan y no mueven una
 app existente.
 
-- una app creada antes de `0.5.0` que declara `wasm32-wasip2` sigue compilando
+- una app creada antes de `0.4.0` que declara `wasm32-wasip2` sigue compilando
   ahí; el host enlaza las superficies de preview 2 y preview 3 a la vez. Para
-  cargarla en un host `0.5.0` hay que recompilarla contra el contrato `0.5.0`
-  (WIT nuevo y exports `async`): el target no cambia, el contrato sí;
+  cargarla en un host `0.4.0` hay que recompilarla contra el contrato `0.4.0`
+  (WIT nuevo, exports e imports `async` y cuerpos `stream<u8>`): el target no
+  cambia, el contrato sí;
 - sin declaración, el CLI usa un único target de componente del
   `rust-toolchain.toml`, después un artefacto que ya exista en `target/`, y por
   último `wasm32-wasip3`;
 - el scaffold fija `[profile.dev] opt-level = 1`, para que el perfil de
   desarrollo compile el componente con una optimización mínima.
 
-La superficie p3 de `wasmtime-wasi` 49 es experimental e incompleta. Los nueve
-exports del contrato `0.5.0` son `async func`; el detalle está en
+La superficie p3 de `wasmtime-wasi` 49 es experimental e incompleta. En el
+contrato `0.4.0` los nueve exports y las 63 funciones importadas son `async
+func`; los cuerpos de `request`/`response` son `stream<u8>` y el HTTP saliente
+sigue en `list<u8>`. El detalle está en
 [asincronía e hilos](/apps/async-y-hilos/).
 
 ## El mundo

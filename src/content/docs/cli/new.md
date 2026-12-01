@@ -22,9 +22,10 @@ ferris new <name> [--into DIR] [--standalone]
 `--into` no es el `--dir` global: `--dir` mueve la CLI a un proyecto existente,
 `--into` elige dónde nace el nuevo.
 
-El contrato que copia es `ferris:framework@0.5.0`, con los nueve exports
-`async func`; los imports siguen siendo síncronos. Ver
-[asincronía e hilos](/apps/async-y-hilos/).
+El contrato que copia es `ferris:framework@0.4.0`: los nueve exports y las 63
+funciones importadas son `async func`, y los cuerpos de `request`/`response` son
+`stream<u8>`. El scaffold de Rust activa `async-spawn` para escribir la respuesta
+desde una tarea hija. Ver [asincronía e hilos](/apps/async-y-hilos/).
 
 ## Reglas del nombre
 
@@ -116,11 +117,13 @@ aislada que se sirve sola, no para un bench con varios sitios.
 ## Fichero por fichero
 
 - **`Cargo.toml`** — `crate-type = ["cdylib"]`, dependencia única
-  `wit-bindgen = "0.62"`, `[profile.dev] opt-level = 1` y una tabla `[workspace]`
-  vacía para que el crate sea independiente del workspace del framework.
+  `wit-bindgen = { version = "0.62", features = ["async-spawn"] }`,
+  `[profile.dev] opt-level = 1` y una tabla `[workspace]` vacía para que el crate
+  sea independiente del workspace del framework. `async-spawn` aporta
+  `spawn_local`, que escribe el `stream<u8>` de respuesta sin bloquear el export.
 - **`.cargo/config.toml`** — `[build] target = "wasm32-wasip3"`, para que un
   `cargo build` normal produzca el módulo correcto. Es la declaración que
-  `ferris build` y `ferris dev` respetan: una app anterior a `0.5.0` que diga
+  `ferris build` y `ferris dev` respetan: una app anterior a `0.4.0` que diga
   `wasm32-wasip2` sigue compilando ahí.
 - **`rust-toolchain.toml`** — canal `1.100.0`, componentes `rust-analyzer`,
   `clippy` y `rustfmt`, y los targets `wasm32-wasip3` y `wasm32-wasip2` (el
@@ -128,19 +131,27 @@ aislada que se sirve sola, no para un bench con varios sitios.
 - **`wit/ferris.wit`** — copia byte a byte del contrato del host. Si no se
   encuentra el WIT de origen, `ferris new` falla **antes** de crear nada.
 - **`src/lib.rs`** — invitado del mundo `ferris-app`: implementa los nueve
-  exports como `async fn` y declara sus capacidades. El scaffold incluye una ruta
-  HTTP en `/apps/<name>` y un stream WebSocket en `/ws`.
+  exports como `async fn`, espera cada import con `.await` y declara sus
+  capacidades. El scaffold incluye una ruta HTTP en `/apps/<name>` y un stream
+  WebSocket en `/ws`. La respuesta se construye con `wit_stream::new::<u8>()` y
+  el writer escribe desde `wit_bindgen::spawn_local`; escribir antes de devolver
+  bloquea la llamada.
 - **`.gitignore` de la app** — `/target`, `Cargo.lock`, `*.db` y `.env`.
 - **`README.md`** — qué es la app, qué capacidades pide y los comandos del bench.
+
+Los streams están en el contrato, pero el host todavía bufferiza en el límite:
+lee la petición antes de entregarla y drena la respuesta a `Vec<u8>` antes de
+soltar el lock de la instancia. No es zero-copy ni un reenvío en vivo.
 
 La creación es atómica: si cualquier paso falla, se borra lo que se creó en esa
 invocación (incluida la configuración, si la escribió este comando) y no se toca
 lo que ya existía. Si el destino ya existe, el comando se niega.
 
-`ferris new` no reescribe una app existente. Una app creada antes de `0.5.0`
-conserva su `target = "wasm32-wasip2"` y sus exports síncronos; para adoptar el
-contrato `0.5.0` hay que actualizar el WIT, recompilar y adaptar los nueve
-exports a `async fn`. El host no cambia el target de una app por su cuenta.
+`ferris new` no reescribe una app existente. Una app creada antes de `0.4.0`
+conserva su `target = "wasm32-wasip2"` y sus firmas síncronas; para adoptar el
+contrato `0.4.0` hay que actualizar el WIT, recompilar, adaptar los nueve
+exports a `async fn`, esperar las 63 funciones importadas y cambiar los cuerpos
+a `stream<u8>`. El host no cambia el target de una app por su cuenta.
 
 ## Siguiente paso
 

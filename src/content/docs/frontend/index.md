@@ -113,5 +113,5 @@ lugar de datos.
 
 ## Versiones
 
-Ferris `0.5.0`, SolidJS `2.0`, `@solidjs/router` `2`, Rust `1.100.0` y Bun
+Ferris `0.4.0`, SolidJS `2.0`, `@solidjs/router` `2`, Rust `1.100.0` y Bun
 `1.4.5`. La edición de Rust es 2024.

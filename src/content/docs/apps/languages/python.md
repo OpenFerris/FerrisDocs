@@ -54,7 +54,7 @@ from componentize_py_types import Ok, Err
 
 @wit.guest
 class App(wit.WorldExports):
-    def describe(self):
+    async def describe(self):
         # El descriptor son las capacidades específicas, una lista plana
         # de declarations y la versión de la app.
         return Ok(wit.Descriptor(
@@ -63,7 +63,7 @@ class App(wit.WorldExports):
             version="0.1.0",
         ))
 
-    def doctype_event(self, event, doctype, name, data):
+    async def doctype_event(self, event, doctype, name, data):
         if event == "validate" and doctype == "Nota":
             doc = json.loads(data)
             if not doc.get("titulo", "").strip():
@@ -72,22 +72,32 @@ class App(wit.WorldExports):
                 )
         return Ok(None)
 
-    def handle_request(self, route_id, req):
+    async def handle_request(self, route_id, req):
         if route_id != "api":
             return Err(wit.Error_NotFound(route_id))
+        # `req.body` llega como stream: léelo antes de responder.
+        # `Response.body` también es `stream<u8>`; el helper concreto lo
+        # fija el paquete de bindings, no este ejemplo.
         return Ok(wit.Response(
             status=200,
             headers=[("content-type", "application/json")],
-            body=b'{"ok": true}',
+            body=wit.stream(b'{"ok": true}'),
         ))
 ```
 
 Los nombres de los constructores (`Error_ValidationFailed`, `Error_NotFound`) y
 de los records salen del módulo generado. Si tu versión de `componentize-py` los
-escribe distinto, el paquete de `bindings` es la referencia, no este ejemplo.
+escribe distinto, el paquete de `bindings` es la referencia, no este ejemplo. Lo
+mismo vale para `wit.stream`: ilustra el constructor de `stream<u8>` que exponga
+tu binding.
 
 Un `result` se devuelve como `Ok(valor)` o `Err(variante)`. En `doctype_event` y
 en los exports que devuelven `result<_, error>`, el éxito es `Ok(None)`.
+
+Desde el contrato `0.4.0`, los nueve exports **y** las 63 funciones importadas
+son `async func`: declara los métodos como `async def` y espera cada llamada al
+host con `await`. Los cuerpos de `request`/`response` son `stream<u8>`; el HTTP
+saliente sigue en `list<u8>`.
 
 ## El descriptor
 
@@ -130,14 +140,13 @@ wasm-tools validate app.wasm
 wasm-tools component wit app.wasm | head -20
 ```
 
-Deben aparecer los imports `ferris:framework/*@0.5.0` y los nueve exports,
+Deben aparecer los imports `ferris:framework/*@0.4.0` y los nueve exports,
 declarados `async func`.
 
-El contrato exige lift asíncrono en los nueve exports. Si tu versión de
-`componentize-py` todavía emite exports síncronos, el componente no enlaza con
-el host: compruébalo con `wasm-tools component wit` antes de publicarlo. Los
-imports siguen siendo síncronos. Ver
-[asincronía e hilos](/apps/async-y-hilos/).
+El contrato exige lift asíncrono en los nueve exports y en las 63 funciones
+importadas. Si tu versión de `componentize-py` todavía emite firmas síncronas,
+el componente no enlaza con el host: compruébalo con `wasm-tools component wit`
+antes de publicarlo. Ver [asincronía e hilos](/apps/async-y-hilos/).
 
 ## Limitaciones
 

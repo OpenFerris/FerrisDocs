@@ -1,6 +1,6 @@
 ---
 title: Instalación
-description: Requisitos de Ferris 0.5.0 y cómo preparar el entorno de desarrollo con Docker y Docker Compose.
+description: Requisitos de Ferris 0.4.0 y cómo preparar el entorno de desarrollo con Docker y Docker Compose.
 ---
 
 Ferris no tiene instalador ni script de bootstrap: se compila desde los dos
@@ -33,8 +33,8 @@ etapa `oven/bun:1.4.5-slim`. Sobre esa base instala:
 | `rustc` y `cargo` | **1.100.0** (pin de `rust-toolchain.toml`) | Compilar el workspace y la CLI |
 | Bun | **1.4.5** | Dependencias, typecheck, tests y build del Desk; scripts del repo |
 | Target | `wasm32-unknown-unknown` | `pkg/*.wasm` del Desk (`form` y `list`) |
-| Target | `wasm32-wasip3` | Componente de app que hospeda `ferris dev` (nuevo en 0.5.0) |
-| Target | `wasm32-wasip2` | Componente legacy de una app anterior a 0.5.0 |
+| Target | `wasm32-wasip3` | Componente de app que hospeda `ferris dev` (nuevo en 0.4.0) |
+| Target | `wasm32-wasip2` | Componente legacy de una app anterior a 0.4.0 |
 | `wasm-bindgen` | **0.2.130** | Generar el glue JS de `pkg/*.wasm` |
 | `wasm-tools` | 1.263.0 | Componentizar el módulo wasm de la app |
 | Sistema | `build-essential`, `pkg-config`, `libsqlite3-dev`, `libssl-dev`, `sqlite3` | Enlazar el workspace |

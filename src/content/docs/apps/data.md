@@ -8,6 +8,10 @@ app, y `/api/resource/<doctype>` por HTTP. Ambos autorizan **como el usuario que
 actúa**: la capacidad de la app decide si puede llamar, y el host decide después
 qué filas ve ese usuario. Las dos comprobaciones son independientes.
 
+Los ejemplos de esta página muestran el nombre WIT y los argumentos de cada
+llamada. En el contrato `0.4.0` todas las funciones importadas son `async func`:
+en un guest se esperan (`.await` en Rust), no se llaman de forma síncrona.
+
 :::note[Una app no es un administrador]
 Tener `docstore-write` no salta los permisos. Una lectura que el usuario no puede
 hacer devuelve `permission-denied` aunque la app tenga la capacidad. Si la

@@ -95,11 +95,12 @@ habla por efectos contra `/api`.
 
 **WIT**
 WebAssembly Interface Types: el contrato estático entre el host y un plugin.
-Ferris publica `ferris:framework@0.5.0` en `ferris-wasm/wit/ferris.wit`, con
+Ferris publica `ferris:framework@0.4.0` en `ferris-wasm/wit/ferris.wit`, con
 dieciocho interfaces: `types`, `data`, `schema`, `http`, `streams`, `datagrams`,
 `dns`, `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events`,
 `descriptor-data`, `descriptor-ui`, `descriptor-network` y `descriptor`. El world
-`ferris-app` importa quince y exporta nueve funciones `async`.
+`ferris-app` importa quince (63 funciones `async`) y exporta nueve funciones
+`async`.
 
 **World** (mundo)
 El directorio propio de una app, `<wasm_dir>/<app>/`, montado en `/world` dentro

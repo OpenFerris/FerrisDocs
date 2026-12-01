@@ -27,7 +27,7 @@ Rust o C puede ser una fracción de eso. Es un intercambio, no un defecto.
 - cuando el tamaño y el arranque importan;
 - cuando quieres tipos generados en compilación y cero runtime;
 - cuando ya tienes un proyecto con `cargo` y el target `wasm32-wasip3` (una app
-  anterior a `0.5.0` que declare `wasm32-wasip2` sigue compilando ahí).
+  anterior a `0.4.0` que declare `wasm32-wasip2` sigue compilando ahí).
 
 Es la opción con menos sorpresas en el límite: el compilador conoce el WIT y un
 campo mal escrito no llega a ejecutarse.
@@ -83,9 +83,11 @@ En todos los casos:
 5. validas con `wasm-tools validate` y `wasm-tools component wit`;
 6. dejas el fichero en `plugins/<app>.wasm`.
 
-El contrato `0.5.0` declara los nueve exports como `async func`; los imports
-siguen siendo síncronos. No es una preferencia del lenguaje: el world fija el
-lift. Ver [asincronía e hilos](/apps/async-y-hilos/).
+El contrato `0.4.0` declara `async func` los nueve exports **y** las 63 funciones
+importadas: cada llamada al host se espera. Los cuerpos de `request` y `response`
+son `stream<u8>`; el HTTP saliente sigue en `list<u8>`. No es una preferencia del
+lenguaje: el world fija el lift y los tipos. Ver
+[asincronía e hilos](/apps/async-y-hilos/).
 
 ## Cómo elegir por restricciones
 

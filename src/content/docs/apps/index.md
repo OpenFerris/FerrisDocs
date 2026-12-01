@@ -18,13 +18,14 @@ en [lenguajes](/apps/languages/).
 
 ## El contrato en una frase
 
-El paquete `ferris:framework@0.5.0` define dieciocho interfaces; el world
+El paquete `ferris:framework@0.4.0` define dieciocho interfaces; el world
 importa quince (`types`, `data`, `schema`, `http`, `streams`, `datagrams`, `dns`,
 `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events` y `descriptor`)
-y exporta nueve funciones **`async func`**. Todo lo que la app puede hacer entra
-por ahí, y todo lo que el host le pide sale por ahí: el host conduce cada export
-como una tarea concurrente, mientras los imports siguen siendo síncronos. El
-detalle está en [asincronía e hilos](/apps/async-y-hilos/).
+y exporta nueve funciones **`async func`**. Las 63 funciones importadas también
+son `async func`: el guest espera cada llamada. Todo lo que la app puede hacer
+entra por ahí, y todo lo que el host le pide sale por ahí; los cuerpos de
+`request`/`response` son `stream<u8>`. El detalle está en
+[asincronía e hilos](/apps/async-y-hilos/).
 
 | Export | Cuándo lo llama el host |
 |---|---|
@@ -163,7 +164,7 @@ log al arrancar y sirve los assets con el origen del Desk a propósito.
 |---|---|
 | [Primeros pasos](/apps/getting-started/) | del WIT a un componente cargado |
 | [El contrato WIT](/apps/wit/) | world, interfaces, tipos y compatibilidad |
-| [Ejecución asíncrona e hilos](/apps/async-y-hilos/) | exports `async`, WASIp3 experimental y la política de hilos |
+| [Ejecución asíncrona e hilos](/apps/async-y-hilos/) | imports y exports `async`, cuerpos stream, WASIp3 experimental y la política de hilos |
 | [descriptor](/apps/descriptor/) | qué declara `describe()`, campo por campo |
 | [Capacidades](/apps/capacidades/) | primordiales, específicas y `permission-denied` |
 | [Ciclo de vida](/apps/ciclo-de-vida/) | eventos, orden, abortos y `write-disposition` |

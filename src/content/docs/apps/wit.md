@@ -7,11 +7,10 @@ El contrato es un fichero WIT con una versión de paquete y un world. Todo lo
 demás —tu lenguaje, tu runtime, tu estructura de proyecto— es indiferente.
 
 ```wit
-package ferris:framework@0.5.0;
+package ferris:framework@0.4.0;
 
 world ferris-app {
-    use types.{error, request, stream-event};
-    use http.{response};
+    use types.{error, request, response, stream-event};
     use descriptor.{descriptor};
 
     import types;
@@ -44,7 +43,9 @@ world ferris-app {
 
 El paquete declara **dieciocho interfaces** y el world importa quince: las tres
 restantes (`descriptor-data`, `descriptor-ui`, `descriptor-network`) las compone
-la interfaz `descriptor` que devuelve `describe()`.
+la interfaz `descriptor` que devuelve `describe()`. Las **63 funciones** de esas
+quince interfaces son `async func`, igual que los nueve exports: el guest espera
+cada llamada importada.
 
 ## Las dieciocho interfaces
 
@@ -110,27 +111,32 @@ con un JSON de `ferris_schema::DoctypeMeta` (la definición de registro; la
 proyección de lectura es `data.meta`). Las propiedades ausentes toman su valor
 por defecto; `name`, `fieldname` y `fieldtype` se validan antes de registrar:
 
-```wit
+```text
 import schema;
 
-// dentro de describe():
-schema.declare-doctype(metadata-json)?;
+// dentro de describe(): un import asíncrono, se espera
+schema.declare-doctype(metadata-json).await?;
 ```
 
-El host valida el JSON (fieldtypes canónicos, nombre no reservado, propiedad
-exclusiva de la app) y lo registra antes de servir la primera petición. Una
-declaración inválida falla `describe()`: no queda una app a medio registrar.
+El nombre exacto y la forma de esperar la llamada los fija tu binding; en Rust
+es `.await`. El host valida el JSON (fieldtypes canónicos, nombre no reservado,
+propiedad exclusiva de la app) y lo registra antes de servir la primera
+petición. Una declaración inválida falla `describe()`: no queda una app a medio
+registrar.
 
-## Los nueve exports
+## Los exports y los imports
 
-Los nueve son `async func` desde `0.5.0`. El host conduce cada llamada como una
-tarea concurrente del invitado, así que la implementación puede suspenderse en
-E/S de WASI p3 sin bloquear al worker. Los **imports siguen siendo síncronos** y
-se llaman igual que antes. El tipo de *lift* forma parte del contrato: un export
-con lift síncrono no encaja con la firma y, si bloquea una tarea p3, hace
-*trap*. En Rust, `wit_bindgen::generate!` no lleva `async: true`; el WIT ya
-declara el lift. El recorrido completo —incluido el target WASIp3 y la política
-de hilos— está en [ejecución asíncrona e hilos](/apps/async-y-hilos/).
+Los nueve exports son `async func`, y también las 63 funciones importadas. El
+host conduce cada export como una tarea concurrente del invitado y cada import
+como una operación asíncrona que el guest espera, así que la implementación
+puede suspenderse en E/S de WASI p3 sin bloquear al worker. En el guest, cada
+import se espera (`.await` en Rust) en lugar de bloquear el hilo. El tipo de
+*lift* forma parte del contrato: un export con lift síncrono no
+encaja con la firma y, si bloquea una tarea p3, hace *trap*. En Rust,
+`wit_bindgen::generate!` no lleva `async: true`; el WIT ya declara el lift de
+exports e imports. El recorrido completo —incluidos los cuerpos en stream, el
+target WASIp3 y la política de hilos— está en
+[ejecución asíncrona e hilos](/apps/async-y-hilos/).
 
 | Export | Contrato |
 |---|---|
@@ -264,10 +270,10 @@ fallos.
 `cache` es una caché de texto **efímera y primordial**, con namespace por app:
 
 ```wit
-get:    func(key: string) -> result<option<string>, error>;
-set:    func(key: string, value: string, ttl-seconds: option<u32>) -> result<_, error>;
-delete: func(key: string) -> result<bool, error>;
-clear:  func() -> result<_, error>;
+get:    async func(key: string) -> result<option<string>, error>;
+set:    async func(key: string, value: string, ttl-seconds: option<u32>) -> result<_, error>;
+delete: async func(key: string) -> result<bool, error>;
+clear:  async func() -> result<_, error>;
 ```
 
 | Límite | Valor | Al superarlo |
@@ -285,12 +291,12 @@ procesos ni sobrevive a un reinicio.
 por `handle-job` con el `job-type` y el payload JSON.
 
 ```wit
-schedule:   func(payload: string) -> result<string, error>;
-enqueue:    func(job-type: string, payload: string) -> result<_, error>;
-enqueue-id: func(job-type: string, payload: string) -> result<string, error>;
-status:     func(job-id: string) -> result<job-state, error>;
-cancel:     func(schedule-id: string) -> result<_, error>;
-%list:      func() -> result<list<schedule-info>, error>;
+schedule:   async func(payload: string) -> result<string, error>;
+enqueue:    async func(job-type: string, payload: string) -> result<_, error>;
+enqueue-id: async func(job-type: string, payload: string) -> result<string, error>;
+status:     async func(job-id: string) -> result<job-state, error>;
+cancel:     async func(schedule-id: string) -> result<_, error>;
+%list:      async func() -> result<list<schedule-info>, error>;
 
 record job-state {
     id: string,
@@ -385,8 +391,14 @@ record request {
     path: string,          // lo que sigue al prefijo; "/" para el prefijo mismo
     query: string,         // sin el "?"
     headers: list<tuple<string, string>>,
-    body: list<u8>,
+    body: stream<u8>,      // el guest lo lee; no es list<u8>
     client-identity: option<client-identity>,
+}
+
+record response {
+    status: u16,
+    headers: list<tuple<string, string>>,
+    body: stream<u8>,      // el guest lo devuelve; no es list<u8>
 }
 ```
 
@@ -394,8 +406,16 @@ Los nombres de cabecera llegan en minúsculas. `client-identity` solo aparece si
 el host verificó un certificado de cliente; mapearlo a un dispositivo o a un
 usuario es asunto tuyo.
 
-La respuesta es `status`, `headers` y `body`. El host descarta cabeceras
-hop-by-hop, `content-length` y las que posee el framework, y respeta tu status.
+La respuesta es `status`, `headers` y un `body` en stream. El host descarta
+cabeceras hop-by-hop, `content-length` y las que posee el framework, y respeta
+tu status. Los cuerpos del HTTP saliente (`http.request`/`http.response`) no
+cambian: siguen siendo `list<u8>` bajo los topes de la política.
+
+En Rust, el stream de respuesta se crea con `wit_stream::new::<u8>()` y se
+escribe desde una tarea hija (`wit_bindgen::spawn_local`), no antes de devolver:
+el host no lee el stream hasta que el export retorna, así que escribir todo y
+luego devolver bloquea la llamada. El patrón completo y el límite de buffering
+del host están en [ejecución asíncrona e hilos](/apps/async-y-hilos/#los-cuerpos-de-la-app-son-streams).
 
 ### `document`
 
@@ -426,7 +446,7 @@ en [descriptor](/apps/descriptor/).
 ## Compatibilidad
 
 - **Misma versión de paquete.** El host enlaza las interfaces de
-  `ferris:framework@0.5.0`. Un componente compilado contra un paquete
+  `ferris:framework@0.4.0`. Un componente compilado contra un paquete
   incompatible no instancia: los nombres de import y export no coinciden.
   Desde `1.0.0`, un host de la misma major acepta componentes compilados contra
   una versión anterior; mientras Ferris esté en `0.x`, cada minor se trata como
@@ -449,9 +469,9 @@ en [descriptor](/apps/descriptor/).
 wasm-tools component wit mi-app.wasm
 ```
 
-Debe listar los imports de `ferris:framework` con la versión `0.5.0` y los nueve
-exports, los nueve con firmas `async`. Si aparece otro paquete o faltan exports,
-el componente no es una app de Ferris aunque compile.
+Debe listar los imports de `ferris:framework` con la versión `0.4.0`, los nueve
+exports y las 63 funciones importadas, todas con firmas `async`. Si aparece otro
+paquete o faltan exports, el componente no es una app de Ferris aunque compile.
 
 ```bash
 wasm-tools validate mi-app.wasm

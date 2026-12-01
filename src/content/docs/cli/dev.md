@@ -8,8 +8,9 @@ cuando cambian sus fuentes. Debe ejecutarse en un **bench** o dentro de una app
 (con `Cargo.toml` y `wit/ferris.wit`); desde la raíz del bench hay que nombrar la
 app con `--app`, salvo que `apps/` contenga exactamente una.
 
-El contrato del scaffold es `ferris:framework@0.5.0`: los nueve exports son
-`async fn` y el target por defecto, `wasm32-wasip3`. Ver
+El contrato del scaffold es `ferris:framework@0.4.0`: los nueve exports y las 63
+funciones importadas son `async fn`, los cuerpos de `request`/`response` son
+`stream<u8>` y el target por defecto es `wasm32-wasip3`. Ver
 [asincronía e hilos](/apps/async-y-hilos/).
 
 ```bash

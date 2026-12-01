@@ -31,7 +31,7 @@ El comando resuelve la app y ejecuta:
    directorio actual). El target se elige por este orden: el `[build] target` de
    `.cargo/config.toml` de la app; un único target de componente en su
    `rust-toolchain.toml`; un artefacto que ya exista bajo `target/`; y, si no hay
-   nada, `wasm32-wasip3`. Una app anterior a `0.5.0` que declara
+   nada, `wasm32-wasip3`. Una app anterior a `0.4.0` que declara
    `wasm32-wasip2` sigue compilando ahí: la declaración manda.
 2. Localiza el módulo compilado en
    `target/<target>/<carpeta>/<crate>.wasm` — `target/wasm32-wasip3/release/…`
@@ -56,8 +56,11 @@ apps/mi-app/
 solo se copian (o reemplazan) los `customizations/*.json` de la app. El paquete
 es exactamente lo que copia `ferris site install-app mi-app --site <site>`.
 
-Una app nueva produce un componente del contrato `ferris:framework@0.5.0` para
-`wasm32-wasip3`; la superficie p3 de `wasmtime-wasi` 49 es experimental e
+Una app nueva produce un componente del contrato `ferris:framework@0.4.0` para
+`wasm32-wasip3`; en ese contrato los nueve exports y las 63 funciones importadas
+son `async func`, y los cuerpos de `request`/`response` son `stream<u8>`. El
+build no convierte nada de eso: si el componente declara otro contrato, el host
+no lo instancia. La superficie p3 de `wasmtime-wasi` 49 es experimental e
 incompleta. Una app legacy que declara `wasm32-wasip2` se empaqueta igual, desde
 su propio target. Ver [asincronía e hilos](/apps/async-y-hilos/).
 

@@ -27,9 +27,11 @@ bench/
 ```
 
 El scaffold fija `[profile.dev] opt-level = 1`, para que el perfil de desarrollo
-no compile el componente sin optimizar. Una app creada antes de `0.5.0` conserva
-`target = "wasm32-wasip2"` y sigue compilando ahí; la declaración de la app
-manda.
+no compile el componente sin optimizar. También activa `async-spawn` en
+`wit-bindgen` y trae un helper de respuesta que crea el `stream<u8>` con
+`wit_stream::new` y lo escribe desde `spawn_local`. Una app creada antes de
+`0.4.0` conserva `target = "wasm32-wasip2"` y sigue compilando ahí; la
+declaración de la app manda.
 
 Con `ferris new --standalone mi-app` obtienes el layout antiguo
 (`mi-app/config/ferris.toml`, `wasm_dir = "plugins"`).
@@ -44,9 +46,14 @@ opcional es el WIT exacto.
 crate-type = ["cdylib"]
 
 [dependencies]
-wit-bindgen = "0.62"
+wit-bindgen = { version = "0.62", features = ["async-spawn"] }
 serde_json = "1"        # solo si analizas el JSON de `doc.data`
 ```
+
+`async-spawn` habilita `wit_bindgen::spawn_local`: la respuesta se escribe en
+una tarea hija porque el writer no puede vaciarse antes de devolver el export.
+Sin esa feature, un `stream<u8>` de respuesta no se puede construir sin
+bloquearse.
 
 ```toml
 # .cargo/config.toml
@@ -72,10 +79,11 @@ use ferris::framework::{descriptor, descriptor_data, descriptor_network, descrip
 
 La macro genera los tipos del contrato (`descriptor::Descriptor`,
 `types::Error`, `data::Document`, los records de cada `descriptor-*`, …) y un
-trait `Guest` con los nueve exports, declarados **`async fn`** desde `0.5.0`. El
-`impl Guest` debe escribirlos como `async fn` y no se pasa `async: true` a la
-macro: el WIT ya fija el lift asíncrono y la opción forzaría también los imports
-a asíncrono.
+trait `Guest` con los nueve exports, declarados **`async fn`**. También genera
+las 63 funciones importadas como `async fn`: cada llamada se espera con
+`.await`. El `impl Guest` debe escribir los exports como `async fn` y no se pasa
+`async: true` a la macro: el WIT ya fija el lift asíncrono de exports e
+imports.
 
 ## `describe()` mínimo
 
@@ -158,35 +166,72 @@ async fn doctype_event(
 ```
 
 En un punto `before-*`, devolver `Err` aborta; en el resto, el documento ya está
-persistido. La tabla completa está en [ciclo de vida](/apps/ciclo-de-vida/).
+persistido. Si el handler llama al host —`data`, `platform`, `events`—, la
+llamada también es asíncrona y se espera: `data::get(doctype, vec![name]).await?`.
+La tabla completa está en [ciclo de vida](/apps/ciclo-de-vida/).
+
+## Los cuerpos son streams
+
+`types.request.body` y `types.response.body` son `stream<u8>`. Para responder,
+crea un par con `wit_stream::new::<u8>()`, quédate el writer y devuelve el
+reader; la escritura va en una tarea hija:
+
+```rust
+fn response(status: u16, headers: Vec<(String, String)>, body: Vec<u8>) -> Response {
+    let (mut writer, reader) = wit_stream::new::<u8>();
+    wit_bindgen::spawn_local(async move {
+        // Un corte es una cancelación del host; se descarta el resto.
+        let _leftover = writer.write_all(body).await;
+        drop(writer);
+    });
+    Response { status, headers, body: reader }
+}
+```
+
+El writer **no** puede escribir todo y luego devolver: `write_all` solo progresa
+cuando el host lee, y el host no recibe el stream hasta que el export retorna.
+Ese es el deadlock que evita `spawn_local`; `drop(writer)` cierra el stream. Si
+el guest devuelve el reader sin escribir ni soltar el writer, el host espera
+para siempre: wasmtime no ejecuta el temporizador de época mientras el guest
+está suspendido en un stream.
 
 ## Un `handle-request` en el mismo `impl`
 
 ```rust
 async fn handle_request(
     route_id: String,
-    req: HttpRequest,
+    req: Request,
 ) -> Result<Response, Error> {
     if route_id != "api" {
-        return Err(types::Error::NotFound(route_id));
+        return Err(Error::NotFound(route_id));
     }
+    // El cuerpo entrante también es un stream: hay que consumirlo.
+    let _body = req.body.collect().await;
     if req.method != "GET" {
-        return Ok(Response {
-            status: 405,
-            headers: vec![("allow".to_string(), "GET".to_string())],
-            body: b"method not allowed".to_vec(),
-        });
+        return Ok(response(
+            405,
+            vec![("allow".to_string(), "GET".to_string())],
+            Vec::new(),
+        ));
     }
-    Ok(Response {
-        status: 200,
-        headers: vec![("content-type".to_string(), "application/json".to_string())],
-        body: br#"{"ok":true}"#.to_vec(),
-    })
+    // Cualquier import es asíncrono: se espera con `.await`.
+    let user = platform::current_user().await?;
+    Ok(response(
+        200,
+        vec![("content-type".to_string(), "application/json".to_string())],
+        format!(r#"{{"ok":true,"user":"{}"}}"#, user.name).into_bytes(),
+    ))
 }
 ```
 
 `req.path` es lo que sigue al prefijo; `req.query` llega sin `?`. El host filtra
 las cabeceras que no debe devolver el guest.
+
+El streaming no llega de extremo a extremo: el servidor bufferiza la petición
+antes de cruzar el límite y el host drena la respuesta a `Vec<u8>` dentro del
+lock de la instancia antes de entregarla a axum. Los streams están en el
+contrato, pero no son zero-copy ni un reenvío en vivo. Detalle en
+[asincronía e hilos](/apps/async-y-hilos/#el-límite-del-host).
 
 ## Build
 
@@ -216,6 +261,8 @@ compila el componente que carga.
 | `not a cdylib` / no hay `.wasm` | falta `crate-type` | añade `crate-type = ["cdylib"]` |
 | falta un export | el trait `Guest` no está completo | implementa los nueve o devuelve error en los que no uses |
 | una firma `fn` no compila | los exports son `async fn` | escribe los nueve como `async fn`; no pongas `async: true` |
+| una llamada al host no compila | los imports son `async fn` | espera la llamada con `.await` |
+| el export se queda colgado | el cuerpo de respuesta no se cerró o el entrante no se leyó | usa `wit_stream` + `spawn_local` y consume `req.body` |
 | el host no instancia | `wit/ferris.wit` no es el contrato | cópialo de nuevo, sin editar |
 | `permission-denied` | capacidad específica sin declarar | añádela a `capabilities` |
 
