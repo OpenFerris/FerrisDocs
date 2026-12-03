@@ -22,8 +22,9 @@ Lo que una recarga **no** hace:
 | Cambio | ¿Necesita reiniciar? |
 |---|---|
 | cuerpo de `handle-request`, `doctype-event` o `handle-job` | no |
-| DocTypes, eventos, métodos, temas, workspaces | no |
-| capacidades declaradas | no |
+| `doctypes/`, `fixtures/`, `hooks.json`, informes y scripts del mundo | no en `dev`; en `serve`, arranque o `ferris migrate` |
+| métodos, temas, workspaces, widgets | no |
+| capacidades declaradas | no (pero una específica necesita `grants.toml`) |
 | una **ruta nueva** en `routes` | **sí** |
 | la configuración del host (`[apps]`, features) | sí |
 
@@ -74,21 +75,31 @@ wasm-tools validate mi-app.wasm
 wasm-tools component wit mi-app.wasm | head -20
 ```
 
-### 2. `permission-denied("…")`
+### 2. El bundle de metadata no valida
+
+El componente instancia, pero el host rechaza el árbol del mundo. El error nombra
+el archivo y el campo: un JSON inválido, un DocType duplicado o reservado, un
+`server_script:` inexistente o un handler de `hooks.json` que la app no publica.
+`ferris migrate --verbose` o el log de arranque señalan el archivo. Un fallo deja
+la app **sin publicar** (o el migrate sin aplicar nada), nunca metadata a medias.
+
+### 3. `permission-denied("…")`
 
 El texto **es** el nombre de la capacidad que falta. No es un error del usuario:
-es la app llamando fuera de su concesión. Declara la capacidad específica en
-`describe().capabilities` y recarga. Las primordiales no se declaran porque ya
-están.
+es la app llamando fuera de su concesión. Para una capacidad específica, no basta
+con declararla en `describe().capabilities`: el operador tiene que aprobarla en
+`grants.toml` (`ferris app install --grant <capacidad>` o `--yes`). Las
+primordiales no se declaran porque ya están.
 
-Si la capacidad está declarada y sigue fallando, comprueba que el binario la
-publica:
+Si la capacidad está declarada y sigue fallando, comprueba la declaración y la
+aprobación:
 
 ```bash
 curl -s localhost:8000/plugins/mi-app | jq '.capabilities'
+ferris app list
 ```
 
-### 3. La ruta no existe
+### 4. La ruta no existe
 
 El host no la montó. Busca en el log `declared route not mounted` y comprueba:
 
@@ -105,7 +116,7 @@ Si la ruta responde `404` solo en `serve` y no en `dev`, no es la ruta: es el
 reenvío `/plugins/<app>/*`, que **solo existe en desarrollo**. En producción,
 usa la ruta declarada (por ejemplo `/apps/<app>`) o `/api/plugins/<app>/*`.
 
-### 4. El método no responde
+### 5. El método no responde
 
 ```text
 declared an `overrides` method with nothing below it; not registered
@@ -115,21 +126,26 @@ Un `overrides = true` sin base debajo no publica nada, a propósito. Si el méto
 es nuevo, pon `overrides: false`. Si de verdad sustituyes, declara la capacidad
 `overrides` y verifica el nombre exacto.
 
-### 5. El evento no llega
+### 6. El evento no llega
 
-- ¿El DocType es exactamente el que declaraste?
+- ¿El DocType es exactamente el que declaraste en `doctypes/*.json`?
 - ¿El punto es uno de los 20 de [ciclo de vida](/apps/ciclo-de-vida/)?
 - ¿El `event` llega en kebab-case (`before-save`, no `before_save`)?
 - Si el handler anterior abortó, los posteriores no se ejecutan.
+- Si el evento viene de `hooks.json`, ¿el handler es un método publicado por la
+  app (o un `server_script:<name>` que existe)? Un nombre que no resuelve aborta
+  la carga del componente.
+- Un `after-*` es duradero: si el guest está caído, la fila queda `pending` en
+  `app_event_outbox` y se reintenta; no esperes entrega instantánea.
 
-### 6. El job no se ejecuta
+### 7. El job no se ejecuta
 
 `handle-job` necesita que el rol `worker` esté activo y que la cola responda.
 Comprueba el rol y la conexión con `ferris doctor`. Un job cuyo `job-type` no
 maneja ninguna app cargada falla de forma visible: reintenta y acaba en la cola de
 descartes, no se pierde en silencio.
 
-### 7. Una superficie no compilada
+### 8. Una superficie no compilada
 
 ```text
 unsupported: datagrams::udp-connect (no datagram transport in this runtime)
@@ -144,14 +160,14 @@ cargando.
 ## Inspeccionar sin adivinar
 
 ```bash
-# descriptor proyectado: capacidades, rutas, métodos, doctypes, widgets
+# descriptor proyectado: capacidades, rutas y métodos
 curl -s localhost:8000/plugins/mi-app | jq .
 
 # ¿está el componente donde el host lo busca?
 ls -l apps/mi-app/mi-app.wasm apps/mi-app/plugins/mi-app.wasm 2>/dev/null
 ls -l sites/acme/plugins/mi-app/mi-app.wasm 2>/dev/null
 
-# el mundo: lo que la app ha escrito
+# el mundo: metadata y lo que la app ha escrito
 find apps/mi-app -maxdepth 2 -type f | sort
 
 # ¿qué compiló el binario?
@@ -169,7 +185,10 @@ inline y no incluye valores de configuración.
 # un jq que resuelve la mitad de las dudas
 curl -s localhost:8000/plugins/mi-app \
   | jq '{caps: .capabilities, routes: [.routes[] | {id, method, path}],
-         methods: [.methods[].name], doctypes: [.doctypes[].name]}'
+         methods: [.methods[].name]}'
+
+# los DocTypes vienen del bundle de archivos y del registro
+curl -s localhost:8000/api/doctype | jq -r '.data[].name'
 ```
 
 ## `ferris doctor`

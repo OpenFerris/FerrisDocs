@@ -87,6 +87,7 @@ variantes. Un llamador reacciona a `Constraint`, no a un texto.
 | `Required(String)` | Falta un campo obligatorio |
 | `InvalidValue { field, message }` | Valor fuera de rango, formato o `options` |
 | `Constraint(String)` | Regla de negocio incumplida |
+| `LinkNotFound { doctype, field, target, value }` | Un `Link`/`Dynamic Link`/`Table MultiSelect` nombra una fila inexistente; la API responde `422` |
 | `Invalid(String)` | Entrada mal formada sin campo asociado |
 
 ## Document
@@ -106,7 +107,7 @@ Es el dominio más rico, porque cubre escritura, naming, tablas hijas y singles.
 | `RenameNotAllowed { doctype }` | `allow_rename` apagado |
 | `VirtualDoctypeProviderMissing` / `VirtualFieldProviderMissing` | Falta el proveedor de un DocType/campo virtual |
 | `VirtualFieldReadOnly { doctype, field }` | Intento de escribir un campo virtual |
-| `LinkValidation { field, target }` | Declarado para un `Link` que apunta a un destino inexistente; el motor no comprueba esa existencia al escribir. |
+| `LinkValidation { field, target }` | **Reservada**: el motor comprueba la existencia con `ValidationError::LinkNotFound` (422), no con esta variante |
 | `ChildTable(String)` | Error dentro de una tabla hija |
 | `SingleNotCreatable` / `SingleNotDeletable` | `POST`/`DELETE` sobre un Single (HTTP `405`) |
 | `NotSingle { doctype }` | Se usó la ruta de Single con un DocType normal |

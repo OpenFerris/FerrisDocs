@@ -27,8 +27,9 @@ Un `Report` declara `report_name`, `ref_doctype`, `report_type`, `query` y
 `GET /api/report` lista las definiciones que el llamante puede leer y
 `GET /api/report/{name}` devuelve una. Ninguna de las dos publica el SQL ni el
 script: son código de administrador y se quedan en el servidor. Lo que sí se
-publica son los filtros declarados por los `:placeholders` de un Query Report;
-un Script Report y un List Report devuelven `filters: []` porque no los tienen.
+publica son los **filtros**: un Query Report los deriva de los `:placeholders`
+de su SQL; un Script Report los declara en el campo JSON `filters`; un List
+Report devuelve `[]` porque su definición no los declara aparte.
 
 ### Query Report
 
@@ -52,6 +53,11 @@ Se ejecuta con `POST /api/report/{name}/run`, con `{ "filters": { … } }`; la
 respuesta trae `columns` y `rows`, y la exportación se pide aparte. Un Query
 Report exige permiso **`Report` sobre el `ref_doctype`** además de poder leer la
 fila `Report`; no basta con `Read` sobre el DocType.
+
+Una columna declarada `Currency`/`Percent` se decodifica como decimal exacto y
+viaja en forma canónica (`"0.10"`), no como número en coma flotante; un agregado
+monetario conserva la exactitud. El resto de columnas se decodifica por su
+`fieldtype`; una columna sin tipo se sirve como texto.
 
 ### List Report
 
@@ -95,8 +101,8 @@ vista de lista.
 
 ### Script Report
 
-Un `Script Report` es Rhai. El script recibe `params` (los filtros que envió el
-llamante), puede llamar `query(sql)` y devuelve `#{ columns, rows }` o un array
+Un `Script Report` es Rhai. El script recibe `params` (los filtros ya
+resueltos), puede llamar `query(sql)` y devuelve `#{ columns, rows }` o un array
 de filas. Corre en `spawn_blocking` porque Rhai es síncrono.
 
 ```text
@@ -128,11 +134,31 @@ la base de datos. El script no cambia el DocType que autoriza la lectura ni abre
 otra conexión. El lexer de solo lectura no es un sandbox por tabla: una consulta
 que nombre otra tabla puede leerla, y por eso la fila es de administrador.
 
-Un Script Report no declara `:placeholders`, así que el Desk envía
-`{ "filters": {} }`; un llamante de la API puede pasar un objeto y leerlo en
-`params`. La ejecución y la exportación comparten el runner y `export_rows`, y
-la fuente no sale del servidor. El detalle de Rhai, sus límites y su validación
-está en [Scripts](/guias/scripts/).
+Un Script Report **declara sus filtros** en el campo JSON `filters` de la fila
+`Report`; `GET /api/report/{name}` los publica y el Desk los pinta. Cada entrada
+es `{ "fieldname", "label", "fieldtype", "default", "options", "reqd" }`, con
+`fieldtype` en `Date`, `Data`, `Link`, `Select`, `Check`, `Int`, `Float` o
+`Currency`. `Link` y `Select` nombran su destino u opciones en `options`; un
+`default` debe tener ya el tipo del control. El servidor valida el JSON al
+guardar la fila y otra vez antes de ejecutar el script, rellena los defaults,
+rechaza una clave no declarada y exige las `reqd`.
+
+```json
+[
+  { "fieldname": "estado", "label": "Estado", "fieldtype": "Select",
+    "options": "abierta\ncerrada", "default": "abierta" },
+  { "fieldname": "desde", "label": "Desde", "fieldtype": "Date", "reqd": true }
+]
+```
+
+El Desk envía los valores al ejecutar; un llamante de la API que omita un filtro
+`reqd` o mande una clave desconocida recibe una validación. El script los lee en
+`params`. Un Query Report ignora `filters` porque los deriva del SQL; un List
+Report tampoco los declara.
+
+La ejecución y la exportación comparten el runner y `export_rows`, y la fuente
+no sale del servidor. El detalle de Rhai, sus límites y su validación está en
+[Scripts](/guias/scripts/).
 
 ### Ejecutar y exportar
 
@@ -159,10 +185,36 @@ GET /api/report/Notas%20abiertas/export?format=csv&filters=%7B%22estado%22%3A%22
 
 ### Informes preparados
 
-Existe `GET /api/report/prepared`, de solo lectura: lista el store
-`tab_prepared_report` con `ReportEngine::list_prepared`. Lo que **no** existe es
-una ruta que encole un preparado; el motor no promete un job que no ejecuta. La
-consulta del store está documentada en [observabilidad](/operaciones/observabilidad/).
+Un informe grande puede prepararse en segundo plano. `POST
+/api/report/{name}/prepare` valida la definición y los filtros, guarda una
+ejecución `queued` y encola el job `report.prepare`; la petición vuelve con el
+`id`. El worker ejecuta el informe **como la cuenta que lo creó** (`created_by`),
+nunca como el usuario de sistema, y guarda las filas por páginas.
+
+```http
+POST /api/report/Notas%20abiertas/prepare
+{ "filters": { "estado": "abierta" } }
+
+GET  /api/report/prepared/{id}
+GET  /api/report/prepared/{id}/rows?page=1
+GET  /api/report/prepared/{id}/export?format=csv
+DELETE /api/report/prepared/{id}
+```
+
+| Ruta | Efecto |
+|---|---|
+| `POST /api/report/{name}/prepare` | crea y encola; `201` con `id` |
+| `GET /api/report/prepared` | los preparados que el llamante puede ver |
+| `GET /api/report/prepared/{id}` | estado, progreso, filas y páginas |
+| `GET /api/report/prepared/{id}/rows?page=N` | una página del resultado |
+| `GET /api/report/prepared/{id}/export` | el resultado completo como fichero |
+| `DELETE /api/report/prepared/{id}` | cancela uno en curso o borra el terminado |
+
+La ejecución interactiva mantiene el tope de 10 000 filas; un preparado sube a
+50 000 y sigue sujeto al mismo deadline. Un informe que falla se guarda como
+`failed` con el mensaje y el job **no** se reintenta: repetir una consulta cuya
+definición está mal solo ocupa un worker. Sin rol `worker`/`scheduler` no hay
+cola y `prepare` falla con un error tipado en vez de ejecutar en línea.
 
 ### Totales
 
@@ -434,7 +486,7 @@ parámetros. Una app que declare `print.render` puede llamar a la base con
 
 | Vertical | Rutas |
 |---|---|
-| `report` | `/api/report`, `/api/report/{name}`, `/api/report/{name}/run`, `/api/report/{name}/export` |
+| `report` | `/api/report`, `/api/report/{name}`, `/api/report/{name}/run`, `/api/report/{name}/export`, `/api/report/prepared*` |
 | `print` | `/api/print/{doctype}/{name}`, `/api/print/formats/{doctype}`, `/api/print/preview/{doctype}` |
 
 Sin el feature, las rutas no existen. Con `[features] print = true` en un binario

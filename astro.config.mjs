@@ -231,6 +231,7 @@ export default defineConfig({
                 { label: 'Índice', link: '/referencia/' },
                 { label: 'DocTypes incluidos', slug: 'referencia/doctypes-incluidos' },
                 { label: 'Fieldtypes', slug: 'referencia/fieldtypes' },
+                { label: 'Reglas de metadata', slug: 'referencia/reglas' },
                 { label: 'Paridad con Frappe', slug: 'referencia/paridad-frappe' },
                 { label: 'Errores', slug: 'referencia/errores' },
                 { label: 'Features del host', slug: 'referencia/host-features' },
@@ -264,6 +265,7 @@ export default defineConfig({
             { label: 'Ciclo de vida', slug: 'apps/ciclo-de-vida' },
             { label: 'Mundo, rutas y métodos', slug: 'apps/mundo-y-rutas' },
             { label: 'Datos y API', slug: 'apps/data' },
+            { label: 'Métodos base', slug: 'apps/metodos-base' },
             { label: 'UI extensions', slug: 'apps/ui-extensions' },
             { label: 'Construir el componente', slug: 'apps/building' },
             {

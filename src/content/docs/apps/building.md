@@ -5,7 +5,7 @@ description: Comandos exactos por toolchain para producir un componente del worl
 
 El host solo acepta un **componente WebAssembly** cuyo world sea
 `ferris:framework@0.4.0` / `ferris-app`. Un módulo core, un binario nativo o un
-componente de otro world no instancian. En el contrato `0.4.0` las 63 funciones
+componente de otro world no instancian. En el contrato `0.4.0` las 62 funciones
 importadas y los nueve exports son `async func`, y los cuerpos de la petición y
 la respuesta de la app son `stream<u8>`; el HTTP saliente sigue en `list<u8>`.
 
@@ -179,7 +179,7 @@ wasm-tools component wit mi-app.wasm
 
 La primera comprueba la estructura del componente. La segunda imprime su world:
 debe listar los imports de `ferris:framework` con la versión `0.4.0` y los nueve
-exports; tanto los nueve exports como las 63 funciones importadas aparecen
+exports; tanto los nueve exports como las 62 funciones importadas aparecen
 declarados `async func`, y `request.body`/`response.body` como `stream<u8>`. El
 world sintetizado puede llamarse `root`; el nombre del world no es lo que se
 valida, sino las interfaces y las firmas.
@@ -195,7 +195,7 @@ Antes de publicar el fichero:
 
 - [ ] `wasm-tools validate` termina sin error.
 - [ ] `wasm-tools component wit` muestra los imports `ferris:framework/*@0.4.0`
-      y los nueve exports del contrato, todos `async`; las 63 funciones
+      y los nueve exports del contrato, todos `async`; las 62 funciones
       importadas también son `async`.
 - [ ] `request.body` y `response.body` son `stream<u8>` en el WIT del
       componente (el HTTP saliente sigue en `list<u8>`).

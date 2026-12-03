@@ -61,7 +61,8 @@ columna física:
 | `Data`, `Select`, `Link`, `Dynamic Link`, `Attach`, `Table MultiSelect` | `VARCHAR(255)` |
 | `Small Text`, `Text`, `Long Text`, `Text Editor`, `Code`, `JSON` | `TEXT` |
 | `Int` | `BIGINT` |
-| `Float`, `Currency`, `Percent` | `DOUBLE` |
+| `Float` | `DOUBLE` |
+| `Currency`, `Percent` | `NUMERIC(21,9)` en PostgreSQL, `DECIMAL(21,9)` en MySQL y `TEXT` en SQLite |
 | `Check` | `BOOLEAN` |
 | `Date` | `DATE` (`TEXT` en SQLite) |
 | `Datetime` | `TIMESTAMP`/`DATETIME` (`TEXT` en SQLite) |
@@ -71,6 +72,10 @@ Los fieldtypes de maquetación (`Section Break`, `Column Break`, `Tab Break`,
 `HTML`, `Button`, `Image`, `Fold`, `Heading`) no tienen columna: no guardan un
 valor propio. Un `JSON` declarado sí es una columna JSON, porque el JSON es el
 dato.
+
+`Currency` y `Percent` son exactos: `Value::Decimal` en Rust, texto decimal en
+JSON y en SQLite, y agregados en decimal. Un `Float` sigue siendo un número
+aproximado (`DOUBLE`).
 
 Al leer, el motor reconstruye el `Value` del documento desde las columnas y las
 tablas hijas; al escribir, solo escribe columnas. Un campo que no sea columna ni

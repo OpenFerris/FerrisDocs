@@ -54,14 +54,15 @@ el esquema que usa el motor.
 
 La importación, la exportación y la actualización masiva son acciones, no
 documentos: viven en `POST /api/data/import/{doctype}`,
-`GET /api/data/export/{doctype}` y `POST /api/data/bulk-update/{doctype}`.
+`GET /api/data/export/{doctype}` y `POST /api/data/bulk-update/{doctype}`, con
+`POST /api/data/export/{doctype}` y `as_job: true` para los lotes grandes.
 
 ## Desk — notificaciones, paneles y colaboración
 
 | DocType | Para qué |
 |---|---|
 | `Notification` | Notificación in-app para un usuario |
-| `Notification Log`, `Notification Settings` | Historial y preferencias |
+| `Notification Settings` | Preferencias de notificación del usuario |
 | `Event` | Evento del feed de actividad |
 | `Desk Layout`, `Dashboard Layout`, `Dashboard Settings` | Posición de iconos, layout por dashboard y estilo global |
 | `Desired State` | Configuración publicada por entidad para agentes de borde |
@@ -73,7 +74,7 @@ documentos: viven en `POST /api/data/import/{doctype}`,
 | DocType | Para qué |
 |---|---|
 | `User` | Cuenta: email, username, roles, MFA, estado, preferencias de Desk y `allow_modules` (whitelist de módulos visibles) |
-| `Role`, `Has Role`, `User Type`, `Role Profile`, `Module Profile` | Modelo de roles y perfiles. `Role Profile` y `Module Profile` se declaran, pero hoy no expanden roles ni módulos: la autoridad es `User.roles`/`Has Role` y `User.allow_modules` |
+| `Role`, `Has Role`, `User Type` | Modelo de roles. `Has Role` es la child table de `Workspace.roles`; la autoridad efectiva es `User.roles` y `User.allow_modules`. `Role Profile` y `Module Profile` se retiraron porque duplicaban esos campos |
 | `User Group` | Agrupación de usuarios |
 | `User Permission` | Restricciones por usuario |
 | `DocPerm` / `Custom DocPerm` | Derechos por rol y DocType, con `permlevel`, `set_user_permissions` y tipos personalizados (el segundo los sobrescribe) |

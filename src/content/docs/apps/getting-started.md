@@ -19,7 +19,7 @@ wasm-tools component wit mi-app.wasm
 ```
 
 La segunda orden imprime el world del componente. Debe listar los imports
-`ferris:framework/*@0.4.0` y los nueve exports; los nueve exports y las 63
+`ferris:framework/*@0.4.0` y los nueve exports; los nueve exports y las 62
 funciones importadas son `async func`. Si no, el binario no es el que el host
 espera.
 
@@ -60,11 +60,11 @@ lenguaje.
 
 Los bindings generan dos cosas: los **tipos** del contrato (records, variantes,
 enums) y los **stubs** de los exports que debes implementar. Las interfaces que
-importa el world (`types`, `data`, `schema`, `http`, `streams`, `datagrams`,
-`dns`, `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events` y
-`descriptor`) aparecen como funciones y tipos que usas.
+importa el world (`types`, `data`, `http`, `streams`, `datagrams`, `dns`,
+`platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events` y `descriptor`)
+aparecen como funciones y tipos que usas.
 
-Los nueve exports y las 63 funciones importadas son **`async func`**:
+Los nueve exports y las 62 funciones importadas son **`async func`**:
 implementa los exports en su forma asíncrona y espera cada llamada importada
 (`.await` en Rust). El tipo de *lift* lo fija el WIT, no una opción del
 generador; un export síncrono no encaja con el world. El scaffold de Rust activa
@@ -84,8 +84,7 @@ version: none
 ```
 
 Eso ya es una app válida: se carga y no expone nada. A partir de ahí añade
-secciones. Un `describe()` mínimo con un DocType y una ruta se ve así en el
-contrato:
+secciones. Un `describe()` mínimo con una ruta se ve así en el contrato:
 
 ```wit
 declarations: [
@@ -96,22 +95,29 @@ declarations: [
         kind: http,
         auth: session,
     }),
-    doctype({
-        name: "Nota",
-        is-submittable: false,
-        is-single: false,
-        allow-delete: true,
-        allow-copy: true,
-        allow-print: true,
-        view: form,
-        fields: [name("titulo"), name("cuerpo")],
-        indexes: [],
-    }),
 ]
 ```
 
 `auth` se puede omitir: entonces hereda la `declaration` `auth-mode`. Consulta
 [descriptor](/apps/descriptor/) para cada campo y sus valores por defecto.
+
+Un DocType **no** va en `describe()`. El scaffold lo escribe en el mundo de la
+app y el host lo aplica:
+
+```json
+// plugins/mi-app/doctypes/Nota.json
+{
+  "name": "Nota",
+  "fields": [
+    { "fieldname": "titulo", "fieldtype": "Data", "reqd": true, "in_list_view": true },
+    { "fieldname": "cuerpo", "fieldtype": "Text" }
+  ]
+}
+```
+
+`ferris new` genera además `fixtures/`, un `hooks.json` vacío y las carpetas de
+informes, formatos y scripts. El formato completo está en
+[apps en disco](/configuracion/apps/#metadata-en-archivos).
 
 ## Paso 4 — Implementa un handler
 
@@ -183,7 +189,7 @@ Criterios de aceptación:
   sintetizado puede llamarse `root`; lo que importa son las interfaces);
 - están los nueve exports `async` (`describe`, `handle-request`, `doctype-event`,
   `handle-stream`, `handle-stream-event`, `handle-datagram`, `handle-job`,
-  `ui-asset`, `ui-widget`) y las 63 funciones importadas también son `async`;
+  `ui-asset`, `ui-widget`) y las 62 funciones importadas también son `async`;
 - los cuerpos de `request` y `response` son `stream<u8>` (el HTTP saliente sigue
   en `list<u8>`);
 - no hay imports fuera del contrato (WASI permitido, nada de SQL ni sockets).

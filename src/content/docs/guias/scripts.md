@@ -80,9 +80,29 @@ un script de la pantalla anterior no escribe ni bloquea la siguiente. `onload`
 y los eventos son código del navegador, no una API de servidor: el servidor
 sigue validando y autorizando cada escritura.
 
-No hay eventos por campo. Un comportamiento que dependa de la base de datos o
-de otros documentos pertenece a `Server Script`; una operación reutilizable, a
-un método de app WASM.
+### Eventos de campo y fila
+
+Además del ciclo de guardado, el núcleo del formulario emite hechos de campo y de
+tabla hija. El script se suscribe a ellos:
+
+| Miembro | Cuándo |
+|---|---|
+| `on_field_change(field, handler)` | el campo tomó un valor confirmado |
+| `on_row_add(table, handler)` | se añadió una fila |
+| `on_row_remove(table, handler)` | se quitó una fila |
+| `on_row_change(table, handler)` | cambió una celda |
+
+Solo se entregan cambios reales; un handler corre como máximo una vez por pasada
+causal (un `set_value` dentro de `on_field_change` no puede provocar un bucle) y
+un throw se registra sin tumbar el formulario. `refresh_field(field)` vuelve a
+proyectar un campo desde el núcleo sin releer el documento, y
+`set_field_property(field, props)` cambia `label`, `read_only` o `hidden` **solo
+en la vista**; el servidor revalida cada escritura con la metadata guardada, así
+que no es un permiso.
+
+Un comportamiento que dependa de la base de datos o de otros documentos sigue
+perteneciendo a `Server Script`; una operación reutilizable, a un método de app
+WASM.
 
 ### La API `ferris`
 
@@ -92,6 +112,10 @@ un método de app WASM.
 | `get_value(field)` | texto del campo, o el flag booleano de un `Check`; un campo inexistente devuelve vacío |
 | `set_value(field, value)` | escribe por los comandos del core del formulario; un campo desconocido avisa y no escribe |
 | `refresh()` | relee el documento con la recarga del formulario; dispara `refresh` |
+| `refresh_field(field)` | re-proyecta un campo desde el núcleo, sin releer el servidor |
+| `set_field_property(field, props)` | cambia `label`, `read_only` o `hidden` en la vista (lista blanca) |
+| `on_field_change(field, handler)` | suscribe a un cambio de campo; devuelve la función para desuscribirse |
+| `on_row_add/remove/change(table, handler)` | suscribe a un cambio de fila de tabla hija |
 | `call(method, params)` | `POST /api/method/{method}`; devuelve `null` si falla |
 | `on(event, handler)` | suscribe a `validate`, `before_save`, `after_save` o `refresh`; devuelve la función para desuscribirse |
 | `off(event, handler)` | quita un manejador registrado |
@@ -146,6 +170,12 @@ ferris.on("after_save", (doc) => {
 
 ferris.on("refresh", () => {
   ferris.log("documento releído");
+});
+
+ferris.on_field_change("prioridad", () => {
+  if (ferris.get_value("prioridad") === "Alta") {
+    ferris.set_field_property("responsable", { read_only: false });
+  }
 });
 ```
 
@@ -308,10 +338,11 @@ columna puede ser un nombre (`"estado"`) o un mapa con `fieldname`, `label` y
 `fieldtype`; sin `label`, se usa el nombre. Una fila puede ser un mapa (las
 columnas se leen por nombre) o un array posicional.
 
-Un `Script Report` **no declara filtros**: `GET /api/report/{name}` devuelve
-`filters: []` y no publica ni el SQL ni el script. El Desk envía `{}` al
-ejecutar, pero un llamante de la API puede pasar un objeto y leerlo en
-`params`.
+Un `Script Report` **declara filtros** en el campo JSON `filters` de la fila
+`Report`; el servidor los valida al guardar y publica en `GET /api/report/{name}`.
+Los valores resueltos llegan al script en `params`. Un Query Report los deriva de
+sus `:placeholders`; un List Report no los declara aparte. El detalle está en
+[Informes e impresión](/guias/informes-e-impresion/#script-report).
 
 La ejecución y la exportación reutilizan el runner y `export_rows`, así que
 `GET /api/report/{name}/export?format=csv` produce el mismo CSV que un Query

@@ -35,9 +35,9 @@ desarrollo para que el login funcione sin configurar nada.
 ### 3. Declara tu primer DocType
 
 Un DocType se declara en Rust (struct con `#[doctype]` o un `DoctypeMeta` con
-constructores) o se sirve desde el `describe()` de una app WASM. Con el metadato
-registrado, `ferris migrate` crea la tabla y el CRUD queda disponible por la API
-y por el Desk sin escribir HTML.
+constructores) o en `plugins/<app>/doctypes/*.json` para una app WASM. Con el
+metadato registrado, `ferris migrate` crea la tabla y el CRUD queda disponible
+por la API y por el Desk sin escribir HTML.
 
 → [Tu primer DocType](/getting-started/primer-doctype/)
 

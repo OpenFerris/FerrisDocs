@@ -34,6 +34,11 @@ Reglas que el formulario respeta sin tocar la vista:
 - `in_list_view` → aparece en la lista.
 - `description` → texto de ayuda bajo el control.
 
+Las condiciones (`depends_on`, `mandatory_depends_on`, `read_only_depends_on`)
+usan un lenguaje propio, no JavaScript: `===`, `.length`, `.includes(...)`,
+`parent.<campo>` y `__islocal` están soportados, y lo que no lo está falla en vez
+de desactivar la regla. Ver [reglas de metadata](/referencia/reglas/).
+
 :::tip
 `ferris migrate` aplica la metadata al esquema. No escribas SQL a mano para
 añadir una columna.

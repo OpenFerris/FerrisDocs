@@ -152,7 +152,7 @@ wasm-tools component wit main.wasm | head -20
 ```
 
 Deben aparecer los imports `ferris:framework/*@0.4.0`, los nueve exports y las
-63 funciones importadas, todos declarados `async func`. Los cuerpos de
+62 funciones importadas, todos declarados `async func`. Los cuerpos de
 `request`/`response` aparecen como `stream<u8>`; el HTTP saliente sigue en
 `list<u8>`.
 

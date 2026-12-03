@@ -58,7 +58,7 @@ ejecutan dentro del contenedor.
 | Matriz de features | `cargo check -p ferris-cli --no-default-features --features api` y `--features full` | Si tocas `[features]` o `features.rs`. |
 | Desk SPA | `cd ferris-desk-web && bun run typecheck && bun run test && bun run build` | Si tocas la UI del producto. |
 | Desk i18n | `bun ferris-desk-web/scripts/i18n-audit.mjs` | Siempre que cambie un texto de UI o un catálogo de Core. |
-| Tests | `cargo test --workspace -j 2 -- --test-threads=1` | Siempre. |
+| Tests | `cargo test --workspace -j 2` | Siempre. |
 | Versión | `cargo test -p ferris-wasm --test wit_version` | Siempre; obligatorio al subir la versión. |
 | Módulos nativos | `cargo test -p ferris-api --test architecture` y `cargo test -p ferris-server --lib router::tests::modules` | Si tocas `ferris-api`, un adaptador `http` o el registro de módulos. |
 | Sitio de docs | `cd ../FerrisDocs && npm run build` | Si cambias una página, el sidebar o el tema. |
@@ -67,15 +67,15 @@ ejecutan dentro del contenedor.
 Con la función anterior, cada fila se lanza como `dx '<comando>'`, por ejemplo:
 
 ```bash
-dx 'cargo test --workspace -j 2 -- --test-threads=1'
+dx 'cargo test --workspace -j 2'
 dx 'cargo test -p ferris-document --lib'
 dx 'bun ferris-desk-web/scripts/i18n-audit.mjs'
 ```
 
-Los tests se ejecutan con `-j 2 -- --test-threads=1` para acotar la memoria y el
-número de enlaces simultáneos. No es un parche para tests inestables: el
-resultado debe depender del código, no de cuánta memoria haya libre. Las reglas
-completas están en [pruebas](/contribuir/pruebas/).
+Los tests se ejecutan con `-j 2` para acotar la compilación del workspace. No es
+un parche para tests inestables: el resultado debe depender del código, no de
+cuánta memoria haya libre. Las reglas completas están en
+[pruebas](/contribuir/pruebas/).
 
 ## Flujo de pull request
 

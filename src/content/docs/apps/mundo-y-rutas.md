@@ -16,7 +16,8 @@ sites/acme/plugins/mi-app/   # app instalada en un sitio
 plugins/mi-app/              # app --standalone (wasm_dir = "plugins")
 ```
 
-Dentro del mundo, siempre las mismas cuatro carpetas:
+Dentro del mundo, siempre las mismas carpetas base, más el bundle de metadata
+que la app declare:
 
 ```text
 <wasm_dir>/<app>/
@@ -24,18 +25,28 @@ Dentro del mundo, siempre las mismas cuatro carpetas:
   data/             datos propios de la app
   files/            blobs que adjunta
   secrets/          material secreto (nunca se sirve)
+  doctypes/         un JSON de DoctypeMeta por archivo
+  fixtures/         filas de referencia (upsert por name)
+  hooks.json        doc_events y scheduler
+  reports/          filas de Report
+  print_formats/    filas de Print Format
+  server_scripts/   filas de Server Script
+  client_scripts/   filas de Client Script
   mi-app.wasm       en el layout plano: el componente dentro de su mundo
 ```
 
 En un bench, `apps/mi-app/` es a la vez el código fuente y el mundo de
 desarrollo: por eso el `.gitignore` del bench ignora `apps/*/data/`,
 `apps/*/files/` y `apps/*/secrets/`, pero conserva
-`apps/*/world/customizations/` (la plantilla que viaja en el paquete).
+`apps/*/world/customizations/` y el resto del bundle (la plantilla que viaja en
+el paquete).
 
-El host crea las cuatro subcarpetas al publicar la app. El nombre se valida antes
-de convertirse en un componente de ruta: letras ASCII, dígitos, `-` y `_`, hasta
-64 caracteres. Un punto, una barra o un espacio se **rechazan**, no se sanean:
-sanear haría colisionar dos apps.
+El host crea las cuatro carpetas base al publicar la app. Las carpetas de
+metadata las genera `ferris new`, las copia `ferris app install`/`site
+install-app` y las lee el host; un mundo sin ellas simplemente no declara esa
+metadata. El nombre se valida antes de convertirse en un componente de ruta:
+letras ASCII, dígitos, `-` y `_`, hasta 64 caracteres. Un punto, una barra o un
+espacio se **rechazan**, no se sanean: sanear haría colisionar dos apps.
 
 ## `/world` es todo el sistema de ficheros del guest
 
@@ -100,6 +111,33 @@ ferris migrate
 Aplica cada `customizations/*.json` de cada mundo habilitado, con upsert: correrlo
 dos veces no cambia nada. Es deliberado: una edición hecha en el Desk y no
 exportada no debe revertirse porque el proceso se reinició.
+
+## Metadata de app
+
+El resto de la metadata durable vive en el mismo mundo y se aplica en
+`ferris migrate` y al arrancar `serve`, en orden fijo: `doctypes/`, `customizations/`, `fixtures/`,
+`reports/`, `print_formats/`, `server_scripts/`, `client_scripts/` y
+`hooks.json`. El bundle se parsea y valida **completo** antes de tocar la base: un
+JSON inválido, un DocType duplicado o reservado, o un handler que no existe
+aborta sin dejar metadata a medias.
+
+```text
+plugins/mi-app/
+  doctypes/Factura.json       { "name": "Factura", "fields": [ … ] }
+  fixtures/divisas.json       [{ "doctype": "Currency", "name": "EUR" }]
+  hooks.json                  { "doc_events": { … }, "scheduler": { … } }
+  reports/ventas.json         una fila de Report
+  print_formats/carta.json    una fila de Print Format
+  server_scripts/valida.json  una fila de Server Script
+  client_scripts/aviso.json   una fila de Client Script
+```
+
+Reaplicar es idempotente y quitar un archivo deja de gestionar la fila, pero no
+la borra. `serve` lo aplica al arrancar y falla si el bundle no es válido; una
+recarga de `ferris dev` vuelve a aplicarlo. El contrato completo —formatos,
+duplicados, DocTypes reservados y orden— está en
+[apps en disco](/configuracion/apps/#metadata-en-archivos) y en
+[ciclo de vida](/apps/ciclo-de-vida/#hooks-de-documento).
 
 ## Los espacios de URL de la app
 
@@ -210,14 +248,17 @@ por debajo del tuyo. Reglas:
 ## Comprobarlo en caliente
 
 ```bash
-# descriptor proyectado: capacidades, rutas, métodos y DocTypes
+# descriptor proyectado: capacidades, rutas y métodos
 curl -s localhost:8000/plugins/mi-app | jq '.routes, .methods'
+
+# los DocTypes salen del bundle y del registro
+curl -s localhost:8000/api/doctype | jq '.data[].name'
 
 # la ruta declarada por el scaffold (producción)
 curl -s localhost:8000/apps/mi-app
 
 # el mundo, desde fuera (bench)
-ls -la apps/mi-app/{customizations,data,files,secrets}
+ls -la apps/mi-app/{customizations,data,files,secrets,doctypes}
 ```
 
 `/plugins/<app>` **proyecta** el descriptor; no reenvía lo que dijo el guest. Si

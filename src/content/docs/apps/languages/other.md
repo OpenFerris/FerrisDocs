@@ -21,7 +21,7 @@ El resultado debe:
 - exportar las funciones del world `ferris-app`, con sus nombres y firmas; los
   nueve exports son `async func` y deben llevar lift asíncrono;
 - importar `ferris:framework/*` y, si hace falta, WASI preview 3 (o preview 2 en
-  un componente legacy); las 63 funciones importadas también son `async func` y
+  un componente legacy); las 62 funciones importadas también son `async func` y
   el guest las espera en vez de bloquear;
 - tratar `request.body` y `response.body` como `stream<u8>`; el HTTP saliente
   conserva `list<u8>`;
@@ -156,7 +156,7 @@ Criterios de aceptación:
 
 - [ ] el componente importa `ferris:framework/*@0.4.0` y exporta las funciones
       del world `ferris-app`;
-- [ ] los nueve exports y las 63 funciones importadas son `async`;
+- [ ] los nueve exports y las 62 funciones importadas son `async`;
 - [ ] `request.body` y `response.body` son `stream<u8>`;
 - [ ] no hay imports fuera del contrato y WASI;
 - [ ] el componente no lee rutas del host distintas de `/world`;

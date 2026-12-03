@@ -35,8 +35,8 @@ Hay tres formas de producir esa metadata y las tres desembocan en el mismo tipo:
 - el proc-macro `#[doctype]` compila un `struct` a `DoctypeMeta` y lo registra;
 - los builders de `ferris_schema` (`DoctypeMeta::new(..).field(..)`) construyen lo
   mismo en código;
-- `describe()` de un plugin WASM lo envía por el contrato WIT y el host lo
-  registra al cargar la app.
+- los `doctypes/*.json` del mundo de un plugin WASM: el host lee el bundle, lo
+  valida y lo registra al cargar o migrar la app. `describe()` es solo runtime.
 
 Las personalizaciones en runtime (`Custom Field`, `Property Setter`,
 `Custom DocPerm`) no sustituyen esa metadata: se **aplican encima** para producir

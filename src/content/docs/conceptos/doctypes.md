@@ -92,7 +92,7 @@ Las tres fuentes desembocan en `ferris_schema::registry`:
 |---|---|---|
 | `#[doctype]` | Compilación | Genera un `DoctypeMeta` literal y lo registra en el primer uso. |
 | Builders | Arranque o tests | `DoctypeMeta::new("Invoice", "Billing").field(..)` y `register_doctype`. |
-| `describe()` de un plugin | Carga de la app | El host recibe el descriptor por WIT y lo registra. |
+| `doctypes/*.json` de un plugin | Carga, instalación o `ferris migrate` | El host lee el bundle del mundo, valida cada `DoctypeMeta` y lo registra y aplica. |
 
 `register_doctype` es idempotente: registrar dos veces el mismo nombre no apila
 nada. Un DocType **sin** entrada en el registro sigue pudiendo usarse por la API

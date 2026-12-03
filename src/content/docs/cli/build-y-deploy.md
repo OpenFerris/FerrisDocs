@@ -57,7 +57,7 @@ solo se copian (o reemplazan) los `customizations/*.json` de la app. El paquete
 es exactamente lo que copia `ferris site install-app mi-app --site <site>`.
 
 Una app nueva produce un componente del contrato `ferris:framework@0.4.0` para
-`wasm32-wasip3`; en ese contrato los nueve exports y las 63 funciones importadas
+`wasm32-wasip3`; en ese contrato los nueve exports y las 62 funciones importadas
 son `async func`, y los cuerpos de `request`/`response` son `stream<u8>`. El
 build no convierte nada de eso: si el componente declara otro contrato, el host
 no lo instancia. La superficie p3 de `wasmtime-wasi` 49 es experimental e

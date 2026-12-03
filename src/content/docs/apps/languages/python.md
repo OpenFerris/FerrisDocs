@@ -94,7 +94,7 @@ tu binding.
 Un `result` se devuelve como `Ok(valor)` o `Err(variante)`. En `doctype_event` y
 en los exports que devuelven `result<_, error>`, el éxito es `Ok(None)`.
 
-Desde el contrato `0.4.0`, los nueve exports **y** las 63 funciones importadas
+Desde el contrato `0.4.0`, los nueve exports **y** las 62 funciones importadas
 son `async func`: declara los métodos como `async def` y espera cada llamada al
 host con `await`. Los cuerpos de `request`/`response` son `stream<u8>`; el HTTP
 saliente sigue en `list<u8>`.
@@ -104,13 +104,13 @@ saliente sigue en `list<u8>`.
 `describe()` devuelve el record `descriptor` con tres campos: `capabilities`
 (solo las específicas que necesites), `declarations` y `version`.
 
-Un descriptor mínimo con un DocType y una ruta declara dos entradas en
-`declarations`:
+Un descriptor mínimo con una ruta declara una entrada en `declarations`:
 
-- `route`: `id`, `method`, `path`, `kind`, `auth`, `body-limit`;
-- `doctype`: nombre, flags, `view`, `fields`, `indexes`.
+- `route`: `id`, `method`, `path`, `kind`, `auth`, `body-limit`.
 
-Cada variante de `declaration` es opcional: si no la usas, no aparece.
+Un DocType **no** es una `declaration`: vive en `plugins/<app>/doctypes/*.json`
+y el host lo aplica desde el mundo. Cada variante de `declaration` es opcional:
+si no la usas, no aparece.
 
 La forma completa, con todos los campos, está en
 [descriptor](/apps/descriptor/).
@@ -143,7 +143,7 @@ wasm-tools component wit app.wasm | head -20
 Deben aparecer los imports `ferris:framework/*@0.4.0` y los nueve exports,
 declarados `async func`.
 
-El contrato exige lift asíncrono en los nueve exports y en las 63 funciones
+El contrato exige lift asíncrono en los nueve exports y en las 62 funciones
 importadas. Si tu versión de `componentize-py` todavía emite firmas síncronas,
 el componente no enlaza con el host: compruébalo con `wasm-tools component wit`
 antes de publicarlo. Ver [asincronía e hilos](/apps/async-y-hilos/).

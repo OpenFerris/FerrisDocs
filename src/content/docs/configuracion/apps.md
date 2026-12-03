@@ -3,11 +3,12 @@ title: Apps
 description: Componentes WASM en el catálogo apps/ o en plugins/, su mundo, las rutas que publica el host y las customizaciones.
 ---
 
-Una **app** de Ferris es un componente WebAssembly que declara DocTypes, rutas,
-widgets, dashboards y métodos desde `describe()`. Implementa el contrato
-`ferris:framework@<version>` del host (ver [El contrato WIT](/apps/wit/)). El
-servidor lo descubre en disco, lo publica y lo aísla en su propio directorio,
-llamado **mundo**.
+Una **app** de Ferris es un componente WebAssembly que declara su superficie de
+runtime —rutas, métodos, widgets, dashboards y capacidades— en `describe()`, y su
+metadata durable —DocTypes, fixtures, hooks, informes y scripts— en archivos
+dentro de su mundo. Implementa el contrato `ferris:framework@<version>` del host
+(ver [El contrato WIT](/apps/wit/)). El servidor lo descubre en disco, lo publica
+y lo aísla en su propio directorio, llamado **mundo**.
 
 ```toml
 [apps]
@@ -39,8 +40,8 @@ listo para instalar en un sitio:
 apps/
 └── facturacion/
     ├── facturacion.wasm    # el componente
-    ├── plugin.toml         # name + version + [config]
-    ├── world/              # plantilla: customizations, data, files, secrets
+    ├── plugin.toml         # name + version + [config] (+ service_roles)
+    ├── world/              # plantilla: customizations, data, files, secrets y metadata
     └── assets/
 ```
 
@@ -98,14 +99,15 @@ app existente.
   desarrollo compile el componente con una optimización mínima.
 
 La superficie p3 de `wasmtime-wasi` 49 es experimental e incompleta. En el
-contrato `0.4.0` los nueve exports y las 63 funciones importadas son `async
+contrato `0.4.0` los nueve exports y las 62 funciones importadas son `async
 func`; los cuerpos de `request`/`response` son `stream<u8>` y el HTTP saliente
 sigue en `list<u8>`. El detalle está en
 [asincronía e hilos](/apps/async-y-hilos/).
 
 ## El mundo
 
-Cada app habilitada posee `<wasm_dir>/<app>/` con cuatro subdirectorios fijos:
+Cada app habilitada posee `<wasm_dir>/<app>/` con cuatro subdirectorios base y,
+si declara metadata, el bundle de archivos:
 
 | Directorio | Contenido |
 |---|---|
@@ -113,6 +115,10 @@ Cada app habilitada posee `<wasm_dir>/<app>/` con cuatro subdirectorios fijos:
 | `data/` | Datos propios de la app. |
 | `files/` | Blobs que adjunta. |
 | `secrets/` | Material sensible; nunca se sirve por HTTP. |
+| `doctypes/` | Un `DoctypeMeta` JSON por archivo. |
+| `fixtures/` | Filas de referencia, upsert por `name`. |
+| `hooks.json` | `doc_events` y `scheduler`. |
+| `reports/`, `print_formats/`, `server_scripts/`, `client_scripts/` | Una fila del DocType homónimo por archivo. |
 
 En un bench el mundo es `apps/<app>/`; en un sitio instalado,
 `sites/<site>/plugins/<app>/`; en un `--standalone`, `plugins/<app>/`. El CLI
@@ -161,11 +167,49 @@ bench, `ferris build` copia esos JSON a `apps/<app>/world/customizations/` para
 que viajen en el paquete; un sitio los recibe al instalarlo.
 
 :::note
-La importación ocurre en **migrate**, no en cada arranque. Una edición hecha en
-el Desk después del último export no se revierte al reiniciar. Los upserts son
-idempotentes: ejecutar `ferris migrate` dos veces no duplica nada. Borrar un campo
-del JSON **no** borra la fila; eso es una acción explícita del Desk.
+La importación de `customizations/` ocurre en **migrate**, no en cada arranque.
+Una edición hecha en el Desk después del último export no se revierte al
+reiniciar. Los upserts son idempotentes: ejecutar `ferris migrate` dos veces no
+duplica nada. Borrar un campo del JSON **no** borra la fila; eso es una acción
+explícita del Desk.
 :::
+
+## Metadata en archivos
+
+`describe()` es runtime: no declara DocTypes. La metadata durable vive en el
+mundo, un archivo por registro:
+
+```text
+plugins/mi-app/
+  doctypes/Factura.json
+  fixtures/divisas.json
+  hooks.json
+  reports/ventas.json
+  print_formats/carta.json
+  server_scripts/valida.json
+  client_scripts/aviso.json
+```
+
+| Archivo | Contenido |
+|---|---|
+| `doctypes/*.json` | El JSON completo que acepta `DoctypeMeta`: `name`, `fields`, `permissions`, `is_submittable`, `is_child_table`, `is_single`, `is_virtual`, naming, índices. |
+| `fixtures/*.json` | Un array `[{ "doctype", "name", … }]` o `{ "doctype", "records": [ … ] }`; upsert por `name`. |
+| `hooks.json` | `{ "doc_events": { "<DocType>": { "<event>": ["app.mod.fn"] } }, "scheduler": { "daily": ["app.mod.fn"] } }`. |
+| `reports/*.json` y el resto | Una fila del DocType homónimo (`Report`, `Print Format`, `Server Script`, `Client Script`). |
+
+El orden de aplicación es fijo: `doctypes/`, `customizations/`, `fixtures/`,
+`reports/`, `print_formats/`, `server_scripts/`, `client_scripts/` y
+`hooks.json`. El bundle completo se parsea y valida **antes** de aplicar nada; un
+JSON inválido, un DocType duplicado, reservado o de otra app, o un
+`server_script:` inexistente aborta y nombra el archivo y el campo. Reaplicar es
+idempotente y quitar un archivo deja de gestionar la fila sin borrarla.
+
+Lo ejecutan `ferris app install`, `ferris site install-app` y `ferris migrate`;
+`serve` lo aplica al arrancar (y falla si no valida) y `ferris dev` lo reaplica en
+cada recarga. Los
+handlers de `hooks.json` se cablean después de publicar el componente, porque el
+host necesita el descriptor para distinguir un método real de una errata. El
+detalle está en [ciclo de vida](/apps/ciclo-de-vida/#hooks-de-documento).
 
 ## Rutas y métodos
 
@@ -194,8 +238,11 @@ El detalle de autorización, prefijos reservados y `%stream` está en
 [Mundo, rutas y métodos](/apps/mundo-y-rutas/).
 
 Las capacidades específicas (egress que amplía un límite, TLS, streams, PKI y
-`overrides`) se conceden al **declararlas** en `describe()`; el host las aplica y
-rechaza el import si no están.
+`overrides`) se **piden** al declararlas en `describe()` y el operador las
+**aprueba** en `grants.toml` con `ferris app install --grant <capacidad>` o
+`--yes`; el host rechaza la llamada si falta cualquiera de las dos. Las
+primordiales no necesitan aprobación. Ver
+[firma y grants](/guias/firma-de-apps/).
 
 ```toml
 # Dos apps con rutas TLS necesitan un puerto cada una:
@@ -207,6 +254,27 @@ plugin_tls_port = 8443
 [apps.plugin_tls_ports]
 kiosco = 8444
 ```
+
+## Pool de instancias
+
+Una app puede servirse desde varias instancias. El tamaño se configura en
+`[wasm]`:
+
+```toml
+[wasm]
+instances_per_app = 1          # por defecto
+max_instances_per_app = 32     # techo del operador
+
+[wasm.app_instances]
+facturacion = 4
+```
+
+`site_config.json` puede fijar `plugins.<app>.instances` para un sitio. Un `0` o
+un valor por encima del techo falla el arranque, nunca se recorta. La selección
+es *least-busy* con desempate round-robin, `describe()` corre una vez por app y
+el pool es por proceso: varias réplicas siguen necesitando sesiones compartidas
+y un único scheduler. El detalle está en
+[asincronía e hilos](/apps/async-y-hilos/#pool-de-instancias-por-app).
 
 ## Arranque y diagnóstico
 

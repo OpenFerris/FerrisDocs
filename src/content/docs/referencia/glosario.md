@@ -7,7 +7,8 @@ description: Los términos que Ferris usa con un significado propio, en una fras
 
 **DocType**
 La unidad de modelado: un nombre, un módulo, campos, permisos y flags. Se declara
-en Rust o en el `describe()` de una app. Es a la vez el esquema y el formulario.
+en Rust o en `plugins/<app>/doctypes/*.json` para una app. Es a la vez el esquema
+y el formulario.
 
 **DocField**
 Un campo de un DocType: `fieldname`, `fieldtype`, `label`, `options`, `reqd`,
@@ -20,7 +21,10 @@ canónicos; ver [fieldtypes](/referencia/fieldtypes/).
 
 **DocPerm**
 La regla de permisos de un rol sobre un DocType: `read`, `write`, `create`,
-`delete`, `submit`, `if_owner`, `permlevel`. Vive en `tabDocPerm`.
+`delete`, `submit`, `select`, `if_owner`, `permlevel`. Vive en `tabDocPerm`. Una
+fila `Custom DocPerm` puede sustituir las reglas del rol con
+`replace_standard`; `select` es el derecho normal de ver el DocType en una lista
+o picker, no el marcador de sustitución.
 
 **DocStatus**
 El estado del ciclo de vida: `0` borrador, `1` enviado, `2` cancelado. Un
@@ -84,7 +88,13 @@ ejecutor y el único `fetch` del frontend.
 **Client Script**
 Script de navegador que escribe un administrador. El servidor lo entrega por
 `GET /api/scripts/client/{doctype}` y el Desk lo carga como módulo blob (nunca
-con `eval`), con una API mínima sobre el formulario.
+con `eval`), con una API mínima sobre el formulario y eventos de campo y fila.
+
+**App metadata**
+El bundle de archivos del mundo de una app: `doctypes/`, `fixtures/`,
+`hooks.json`, `reports/`, `print_formats/`, `server_scripts/` y
+`client_scripts/`. Es la fuente de verdad de la metadata durable; `describe()`
+solo declara la superficie de runtime.
 
 **DocStore**
 El repositorio de documentos del **servidor** (`ferris_api::DocStore`): lee,
@@ -96,23 +106,28 @@ habla por efectos contra `/api`.
 **WIT**
 WebAssembly Interface Types: el contrato estático entre el host y un plugin.
 Ferris publica `ferris:framework@0.4.0` en `ferris-wasm/wit/ferris.wit`, con
-dieciocho interfaces: `types`, `data`, `schema`, `http`, `streams`, `datagrams`,
-`dns`, `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events`,
-`descriptor-data`, `descriptor-ui`, `descriptor-network` y `descriptor`. El world
-`ferris-app` importa quince (63 funciones `async`) y exporta nueve funciones
-`async`.
+dieciséis interfaces: `types`, `data`, `http`, `streams`, `datagrams`, `dns`,
+`platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events`,
+`descriptor-ui`, `descriptor-network` y `descriptor`. El world `ferris-app`
+importa catorce (62 funciones `async`) y exporta nueve funciones `async`.
 
 **World** (mundo)
 El directorio propio de una app, `<wasm_dir>/<app>/`, montado en `/world` dentro
 del sandbox. En un bench es `apps/<app>/`; en un sitio,
 `sites/<site>/plugins/<app>/`; en un `--standalone`, `plugins/<app>/`. Contiene
-`customizations/`, `data/`, `files/` y `secrets/`. Es el único sitio del disco
-que el guest puede escribir.
+`customizations/`, `data/`, `files/`, `secrets/` y el bundle de metadata que la
+app declare. Es el único sitio del disco que el guest puede escribir.
 
 **Capability**
-Un permiso que la app **declara** en `describe()` y que el host concede al
-instanciarla (`routes`, `filesystem`, `streams`, `scheduler`, …). Una
-llamada fuera del conjunto efectivo falla con `permission-denied`.
+Un permiso que la app **declara** en `describe()`. Las primordiales se conceden
+con la declaración; una específica exige además la aprobación del operador en
+`grants.toml`. Una llamada fuera del conjunto efectivo falla con
+`permission-denied`.
+
+**Service identity** (principal de servicio)
+La identidad con la que corre un job anónimo o de cron: `User { id: "app:<name>",
+roles: <service_roles aprobados> }`. La app pide los roles en `plugin.toml` y el
+operador los aprueba en `grants.toml`; no puede autoconcedérselos.
 
 **Feature**
 Un subsistema compilado en el binario (`web`, `realtime`, `print`, …). Es distinto
@@ -121,15 +136,17 @@ qué le **has concedido** a una app. Ver
 [features del host](/referencia/host-features/).
 
 **Descriptor / `describe()`**
-La exportación con la que una app declara su superficie: un record con
-`capabilities`, una lista plana de `declaration` (rutas, DocTypes, métodos, temas,
-workspaces, widgets, canales…) y `version`. Es un valor tipado del WIT, no JSON
-libre.
+La exportación con la que una app declara su superficie **de runtime**: un record
+con `capabilities`, una lista plana de `declaration` (rutas, métodos, temas,
+workspaces, widgets, canales…) y `version`. Los DocTypes y el resto de metadata
+durable no están aquí: viven en archivos del mundo. Es un valor tipado del WIT,
+no JSON libre.
 
 **Hook**
 Código que el motor ejecuta en un punto del ciclo de vida (validación, antes o
-después de guardar, submit, cancel). En plugins, el punto equivalente es
-`doctype-event`.
+después de guardar, submit, cancel). En plugins, el export es
+`doctype-event`; `hooks.json` permite además suscribirse a cualquier DocType con
+un método publicado o un `server_script:`.
 
 ## Operación
 

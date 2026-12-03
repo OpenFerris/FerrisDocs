@@ -15,6 +15,24 @@ Un PR que las incumple se devuelve aunque compile.
 - Sin código comentado, `TODO` sin dueño ni `FIXME` que no se arregla en el
   mismo cambio.
 
+## Greenfield, sin legacy
+
+Ferris es `0.x` y el contrato se corta limpio; no hay una versión anterior que
+preservar. Un cambio **renombra, mueve, parte o borra** libremente:
+
+- sin alias, wrappers `deprecated`, campos duplicados, fallbacks de `serde` para
+  formas viejas, shims de migración ni comentarios de "conserva el nombre";
+- un cambio incompatible actualiza **todos** los llamadores, fixtures, docs y
+  tests en el mismo cambio; la ruta vieja se borra, no se deja comentada ni
+  detrás de un flag;
+- una migración de almacenamiento existe para proteger datos de usuario, nunca
+  para mantener viva una API vieja;
+- el WIT, la CLI, la API HTTP y el JSON en disco son contratos de desarrollo: se
+  versionan cuando la política de release lo pide, sin capa de compatibilidad.
+
+Las páginas de esta wiki siguen la misma regla: describen el código que existe,
+no lo que existió. Un "antes se llamaba" o una nota histórica es un defecto.
+
 ## Errores
 
 - Una sola taxonomía en `ferris-core/src/error.rs`: `Error` con una variante

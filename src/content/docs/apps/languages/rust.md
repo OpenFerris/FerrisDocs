@@ -80,7 +80,7 @@ use ferris::framework::{descriptor, descriptor_data, descriptor_network, descrip
 La macro genera los tipos del contrato (`descriptor::Descriptor`,
 `types::Error`, `data::Document`, los records de cada `descriptor-*`, …) y un
 trait `Guest` con los nueve exports, declarados **`async fn`**. También genera
-las 63 funciones importadas como `async fn`: cada llamada se espera con
+las 62 funciones importadas como `async fn`: cada llamada se espera con
 `.await`. El `impl Guest` debe escribir los exports como `async fn` y no se pasa
 `async: true` a la macro: el WIT ya fija el lift asíncrono de exports e
 imports.
@@ -277,5 +277,6 @@ que no uses deben devolver un error tipado, no quedar vacíos.
 ```bash
 wasm-tools validate target/wasm32-wasip3/release/mi_app.wasm
 wasm-tools component wit target/wasm32-wasip3/release/mi_app.wasm | head -20
-curl -s localhost:8000/plugins/mi-app | jq '.routes, .doctypes'
+curl -s localhost:8000/plugins/mi-app | jq '.routes, .methods'
+curl -s localhost:8000/api/doctype | jq -r '.data[].name'
 ```

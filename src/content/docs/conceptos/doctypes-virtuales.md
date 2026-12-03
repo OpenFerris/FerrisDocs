@@ -139,11 +139,10 @@ atomicidad.
 
 ## Desde una app WASM
 
-Una app declara el DocType con `"is_virtual": true` en el JSON de
-`schema::declare-doctype` (el subconjunto del descriptor no lleva ese flag) y
-responde sus operaciones en el `route-id` reservado **`virtual-call`** de
-`handle-request`. El host registra la app como proveedor al cablear la
-declaración; no hace falta ningún registro en Rust.
+Una app declara el DocType con `"is_virtual": true` en
+`plugins/<app>/doctypes/*.json` y responde sus operaciones en el `route-id`
+reservado **`virtual-call`** de `handle-request`. El host registra la app como
+proveedor al cablear la metadata; no hace falta ningún registro en Rust.
 
 La petición sintética es `POST /virtual-call` con este cuerpo:
 
@@ -181,7 +180,8 @@ vencido es `504`.
 
 El host autoriza la operación **antes** de llamar a la app y le pasa el mismo
 usuario como identidad ambiente, así que los imports `data`/`platform` de la app
-no ven una identidad distinta. La llamada es síncrona y toma el lock de la
+no ven una identidad distinta. La llamada se serializa por instancia y toma el
+lock de la
 instancia: pedir el mismo DocType virtual desde dentro de `handle-request` de esa
 app falla con un error tipado en vez de bloquearse, y un trap o un deadline
 vencido es un timeout tipado (el servidor sigue vivo).
