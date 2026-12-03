@@ -18,7 +18,14 @@ apps/mi-app/                 # catálogo global
 │   ├── customizations/
 │   ├── data/
 │   ├── files/
-│   └── secrets/
+│   ├── secrets/
+│   ├── doctypes/            # DocTypes y metadata durable
+│   ├── fixtures/
+│   ├── hooks.json
+│   ├── reports/
+│   ├── print_formats/
+│   ├── server_scripts/
+│   └── client_scripts/
 ├── assets/                  # assets de UI
 ├── locales/                 # traducciones de la app (opcional)
 │   ├── en.toml
@@ -131,9 +138,9 @@ Al actualizar una app en un sitio, vuelve a ejecutar `ferris site migrate
 
 ## Permisos (`docperm.toml`)
 
-El descriptor de una app declara DocTypes, pero no reglas de acceso. Para que
-los permisos viajen con el paquete, pon un `docperm.toml` junto a
-`plugin.toml`:
+El bundle de metadata de la app declara sus DocTypes (en `doctypes/*.json`),
+pero las reglas de acceso pueden viajar aparte. Para que los permisos vayan con
+el paquete, pon un `docperm.toml` junto a `plugin.toml`:
 
 ```toml
 [[permissions]]

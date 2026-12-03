@@ -12,7 +12,8 @@ Hay dos caminos para declararlo:
 
 1. **Metadatos en Rust** con `DoctypeMeta`/`FieldMeta` (o el macro
    `#[doctype]`), para código de una crate nativa.
-2. **`describe()` de una app WASM**, para el proyecto que crea `ferris new`.
+2. **Archivos de una app WASM**, `plugins/<app>/doctypes/*.json`, para el
+   proyecto que crea `ferris new`.
 
 ## Camino 1: metadatos en Rust
 
@@ -68,39 +69,39 @@ y `#[field(...)]` por campo. El macro emite la misma `DoctypeMeta` y valida el
 fieldtype al compilar: `type = "Dat"` no compila.
 :::
 
-## Camino 2: `describe()` de una app
+## Camino 2: metadata de una app
 
-El scaffold de `ferris new` declara tres campos con nombre y deja que el host
-infiera el fieldtype; la entrada va en la lista `declarations` de `describe():`
+`ferris new` no declara DocTypes en `describe()`: escribe
+`plugins/<app>/doctypes/Task.json` y deja que el host lo lea y lo aplique. El
+archivo es el JSON completo de `DoctypeMeta`:
 
-```rust
-descriptor::Declaration::Doctype(descriptor_data::Doctype {
-    name: "Task".to_string(),
-    is_submittable: false, is_single: false,
-    allow_submit: false, allow_cancel: false, allow_amend: false,
-    allow_delete: false, allow_copy: false, allow_print: false,
-    allow_rename: false,
-    in_calendar: false, in_kanban: false, in_gantt: false,
-    in_tree_view: false, in_report_view: false,
-    view: descriptor_ui::DocView::Form,
-    fields: vec![
-        descriptor_data::Field::Name("subject".to_string()),
-        descriptor_data::Field::Name("status".to_string()),
-        descriptor_data::Field::Name("due_date".to_string()),
-    ],
-    indexes: Vec::new(),
-    list_default_order: None,
-})
+```json
+{
+  "name": "Task",
+  "description": "Una tarea asignable a una persona.",
+  "title_field": "subject",
+  "allow_rename": true,
+  "allow_import": true,
+  "allow_export": true,
+  "fields": [
+    { "fieldname": "subject", "fieldtype": "Data", "reqd": true, "in_list_view": true },
+    { "fieldname": "status", "fieldtype": "Select",
+      "options": "Open\nWorking\nDone", "default": "Open", "in_list_view": true },
+    { "fieldname": "due_date", "fieldtype": "Date", "in_list_view": true }
+  ]
+}
 ```
 
-Para controlar tipo, obligatoriedad, opciones o columna de lista, usa
-`descriptor_data::Field::Config(descriptor_data::FieldConfig { … })` con `fieldtype`
-(`"Data"`, `"Select"`, `"Date"`, …), `reqd`, `options`, `in_list_view` y el
-resto de knobs del record `field-config` del WIT.
+La carpeta se aplica con `ferris migrate`, `ferris app install` o `ferris site
+install-app`; `serve` la valida al arrancar y `ferris dev` la reaplica en cada
+recarga. El nombre del archivo es informativo: manda el `name`. Un `fieldtype`
+desconocido, un DocType duplicado o reservado, o un JSON inválido aborta el
+bundle completo antes de registrar nada.
 
-`Field::Name` infiere por nombre: `subject` → `Data`, `status`/`Status` →
-`Select`, `due_date` → `Date`. Un plugin recibe la serie `<DOCTYPE>.#####`
-(`TASK.#####`) salvo que sea `is_single`.
+`impl Default` de `DoctypeMeta` deja los `allow_*` cerrados y el naming en
+`TASK.#####` salvo `is_single`. Para controlar permisos, naming o flags añade los
+campos correspondientes al JSON; el formato completo está en
+[apps en disco](/configuracion/apps/#metadata-en-archivos).
 
 ## Migrar
 
@@ -180,10 +181,10 @@ Sin ninguna regla declarada, la política base solo concede a `System Manager`
 público**, es invisible para el resto de roles.
 
 - En metadatos Rust, añade `.permission(RolePermission::new(...))` por rol.
-- En una app WASM el record `doctype` no lleva permisos: se administran con el
-  constructor (`PUT /api/doctype/permissions/{doctype}/manage` o
-  `/api/authz/role-permissions`), que escribe filas `DocPerm` y reinstala la
-  política sin reiniciar.
+- En una app WASM, el JSON de `doctypes/*.json` acepta la lista `permissions`; el
+  constructor del Desk (`PUT /api/doctype/permissions/{doctype}/manage` o
+  `/api/authz/role-permissions`) escribe filas `DocPerm` y reinstala la política
+  sin reiniciar.
 - `if_owner()` restringe a los documentos cuyo `owner` es el llamador.
 - `permlevel(n)` protege campos concretos; nivel 0 es el documento.
 

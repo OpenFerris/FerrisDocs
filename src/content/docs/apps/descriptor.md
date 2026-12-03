@@ -1,12 +1,17 @@
 ---
 title: descriptor y describe()
-description: La forma exacta del descriptor, sus `declarations`, la proyección JSON del host y las reglas que se validan al cargar la app.
+description: La forma exacta del descriptor de runtime, sus `declarations`, la proyección JSON del host y las reglas que se validan al cargar la app.
 ---
 
 `describe()` es el primer export que el host llama y el único obligatorio. Su
-resultado es el contrato de la app: qué DocTypes publica, qué rutas monta, qué
-métodos registra, qué widgets aporta y qué capacidades pide. Se devuelve como el
-record tipado `descriptor`; el host no decodifica JSON del guest para esto.
+resultado es la superficie **de runtime** de la app: qué rutas monta, qué métodos
+registra, qué widgets aporta y qué capacidades pide. Se devuelve como el record
+tipado `descriptor`; el host no decodifica JSON del guest para esto.
+
+La metadata durable —DocTypes, fixtures, hooks, informes, formatos y scripts— no
+se declara aquí: vive en archivos dentro del mundo de la app
+(`plugins/<app>/`) y el host la lee y aplica. `describe()` no tiene una variante
+`doctype` ni existe la interfaz `schema`.
 
 ## La forma
 
@@ -29,7 +34,6 @@ ausencia de un tipo es una sección vacía, nunca un valor por defecto inventado
 ```wit
 variant declaration {
     route(route),                    // un endpoint HTTP o un listener
-    doctype(doctype),                // un DocType
     theme(theme),                    // una paleta de variables CSS
     folder(folder),                  // un grupo de iconos de la rejilla
     workspace(workspace),            // una sección del sidebar
@@ -50,6 +54,11 @@ variant declaration {
 }
 ```
 
+El host llama a `describe()` **una vez por app**, no una vez por petición. Con
+un pool de instancias, la respuesta se cachea y se aplica a todas; una recarga
+es una instancia nueva y se vuelve a describir. Un cambio de declaración exige
+recargar la app.
+
 ## Cómo se ve desde fuera
 
 `GET /plugins/<app>` devuelve una proyección estable: el host agrupa las
@@ -65,11 +74,6 @@ una sección sin entradas se omite.
       "auth": "session", "body_limit": 262144, "tls_server": false, "listener": null }
   ],
   "auth_mode": "session",
-  "doctypes": [
-    { "name": "Nota", "is_submittable": false, "is_single": false,
-      "allow_delete": true, "allow_copy": true, "allow_print": true,
-      "fields": ["titulo", "cuerpo"], "indexes": [], "in_calendar": false }
-  ],
   "themes": [],
   "folders": [],
   "workspaces": [],
@@ -82,10 +86,11 @@ una sección sin entradas se omite.
 ```
 
 La proyección usa los nombres `routes`, `auth_mode`, `http_policy`, `tls_client`,
-`tls_server`, `doctypes`, `themes`, `folders`, `workspaces`, `methods`,
-`form_views`, `dashboards`, `widgets`, `website`, `assets`, `subscriptions`,
-`config`, `locales`, `version` y `requires_apps`. No incluye ninguna sección que
-la app no haya declarado.
+`tls_server`, `themes`, `folders`, `workspaces`, `methods`, `form_views`,
+`dashboards`, `widgets`, `website`, `assets`, `subscriptions`, `config`,
+`locales`, `version` y `requires_apps`. No incluye `doctypes`: esa lista sale de
+la metadata en archivos y del registro (`GET /api/doctype`). No incluye ninguna
+sección que la app no haya declarado.
 
 ## Sección por sección
 
@@ -118,62 +123,6 @@ restante. Una ruta sin `auth` hereda la `declaration` `auth-mode` (ausente =
 Una ruta `%stream` lleva `listener` y sus conexiones llegan por `handle-stream`
 y `handle-stream-event`.
 
-### `doctype`
-
-```wit
-record doctype {
-    name: string,
-    is-submittable: bool,
-    is-single: bool,
-    allow-submit: bool,
-    allow-cancel: bool,
-    allow-amend: bool,
-    allow-delete: bool,
-    allow-copy: bool,
-    allow-print: bool,
-    allow-rename: bool,
-    in-calendar: bool,
-    in-kanban: bool,
-    in-gantt: bool,
-    in-tree-view: bool,
-    in-report-view: bool,
-    view: doc-view,
-    fields: list<field>,
-    indexes: list<index>,
-    list-default-order: option<string>,
-}
-```
-
-Los `allow-*` están **cerrados por defecto**: el host abre solo lo que declares,
-y la autorización por rol sigue aplicándose por encima. `is-single` declara un
-único documento con el nombre del DocType. `list-default-order` es
-`"<campo> <asc|desc>"`; un campo o una dirección desconocidos caen a un valor
-seguro, no fallan.
-
-`field` es una variante: `name(string)` deja que el host infiera el fieldtype, y
-`config(field-config)` declara `fieldtype`, `label`, `options`, `reqd`,
-`read-only`, `hidden`, `columns`, `permlevel`, `precision`, `depends-on`,
-`default` y el resto. `in-list-view` es opt-in: el silencio significa que el
-campo no es columna.
-
-`indexes` crea índices sobre los campos y decide qué columnas ofrece el Desk.
-Los `in-*` deciden qué vistas de colección ofrece la barra superior; la
-configuración concreta de cada una (campo de agrupación del Kanban, fechas del
-Gantt, campo padre del árbol, etc.) **no** viaja en el descriptor: se declara en
-la metadata del DocType y se edita desde **Ajustes del DocType** en el Desk, que
-la guarda como `Property Setter`.
-
-`view` escoge qué se abre en `/desk/:module/:doctype/:name`:
-
-| `doc-view` | Qué renderiza |
-|---|---|
-| `form` | el formulario de metadatos |
-| `dashboard-native` | el dashboard cuyo id es el nombre del documento |
-| `dashboard-fixed(id)` | un dashboard fijo del feed de UI |
-| `dashboard-link(field)` | el dashboard que nombra ese campo del documento |
-| `dashboard-document(format)` | un dashboard sobre los campos del documento |
-| `custom` | el elemento `form-view` que declares |
-
 ### `method`
 
 ```wit
@@ -191,8 +140,8 @@ route id reservado `method:<name>`, autorizados como el llamante. El cuerpo de l
 petición es el JSON de parámetros.
 
 `overrides = true` no crea un método: sustituye el handler del mismo nombre.
-Exige la capacidad `overrides` y un método existente debajo. Si no lo hay, el
-host registra el error y **no** publica el handler.
+Exige la capacidad `overrides` —declarada y aprobada— y un método existente
+debajo. Si no lo hay, el host registra el error y **no** publica el handler.
 
 ### `form-view`, `widget`, `dashboard` y `website`
 
@@ -227,6 +176,28 @@ arranque si falta una o si el grafo tiene un ciclo. `ferris site install-app`
 hace la misma comprobación al instalar. Las apps sin dependencias conservan su
 orden; los duplicados se ignoran.
 
+## Dónde está la metadata
+
+El bundle de archivos que el host lee del mundo de la app:
+
+```text
+plugins/<app>/
+  doctypes/*.json
+  fixtures/*.json
+  hooks.json
+  reports/*.json
+  print_formats/*.json
+  server_scripts/*.json
+  client_scripts/*.json
+```
+
+Un `doctypes/*.json` es el JSON completo que acepta `DoctypeMeta` (campos,
+permisos, `is_submittable`, `is_child_table`, `is_single`, `is_virtual`, naming,
+índices…). Un `fixtures/*.json` es un array plano o `{ "doctype", "records" }`.
+`hooks.json` declara `doc_events` y `scheduler`. Las demás carpetas son filas del
+DocType homónimo. El orden de aplicación, la validación y los ejemplos están en
+[apps en disco](/configuracion/apps/#metadata-en-archivos).
+
 ## Qué valida el host
 
 | Situación | Resultado |
@@ -247,9 +218,9 @@ instanciación.
 
 :::caution[Una ruta nueva necesita reinicio]
 La tabla de rutas se construye al arrancar. Una recarga en caliente reemplaza
-descriptor, capacidades y handlers, pero una ruta **nueva** no se monta hasta
-reiniciar: responde el 404 de siempre en lugar de arriesgar un router
-inconsistente.
+descriptor, capacidades y handlers, y reaplica el bundle de archivos del mundo,
+pero una ruta **nueva** no se monta hasta reiniciar: responde el 404 de siempre
+en lugar de arriesgar un router inconsistente.
 :::
 
 ## Buenas prácticas
@@ -258,5 +229,7 @@ inconsistente.
   la app no cumple.
 - Mantén `describe()` determinista: mismas `declarations` y mismos nombres en cada
   llamada.
-- No pidas capacidades específicas «por si acaso»; cada una amplía un límite del
-  host y queda visible en `/plugins/<app>`.
+- No pidas capacidades específicas «por si acaso»; cada una exige aprobación del
+  operador y amplía un límite del host, y queda visible en `/plugins/<app>`.
+- Un DocType se declara en `doctypes/*.json`, no en el descriptor; si cambias su
+  forma, el camino es el archivo y `ferris migrate`, no un nuevo `describe()`.

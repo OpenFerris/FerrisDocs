@@ -1,6 +1,6 @@
 ---
 title: Trabajos y scheduler
-description: Cola Redis, cron, handle-job y el ciclo de reintentos con dead-letter, desde una app WASM.
+description: Cola Redis, cron, handle-job, la identidad de servicio de una app, los presupuestos por export y los jobs de informes y datos masivos.
 ---
 
 Ferris separa dos cosas que suelen confundirse:
@@ -20,7 +20,6 @@ roles = ["api", "web", "worker", "scheduler"]
 enabled = true
 default_queue = "default"
 worker_concurrency = 4
-poll_interval_ms = 500
 retry_backoff_base_secs = 60
 dead_letter_queue = "dead_letter"
 
@@ -44,6 +43,53 @@ datos** y lo registra con un `warn`: el trabajo sigue ejecutándose, más lento.
 que nunca ocurre es ejecutar el job en línea dentro de la petición.
 :::
 
+## Identidad del job
+
+Un job no es una persona, y tampoco puede elegir quién es. La fila guarda
+`created_by`:
+
+| Origen | `created_by` | Identidad dentro del job |
+|---|---|---|
+| Petición autenticada (`jobs.enqueue`/`enqueue-id`) | `user.id` ambiental | ese usuario |
+| Petición anónima o sin usuario | `app:<name>` | principal de servicio |
+| Cron de app (`jobs.schedule`, tag `plugin:<app>`) | `app:<name>` | principal de servicio |
+| Cron de framework o integración | vacío | anónimo (default-deny) |
+
+`ferris-server` resuelve ese id en el worker: un usuario real se lee de `User`;
+`app:<name>` usa el principal registrado; un id desconocido se convierte en un
+`User` sintético con el mismo id y **roles vacíos**, y el motor decide. El guest
+**no tiene un parámetro** para elegir el principal; no puede actuar como un
+usuario arbitrario.
+
+El principal de servicio pide roles en el mundo de la app y el operador los
+aprueba:
+
+```toml
+# plugins/mi-app/plugin.toml
+name = "mi-app"
+version = "1.0.0"
+service_roles = ["Sales User", "Support"]
+```
+
+```toml
+# plugins/mi-app/grants.toml
+service_roles = ["Sales User"]
+```
+
+`grants.toml` es la única fuente de verdad en runtime. Un rol pedido y no
+aprobado **aborta el boot y la instalación** nombrando la app y el rol; no se
+degrada en silencio:
+
+```bash
+ferris app install apps/mi-app --grant-role "Sales User"
+ferris app install apps/mi-app --yes          # aprueba todo lo pedido
+```
+
+Un `app:<name>` sin roles aprobados es un `SystemUser` con lista vacía: el motor
+lo deniega por defecto, exactamente como a cualquier principal sin `DocPerm`. No
+hay `System Manager` implícito. `platform::current-user`, `data.*` y
+`platform::can` ven la **misma** identidad; un `None` es anónimo y deny.
+
 ## Encolar desde la app
 
 ```rust
@@ -52,11 +98,14 @@ use ferris::framework::jobs;
 jobs::enqueue(
     "notas.reindexar",
     r#"{"desde":"2026-11-01"}"#,
-)?;
+)
+.await?;
 ```
 
-`job-type` es una cadena libre que la app elige; el worker la reenvía a
-`handle-job` tal cual. El payload es un JSON que la app interpreta.
+`job-type` debe ser `<tu-app>.<job>` (o un nombre sin prefijo en una instalación
+de una sola app). El payload es un JSON que la app interpreta. `enqueue-id`
+devuelve el id de la cola y `status(id)` deja observarlo; un id de otra app es
+`permission-denied`, uno inexistente es `not-found`.
 
 ## Programar con cron
 
@@ -64,7 +113,8 @@ jobs::enqueue(
 let id = jobs::schedule(
     r#"{"cron":"0 3 * * *","job_name":"notas.reindexar","queue":"default",
         "payload":{"desde":"ayer"}}"#,
-)?;
+)
+.await?;
 ```
 
 Campos del payload:
@@ -78,25 +128,31 @@ Campos del payload:
 | `priority` | no | se parsea si el scheduler la conoce |
 | `tags` | no | se preservan; el host añade el tag de propiedad de la app |
 
-El host etiqueta el schedule con la app que lo creó, así que `jobs.list` y
-`jobs.cancel` solo ven los suyos. Cancelar un id de otra app es
+El host etiqueta el schedule con la app que lo creó, así que `jobs::list` y
+`jobs::cancel` solo ven los suyos. Cancelar un id de otra app es
 `permission-denied`; cancelar uno ya inexistente es un éxito (idempotente).
 
 ```rust
-for s in jobs::list()? {
+for s in jobs::list().await? {
     println!("{} {} {} activo={}", s.id, s.job_name, s.cron, s.enabled);
 }
-jobs::cancel(&id)?;
+jobs::cancel(&id).await?;
 ```
+
+`hooks.json` también admite una tabla `scheduler`, pero hoy solo se **valida**:
+no se encola ni se relaciona todavía con una fila `Scheduled Job`. Si necesitas
+un temporizador, crea la fila `Scheduled Job` o usa `jobs::schedule`.
 
 ## Recibir el trabajo
 
 ```rust
-fn handle_job(job_type: String, payload: String) -> Result<String, Error> {
+async fn handle_job(job_type: String, payload: String) -> Result<String, Error> {
     if job_type == "notas.reindexar" {
         let args: serde_json::Value = serde_json::from_str(&payload)
             .map_err(|e| types::Error::ValidationFailed(e.to_string()))?;
-        let n = reindexar(&args).map_err(|e| types::Error::Internal(e.to_string()))?;
+        let n = reindexar(&args)
+            .await
+            .map_err(|e| types::Error::Internal(e.to_string()))?;
         // El string devuelto es el resultado del job.
         return Ok(format!("{n} notas"));
     }
@@ -106,17 +162,64 @@ fn handle_job(job_type: String, payload: String) -> Result<String, Error> {
 
 El worker del servidor instala un despachador con dos niveles:
 
-1. handlers exactos (por ejemplo, los del runtime de integraciones);
+1. handlers exactos (por ejemplo, los del runtime de integraciones, o los jobs
+   nativos `report.prepare`, `data.export` y `data.import`);
 2. **fallback** al `handle-job` de la app cargada.
 
 Un job reclamado que ningún handler reconoce **falla ruidosamente**: reintenta y
 acaba en dead-letter. No se descarta en silencio.
 
-:::note[Un solo job a la vez por app]
-La app tiene una única instancia `wasmtime`. Dos jobs de la misma app se
-serializan en su store. Si necesitas paralelismo, reparte en varias apps o
-devuelve rápido y encola el siguiente paso.
-:::
+## Presupuesto por export
+
+Cada llamada al guest tiene un deadline de epoch, y el operador lo fija en
+`[wasm]`:
+
+```toml
+[wasm]
+http_call_budget_ms = 10000
+job_call_budget_ms = 60000
+describe_budget_ms = 30000
+lifecycle_budget_ms = 60000
+max_job_call_budget_ms = 900000
+```
+
+Un `handle-job` corre como máximo `min(Job.timeout, job_call_budget_ms)`; el techo
+del operador siempre manda. Un deadline agotado es el error tipado `timeout`
+(HTTP 504), no un trap genérico, y la política de reintentos del job decide qué
+pasa después. Cada valor tiene su `max_*`; pedir más que el techo falla el boot
+nombrando ambos campos. `ferris doctor` valida la tabla.
+
+## Jobs del framework
+
+Tres trabajos del producto usan la misma cola y la misma identidad:
+
+| Job | Qué hace | Identidad |
+|---|---|---|
+| `report.prepare` | ejecuta un informe preparado y guarda el resultado paginado | la cuenta que creó el preparado (`created_by`) |
+| `data.export` | recorre la tabla filtrada con cursor y guarda el fichero por páginas | la cuenta que pidió la exportación |
+| `data.import` | aplica las filas por página con checkpoint reanudable | la cuenta que pidió la importación |
+
+Un informe preparado se pide con `POST /api/report/{name}/prepare`; el job
+`report.prepare` no se reintenta (`max_retries = 0`) porque un informe cuya
+definición o datos fallan no se arregla repitiendo la consulta. El resultado se
+lee por páginas en `GET /api/report/prepared/{id}/rows`.
+
+Las exportaciones e importaciones masivas se piden con `POST
+/api/data/export/{doctype}` y `POST /api/data/import/{doctype}` con
+`as_job: true`; el progreso y el checkpoint se consultan en
+`GET /api/data/jobs/{job_id}`. El runner vuelve a comprobar `Export`/`Import` con
+la identidad guardada: una cuenta que perdió el rol no sigue leyendo o
+escribiendo la tabla. El detalle está en
+[documentos](/apps/data/#exportación-e-importación-masivas).
+
+## Concurrencia
+
+La app puede servirse desde un pool de instancias
+(`[wasm] instances_per_app`, `[wasm.app_instances]`,
+`plugins.<app>.instances`). Dos jobs de la misma app pueden correr en instancias
+distintas; el outbox garantiza exactly-once, no orden. Si un job necesita
+exclusividad sobre un documento, usa el documento o un lock de negocio, no la
+memoria del guest. Un stream queda fijado a su instancia.
 
 ## Reintentos y dead-letter
 
@@ -138,7 +241,7 @@ intento 1 → falla → espera backoff → intento 2 → … → max_retries →
 - **Payloads pequeños**: el payload viaja por Redis y se guarda; no metas un
   fichero, guarda la ruta en `/world` o el `name` de un documento.
 - **Presupuesto de CPU**: cada llamada al guest tiene un deadline. Un trabajo
-  largo debe partirse en varios jobs.
+  largo debe partirse en varios jobs o usar el checkpoint nativo.
 - **Errores tipados**: devuelve `validation-failed` para datos malos (no
   reintentable en la práctica) e `internal` para fallos transitorios.
 
@@ -146,21 +249,25 @@ intento 1 → falla → espera backoff → intento 2 → … → max_retries →
 
 | Límite | Valor |
 |---|---|
-| instancias concurrentes por app | 1 |
+| instancias concurrentes por app | `[wasm] instances_per_app` (default 1, techo 32) |
 | cola | Redis con fallback a la base de datos |
 | cron | expresión de cinco campos, normalizada por el host |
 | alcance de los schedules | por instalación, con tag de propiedad por app |
-| plazo por llamada al guest | finito (epoch del runtime) |
+| plazo por llamada al guest | `min(Job.timeout, job_call_budget_ms)` |
+| scheduler de `hooks.json` | validado, todavía no encolado |
 
 ## Comprobarlo
 
 ```bash
-ferris doctor                       # Redis, config, matriz de features
-ferris info                         # ¿está `jobs`/`scheduler` compilado?
+ferris doctor                       # Redis, config, matriz de features, [wasm]
+ferris info                         # ¿está `jobs`/`scheduler` compilado? ¿qué pool?
+ferris app list                     # roles de servicio aprobados
 
 curl -s -b cookies.txt localhost:8000/plugins/mi-app | jq '.config'
 ```
 
 Si un `job_name` programado no ejecuta nada: comprueba que el rol `worker` está
 en `[server] roles`, que Redis responde y que `handle-job` reconoce el
-`job-type` exacto (es una comparación de cadenas, no un patrón).
+`job-type` exacto (es una comparación de cadenas, no un patrón). Si el job falla
+con `permission-denied`, revisa los roles de servicio en `plugin.toml` y
+`grants.toml`: el job corre como `app:<name>`, no como administrador.

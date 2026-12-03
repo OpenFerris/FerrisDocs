@@ -42,15 +42,15 @@ más `Password`/`Secret` en la escritura. Los demás solo aplican `reqd`,
 | `URL` | texto | Valida URL — **extra** |
 | `Color` | texto | Color con selector; cadena de color — **extra tipado** |
 | `Select` | elección | `options` separadas por `\n` |
-| `Link` | relación | `options` es el DocType destino; el motor valida el valor como texto y el Desk resuelve la etiqueta. No comprueba que el destino exista al escribir |
+| `Link` | relación | `options` es el DocType destino; el motor comprueba que la fila exista al escribir (una referencia rota es `422`, `LinkNotFound`; un destino virtual lo decide su proveedor). El picker busca con `link_filters` si el campo lo declara |
 | `Dynamic Link` | relación | El destino lo nombra otro campo (`options`) |
 | `Table` | tabla | Tabla hija real; `options` es el DocType hijo |
 | `Table MultiSelect` | relación múltiple | Lista de nombres separada por comas en una columna `VARCHAR`; `options` es el DocType enlazado. No es una tabla hija |
 | `Check` | booleano | `0`/`1` |
 | `Int` | número | Entero |
 | `Float` | número | Decimal; `precision` |
-| `Currency` | número | Importe con moneda |
-| `Percent` | número | Porcentaje; `min_value`/`max_value` |
+| `Currency` | número | Importe exacto (`NUMERIC(21,9)`/`DECIMAL(21,9)`; `TEXT` en SQLite). Viaja como string decimal canónico, nunca como `f64`; `precision` es la escala y se valida, no se redondea |
+| `Percent` | número | Porcentaje exacto, misma ruta que `Currency`; `min_value`/`max_value` |
 | `Rating` | número | Valoración |
 | `Duration` | número | Duración editada como `HH:MM:SS`; se guarda en segundos |
 | `Date` | fecha | Fecha ISO (`YYYY-MM-DD`) |
@@ -98,12 +98,21 @@ nueve:
 `Secret` es el caso que más importa: declarar una credencial recuperable como`Password` la guarda como hash y la devuelve enmascarada para siempre. `Secret`
 la cifra y permite `read_secret` a un contexto de confianza.
 
+## Decimales exactos
+
+`Currency` y `Percent` no usan `f64`. El valor vive en `Value::Decimal` y se
+serializa como string canónico (`"0.1"`, `"100"`), la columna es `NUMERIC(21,9)`
+en PostgreSQL, `DECIMAL(21,9)` en MySQL y `TEXT` en SQLite, y los agregados se
+calculan en decimal. Un valor con más decimales que `precision` se rechaza. El
+detalle está en [documentos](/apps/data/#decimales-exactos).
+
 ## Dónde se usa el nombre
 
 | Consumidor | Qué hace |
 |---|---|
 | Macro `#[field(type = "…")]` | Valida en compilación; emite el nombre canónico |
 | Builders (`FieldMeta::data`, `::link`, …) | Emiten el canónico |
-| `describe()` de un plugin | El host valida con `canonical` antes de registrar |
+| `describe()` de un plugin | No declara campos: el host valida `doctypes/*.json` con `canonical` al cargar el bundle |
+| Carga de `doctypes/*.json` | Rechaza un `fieldtype` desconocido antes de registrar el DocType |
 | `POST /api/customization/{doctype}/fields` | Rechaza un tipo desconocido |
 | Desk | Elige el widget de edición por `fieldtype` |

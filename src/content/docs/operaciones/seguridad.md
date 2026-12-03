@@ -176,10 +176,11 @@ Un plugin no recibe el proceso; recibe un mundo y un conjunto de capacidades.
   salen de la raíz y un root simbólico. El montaje es por instancia, así que una
   app no ve el mundo de otra.
 - **Capacidades primordiales**, siempre concedidas: rutas propias, HTTP saliente
-  bajo política, docstore, config, schema, scheduler, notificaciones, pubsub y su
-  mundo.
-- **Capacidades específicas**, concedidas al declararlas: `http-unrestricted`,
-  `tls-client`, `tls-server`, `streams`, `streams-listen`, `pki` y `overrides`.
+  bajo política, docstore, config, scheduler, notificaciones, pubsub y su mundo.
+- **Capacidades específicas**, declaradas por la app y aprobadas por el operador
+  en `grants.toml`: `http-unrestricted`, `tls-client`, `tls-server`, `streams`,
+  `streams-listen`, `udp`, `raw-sockets`, `dns-server`, `pki`, `process`,
+  `overrides` y `threads`.
 - **Recursos**: cada llamada al guest tiene un deadline de CPU (reloj de épocas
   de wasmtime) y los payloads están acotados.
 

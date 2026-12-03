@@ -1,10 +1,11 @@
 ---
 title: Ciclo de vida
-description: Los 20 puntos del contrato, cuáles emite el host, el orden por operación, cuáles abortan la escritura y cómo evitarlo con write-disposition.
+description: Los veinte puntos del contrato, cuáles abortan la escritura, el outbox duradero de los after-*, hooks.json y los hooks de instalación.
 ---
 
-Cuando un documento cambia, el host recorre sus puntos de ciclo de vida y
-reenvía cada punto emitido a la app que declaró ese DocType:
+Cuando un documento cambia, el motor recorre sus puntos de ciclo de vida. Hay dos
+formas de reaccionar: el export `doctype-event` de la app **dueña** del DocType y
+una entrada de `hooks.json`, que puede suscribirse a cualquier DocType.
 
 ```wit
 export doctype-event: async func(
@@ -16,10 +17,10 @@ export doctype-event: async func(
 ```
 
 `data` es el documento en JSON canónico (claves ordenadas), la misma forma que
-devuelve `data::get`. `name` puede ser la cadena vacía en los puntos
-anteriores al naming.
+devuelve `data::get`. `name` puede ser la cadena vacía en los puntos anteriores
+al naming. La app recibe los eventos de **sus** DocTypes, no los de otra app.
 
-## Los 20 eventos
+## Los veinte eventos
 
 | `event` | ¿Aborta la escritura? | ¿Lo emite el host? |
 |---|---|---|
@@ -57,7 +58,7 @@ rename  before-rename → after-rename
 amend   before-save → after-save
 ```
 
-Dos consecuencias que suelen sorprender:
+Tres consecuencias que suelen sorprender:
 
 - **Un `create` no emite `after-save`.** Recorre sus puntos previos, luego
   `created` y `on-update`; tampoco emite `on-change`, porque no hay estado
@@ -68,19 +69,43 @@ Dos consecuencias que suelen sorprender:
 - **Un submit es un save.** Vuelve a validar antes de la transición y emite
   `on-update` y `on-change`; un cancel emite `on-change`.
 
-## Los `before-*` son síncronos
+## Puntos síncronos y duraderos
 
 Los diez puntos que abortan (`before-naming`, `before-validate`, `validate`,
 `before-insert`, `before-save`, `before-submit`, `before-cancel`,
-`before-update-after-submit`, `before-delete`, `before-rename`)
-se entregan **en línea**: tu app decide antes de que la fila se escriba. «En
-línea» describe el orden, no la firma: `doctype-event` es `async func` y el host
-lo espera; un `error` devuelto aborta la escritura.
+`before-update-after-submit`, `before-delete`, `before-rename`) se entregan **en
+línea**: tu app decide antes de que la fila se escriba. «En línea» describe el
+orden, no la firma: `doctype-event` es `async func` y el host lo espera; un
+`error` devuelto aborta la escritura.
 
-Los demás observan una escritura que ya ocurrió. Si la instancia está ocupada, el
-host los encola y los entrega cuando queda libre, para que una petición lenta no
-pierda el `created`. La cola es acotada: si se llena, el host descarta el evento
-más nuevo y lo registra en el log.
+Los demás observan una escritura que ya ocurrió. Cada uno se escribe como una
+fila en `app_event_outbox` **antes** de intentar entregarlo, así que sobrevive a
+un reinicio, a una recarga y a un trap. El drenaje reclama la fila
+atómicamente (`pending → delivering`), la entrega a una instancia de la app y
+registra el resultado:
+
+| Estado | Significado |
+|---|---|
+| `pending` | duradero, esperando su `next_attempt_at` |
+| `delivering` | reclamado por un drenaje |
+| `delivered` | el guest lo aceptó |
+| `dead` | intentos agotados; se puede reprocesar |
+| `failed` | irrecuperable: la identidad guardada en la fila no se puede decodificar |
+
+La aceptación es **ilimitada**: un enqueue nunca descarta el evento de una
+escritura ya confirmada. Los límites son de entrega, no de admisión: un lote por
+app y pasada, un máximo de filas `delivering` por app y un aviso de backlog. Un
+fallo se reintenta con backoff y, tras el máximo de intentos, pasa a `dead` con
+su `last_error` consultable. No se pierde en silencio.
+
+Con un pool de instancias, una fila se entrega **exactamente una vez**, pero dos
+instancias pueden entregar eventos de la misma app fuera de orden. Un guest que
+necesite orden por documento debe claves propias en sus filas; el outbox
+garantiza exactly-once, no FIFO por app.
+
+En `data::apply`, los `after-*` de todas las operaciones se recogen y se
+entregan **una vez, tras el commit**. Un lote revertido no emite el evento de una
+fila que no existe.
 
 ## Abortar una escritura
 
@@ -122,40 +147,87 @@ enum write-disposition {
 }
 ```
 
-```text
-data::write({
-    kind: upsert,
-    doctype: "Nota",
-    name: none,
-    data: json,
-    disposition: silent,
-})
+`silent` no desactiva los eventos de otras apps ni los del host: solo evita que
+**esta** app vuelva a entrar en su propio evento. Se honra en `create`, `update`,
+`upsert`, `delete`, `submit` y `cancel` de `data::write` y en cada op de
+`data::apply`.
+
+## Hooks de documento
+
+Una app puede suscribirse a eventos de DocTypes que no son suyos —incluidos los
+del framework— con `hooks.json`, en la raíz de su mundo:
+
+```json
+{
+  "doc_events": {
+    "Sales Invoice": {
+      "validate": ["mi-app.factura.validar"],
+      "on_submit": ["server_script:Post Invoice"]
+    }
+  },
+  "scheduler": {
+    "daily": ["mi-app.tareas.limpiar"],
+    "cron:0 3 * * *": ["mi-app.tareas.noche"]
+  }
+}
 ```
 
-`silent` no desactiva los eventos de otras apps ni los del host: solo evita que
-**esta** app vuelva a entrar en su propio evento. Es la salida explícita del
-bucle, no un atajo para saltarse la validación de otros. Se honra en `create`,
-`update`, `upsert` y `delete` de `data::write` y en cada op de
-`data::apply`.
+- La clave del evento es el nombre `snake_case` del punto del motor
+  (`before_insert`, `validate`, `before_save`, `after_save`, `before_submit`,
+  `on_submit`, `before_cancel`, `on_cancel`, `on_trash`, `after_delete`, …). Un
+  DocType que no existe o una clave que el motor no emite es un error de carga,
+  no un no-op.
+- Un handler `app.modulo.funcion` debe ser un **método publicado** por la app en
+  `describe()`. El host lo invoca con el mismo despachador de `/api/method` y le
+  pasa `{event, doctype, name, user, is_new, docstatus, doc, request_id?,
+  context?}`. Un error del método aborta la escritura. El método ve el documento
+  pero **no reescribe campos en vuelo**: para transformar la fila en la misma
+  escritura usa un `Server Script` (Rhai) o escribe la fila él mismo.
+- Un handler `server_script:<name>` solo se **valida**: la fila existe (en el
+  bundle o ya almacenada) y se cablea desde su propio `doctype_event`. El host no
+  registra un segundo hook, así que el script no corre dos veces.
+- `scheduler` solo admite métodos publicados, nunca `server_script:`. Se valida
+  contra el descriptor pero **no se encola todavía**: el calendario con varias
+  réplicas aún no tiene dueño. Una app que necesite un temporizador entrega una
+  fila `Scheduled Job`.
+
+Cada hook se registra con una etiqueta `(app, doctype, event, handler)`, así que
+un reinicio, una reinstalación o una recarga sustituyen su entrada en vez de
+apilar otra copia. Un handler que desaparece de `hooks.json` deja de instalarse en
+el siguiente arranque; no se desregistra en caliente.
+
+`hooks.json` se valida contra el componente ya publicado: un método que la app no
+declara aborta la carga y deja la app sin publicar. En `ferris dev` una recarga
+vuelve a aplicar el bundle y recablea los hooks contra el registro vivo.
+
+## Hooks de instalación
+
+Además de los eventos de documento, el host llama a `handle-request` con tres
+route ids reservados cuando la app se instala, migra o desinstala:
+
+| Route id | Cuándo | Identidad |
+|---|---|---|
+| `app-install` | tras copiar el mundo en `ferris app install` / `site install-app` | `site-operator` |
+| `app-migrate` | en `ferris migrate` / `site migrate` | `site-operator` |
+| `app-uninstall` | antes de `ferris app remove` / `site uninstall-app` (best effort) | `site-operator` |
+
+La petición es `POST /<id>` con `{"app","from_version","to_version"}`. `2xx`
+significa que el hook corrió; cualquier otro estado hace fallar install/migrate
+(con uninstall solo se registra). Una app que no implementa el id responde `404`
+y el host sigue. El principal es el operador que lanzó el comando, no el
+principal de servicio `app:<name>`, y cada acción deja un evento
+`AppLifecycle` con la app, la acción y `site-operator`.
 
 ## Cuando un `before-*` no puede ejecutarse
 
 Si la escritura nace **dentro** de una llamada de tu propia app (por ejemplo, un
-`data::write` durante `handle-request`), la instancia única no puede
-reentrar. El host **rechaza** la escritura con un `validation-failed` (422) que
-nombra el punto que no pudo ejecutar y te recuerda la salida explícita:
-`write-disposition: silent`.
+`data::write` durante `handle-request`), la instancia no puede reentrar. El host
+**rechaza** la escritura con un `validation-failed` (422) que nombra el punto que
+no pudo ejecutar y te recuerda la salida explícita: `write-disposition: silent`.
 
 La alternativa —dejar pasar la escritura sin la validación que la app declaró—
 convertiría un bloqueo en corrupción silenciosa. Por eso el fallo es explícito y
 nombra el opt-out.
-
-:::caution[Un evento que no se puede entregar no se inventa]
-Los puntos que abortan esperan o fallan; nunca se saltan. Los que observan se
-encolan y, si el guest atrapa, se reintentan con una instancia nueva dentro de un
-presupuesto pequeño. Pasado el presupuesto, el evento se descarta y queda en el
-log con la app, el DocType y el nombre.
-:::
 
 ## Qué no hacer
 

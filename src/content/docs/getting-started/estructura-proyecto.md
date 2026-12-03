@@ -87,10 +87,10 @@ el framework envuelve en un componente; una app anterior a `0.4.0` que declare
 `src/lib.rs` implementa el mundo `ferris-app`. Los exports son `describe`,
 `handle_request`, `doctype_event`, `handle_stream`, `handle_stream_event`,
 `handle_datagram`, `handle_job`, `ui_asset` y `ui_widget`, todos `async fn` desde
-el contrato `0.4.0`; las 63 funciones importadas también son `async` y los
+el contrato `0.4.0`; las 62 funciones importadas también son `async` y los
 cuerpos de `request`/`response` son `stream<u8>`. `describe()` declara
-capacidades, rutas y DocTypes; no hay `main` ni acceso directo a la base de
-datos.
+capacidades y rutas; los DocTypes viven en `doctypes/*.json`. No hay `main` ni
+acceso directo a la base de datos.
 
 `wit/ferris.wit` es una copia byte a byte del contrato del host. No la edites a
 mano: si el contrato cambia, vuelve a copiarla. `ferris doctor` compara la
@@ -111,7 +111,14 @@ apps/billing/
 │   ├── customizations/
 │   ├── data/
 │   ├── files/
-│   └── secrets/
+│   ├── secrets/
+│   ├── doctypes/        # DocTypes (DoctypeMeta JSON)
+│   ├── fixtures/
+│   ├── hooks.json
+│   ├── reports/
+│   ├── print_formats/
+│   ├── server_scripts/
+│   └── client_scripts/
 └── assets/              # assets de UI, si la app los tiene
 ```
 
@@ -137,7 +144,14 @@ apps/billing/
 ├── customizations/      # Custom Field / Property Setter exportados
 ├── data/
 ├── files/
-└── secrets/             # nunca se sirve por HTTP
+├── secrets/             # nunca se sirve por HTTP
+├── doctypes/            # metadata durable de la app
+├── fixtures/
+├── hooks.json
+├── reports/
+├── print_formats/
+├── server_scripts/
+└── client_scripts/
 ```
 
 Se monta en `/world` dentro del sandbox y es lo único que el guest puede
@@ -177,7 +191,7 @@ para un bench con varios sitios.
 | Validación, permisos, naming, hooks | sí | declara reglas |
 | Sockets, TLS, HTTP saliente | sí | pide política |
 | Scheduler, jobs, notificaciones | sí | los invoca |
-| DocTypes | los del framework | los suyos, vía `describe()` |
+| DocTypes | los del framework | los suyos, en `doctypes/*.json` |
 | Frontend | Desk Solid (`ferris-desk-web`) | assets y widgets opcionales |
 
 La app es **compute puro**: pide servicios por las importaciones WIT y el host

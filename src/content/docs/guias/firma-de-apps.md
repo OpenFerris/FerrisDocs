@@ -30,8 +30,10 @@ ferris app install apps/billing --trust trusted-keys.toml
 
 1. reconstruye el manifiesto desde disco y verifica el hash del wasm;
 2. verifica `app.sig` contra la clave del `key_id`;
-3. imprime publisher, versión y **todos** los grants pedidos;
-4. exige `--yes` o uno o más `--grant <item>`;
+3. imprime publisher, versión y **todos** los grants pedidos, incluidos los
+   `service_roles`;
+4. exige `--yes`, uno o más `--grant <item>` y/o `--grant-role <ROL>`; un rol
+   pedido y no aprobado aborta la instalación;
 5. solo entonces copia el paquete y escribe `grants.toml`.
 
 Sin `app.sig`, la instalación falla salvo `--allow-unsigned`, que deja el
@@ -39,15 +41,20 @@ paquete sin atribución y sin grants aprobados. Un paquete firmado sin `--trust`
 también falla: una firma que nadie verifica no es confianza.
 
 Los grants son capacidades (`process`, `raw-sockets`, …), hosts HTTP
-(`http:api.example.com`) y binarios de `process` (`process:bin/tool`).
+(`http:api.example.com`), binarios de `process` (`process:bin/tool`) y roles de
+servicio (`--grant-role "Sales User"`), que viajan en el mismo `grants.toml` como
+`service_roles`.
 
 ## Qué aplica el host
 
-- **Primordiales** (mundo, rutas, HTTP saliente, document store, config, schema,
-  scheduler, notificaciones, pubsub): manda el manifiesto, como antes.
+- **Primordiales** (mundo, rutas, HTTP saliente, document store, config,
+  scheduler, notificaciones, pubsub): manda el manifiesto.
 - **Específicas** (`process`, `http-unrestricted`, `tls-*`, `streams*`,
   `raw-sockets`, `udp`, `dns-server`, `pki`, `overrides`, `threads`): hacen
   falta el manifiesto **y** el grant aprobado.
+- **Roles de servicio** (`service_roles`): la app los pide en `plugin.toml` y el
+  operador los aprueba en `grants.toml`; todos los pedidos deben estar aprobados
+  o la instalación falla. Son la identidad de sus jobs anónimos y de cron.
 - **HTTP saliente**: el host debe estar en el allow-list del manifiesto y en
   `approved.http_hosts`.
 - **`process`**: allow-list de binarios, timeout, tope de salida y el grant

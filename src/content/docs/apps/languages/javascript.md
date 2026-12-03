@@ -106,7 +106,7 @@ export async function handleRequest(routeId: string, req: HttpRequest) {
 `list<u8>` (por ejemplo el cuerpo de `http.send`) sigue siendo un `Uint8Array`;
 `req.path` es lo que sigue al prefijo y `req.query` llega sin `?`.
 
-Los nueve exports y las 63 funciones importadas son `async`: declara los
+Los nueve exports y las 62 funciones importadas son `async`: declara los
 exports como `async function` y espera cada llamada al host con `await`. El HTTP
 saliente conserva cuerpos `list<u8>`.
 
@@ -186,7 +186,7 @@ wasm-tools component wit dist/mi-app.wasm | head -20
 Deben aparecer los imports `ferris:framework/*@0.4.0` y los nueve exports,
 declarados `async func`.
 
-El contrato exige lift asíncrono en los nueve exports y en las 63 funciones
+El contrato exige lift asíncrono en los nueve exports y en las 62 funciones
 importadas. Si tu versión de `componentize-js` todavía emite firmas síncronas,
 el componente no enlaza con el host; compruébalo con `wasm-tools component wit`
 antes de publicarlo. Ver [asincronía e hilos](/apps/async-y-hilos/).

@@ -12,7 +12,7 @@ comandos, las reglas de un test válido y las comprobaciones que no son parte de
 
 ```bash
 # Suite completa: el gate
-docker compose run --rm ferris cargo test --workspace -j 2 -- --test-threads=1
+docker compose run --rm ferris cargo test --workspace -j 2
 
 # Bucle rápido de una crate
 docker compose run --rm ferris cargo test -p ferris-document --lib
@@ -23,11 +23,11 @@ docker compose run --rm ferris \
   cargo test -p ferris-db --lib -- sqlite_memory_does_not_become_a_file
 ```
 
-`-j 2` limita cuántos binarios de test se enlazan y ejecutan a la vez;
-`--test-threads=1` limita los hilos dentro de cada binario. La suite completa en
-paralelo consume varios gigabytes y puede hacer que el motor Docker termine el
-proceso por falta de memoria. No es un parche para tests inestables: el
-resultado debe depender del código.
+`-j 2` acota la **compilación** del workspace: compilar todos los binarios en
+paralelo es lo que agota la memoria. Los tests de cada binario corren en
+paralelo, y los que tocan un registro global toman el lock compartido de su
+crate (`test_scope::lock()`) en vez de imponer un orden. No es un parche para
+tests inestables: el resultado debe depender del código.
 
 :::caution
 No ejecutes la suite completa en paralelo "para ir más rápido". Además de la
@@ -213,7 +213,7 @@ docker compose run --rm ferris cargo fmt --all -- --check
 docker compose run --rm ferris cargo clippy --all-targets
 docker compose run --rm ferris cargo check --all-targets
 docker compose run --rm ferris cargo check-cli
-docker compose run --rm ferris cargo test --workspace -j 2 -- --test-threads=1
+docker compose run --rm ferris cargo test --workspace -j 2
 ```
 
 Y, si aplica, la matriz de features, los gates del Desk

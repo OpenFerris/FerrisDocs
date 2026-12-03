@@ -102,11 +102,11 @@ adapta internamente a la forma con contexto.
 
 ## Desde una app WASM
 
-Una app declara el campo con `"virtual": true` en su DocType mediante
-`schema::declare-doctype` (el subconjunto del descriptor no lleva ese flag) y
-responde en `handle-request` con el `route-id` reservado `virtual-field`. El host
-registra el proveedor por `(doctype, field)` al cablear la app; no hay registro en
-Rust ni un export WIT nuevo, igual que `virtual-call` para los DocTypes virtuales.
+Una app declara el campo con `"virtual": true` en su DocType dentro de
+`plugins/<app>/doctypes/*.json` y responde en `handle-request` con el `route-id`
+reservado `virtual-field`. El host registra el proveedor por `(doctype, field)`
+al cablear la app; no hay registro en Rust ni un export WIT nuevo, igual que
+`virtual-call` para los DocTypes virtuales.
 
 La petición sintética es `POST /virtual-field`:
 

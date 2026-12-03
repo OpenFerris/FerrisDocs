@@ -83,7 +83,7 @@ En todos los casos:
 5. validas con `wasm-tools validate` y `wasm-tools component wit`;
 6. dejas el fichero en `plugins/<app>.wasm`.
 
-El contrato `0.4.0` declara `async func` los nueve exports **y** las 63 funciones
+El contrato `0.4.0` declara `async func` los nueve exports **y** las 62 funciones
 importadas: cada llamada al host se espera. Los cuerpos de `request` y `response`
 son `stream<u8>`; el HTTP saliente sigue en `list<u8>`. No es una preferencia del
 lenguaje: el world fija el lift y los tipos. Ver

@@ -1,6 +1,6 @@
 ---
 title: Capacidades
-description: Las diez capacidades primordiales, las doce específicas, cómo se conceden, qué devuelve permission-denied y quién posee los sockets, los procesos y los certificados.
+description: Las nueve capacidades primordiales, las doce específicas, cómo se piden y se aprueban, qué devuelve permission-denied y quién posee los sockets, los procesos y los certificados.
 ---
 
 Una **capacidad** es un permiso sobre la app, no sobre una persona. Decide si la
@@ -11,8 +11,9 @@ En el contrato `0.4.0` todos los imports son `async func`: las llamadas de los
 ejemplos (`platform::grants()`, `platform::features()`, …) se esperan en el guest
 (`.await` en Rust).
 
-No hay perfiles ni una segunda tabla de aprobación: la concesión efectiva es la
-suma de dos listas.
+No hay perfiles ni una segunda tabla de aprobación para lo primordial. Una
+capacidad **específica** añade un paso: el operador la aprueba en `grants.toml`.
+La app no puede autoconcederse ni una ni otra.
 
 ## Primordiales — siempre concedidas
 
@@ -27,7 +28,6 @@ redundante pero inocuo), no se configuran y no se pueden retirar:
 | `docstore-write` | `data::write`, `apply`, `next-name` |
 | `filesystem` | el mundo propio, `<wasm_dir>/<app>/` montado en `/world` |
 | `config` | claves de configuración no secretas de la app |
-| `schema` | introspección de metadatos de DocType |
 | `scheduler` | `jobs::schedule`, `enqueue`, `enqueue-id`, `status`, `cancel`, `%list` |
 | `notifications` | `events::notify` |
 | `pubsub` | `events::publish` en los canales declarados |
@@ -47,10 +47,19 @@ valor, 24 h de TTL, 1 024 entradas y 4 MiB por app), no un permiso. No es Redis:
 vive en la memoria del proceso y no sobrevive a un reinicio. Se documenta en
 [el contrato WIT](/apps/wit/#config-caché-y-trabajos).
 
-## Específicas — declarar es conceder
+## Específicas — declarar y aprobar
 
-Se piden en `describe().capabilities`. No hay un segundo paso de aprobación: el
-host las instala y son las que `platform::grants()` reporta.
+Se piden en `describe().capabilities` y el operador las aprueba al instalar:
+
+```bash
+ferris app install apps/mi-app --yes
+ferris app install apps/mi-app --grant tls-client --grant process
+```
+
+La aprobación queda en `grants.toml`, junto al manifiesto; el host comprueba la
+declaración **y** el grant. Sin `grants.toml`, o con una capacidad no aprobada,
+la llamada falla con `permission-denied` nombrando la app y el archivo que el
+host buscó. `ferris app list` muestra lo aprobado.
 
 | Capacidad | Qué amplía |
 |---|---|
@@ -141,16 +150,19 @@ permission-denied("http-unrestricted")
 ```
 
 El texto es el nombre kebab-case de la capacidad, no un mensaje libre. El host lo
-traduce a **403**. Ramifica sobre `platform::grants()` en lugar de probar
-llamadas y capturar fallos:
+traduce a **403**. Si el grant existe en la declaración pero falta la aprobación,
+el mensaje nombra `grants.toml` y la app. Ramifica sobre `platform::grants()` en
+lugar de probar llamadas y capturar fallos:
 
 ```text
 grant-set = platform::grants()
 puede_pki = "pki" in grant-set.capabilities
 ```
 
-`grants()` responde «¿qué puede esta app?». No responde «¿qué compiló el host?».
-Para eso hay otra llamada.
+`grants()` responde «¿qué declaró esta app, más lo primordial?». No responde
+«¿qué aprobó el operador?»: una capacidad específica puede aparecer en la lista y
+aun así ser denegada si no está en `grants.toml`. Para la aprobación, mira
+`ferris app list` o el archivo. Para saber qué compiló el host, hay otra llamada.
 
 ## `platform::features()` no es una concesión
 
@@ -242,6 +254,7 @@ es su propio directorio y no pasa por la configuración.
 curl -s localhost:8000/plugins/mi-app | jq '.capabilities'
 ```
 
-Lo que aparece ahí es lo que la app **pidió**. La concesión efectiva la reporta
-`platform::grants()` desde dentro del guest, y coincide con la declaración porque
-no hay otra capa de política.
+Lo que aparece ahí es lo que la app **pidió**. La aprobación vive en
+`grants.toml` y la reporta `ferris app list`; `platform::grants()` devuelve la
+declaración más lo primordial. Una capacidad específica necesita las dos cosas:
+aparecer en el descriptor y estar aprobada.

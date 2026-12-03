@@ -203,7 +203,7 @@ devuelve código distinto de cero, así que sirve en CI.
 ## 9. Siguiente paso
 
 El scaffold declara un DocType `Task` con tres campos (`subject`, `status`,
-`due_date`) dentro de `describe()`. Para entenderlo y declarar el tuyo:
+`due_date`) en `doctypes/Task.json`. Para entenderlo y declarar el tuyo:
 
 → [Tu primer DocType](/getting-started/primer-doctype/)
 

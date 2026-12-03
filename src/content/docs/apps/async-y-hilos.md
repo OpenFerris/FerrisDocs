@@ -1,9 +1,9 @@
 ---
 title: Ejecución asíncrona e hilos
-description: Los 63 imports y los nueve exports asíncronos del contrato 0.4.0, los cuerpos stream<u8>, el target WASIp3 todavía experimental y la política opt-in de hilos con memoria compartida.
+description: Las 62 funciones importadas y los nueve exports asíncronos del contrato 0.4.0, los cuerpos stream<u8>, el pool de instancias, el outbox duradero y la política opt-in de hilos.
 ---
 
-El contrato `0.4.0` es asíncrono en los dos sentidos: las 63 funciones de las
+El contrato `0.4.0` es asíncrono en los dos sentidos: las 62 funciones de las
 interfaces importadas y los nueve exports del world son `async func`, y los
 cuerpos de la petición y la respuesta de la app son `stream<u8>`. El target por
 defecto de una app nueva sigue siendo `wasm32-wasip3`; los hilos siguen siendo
@@ -11,9 +11,9 @@ una excepción opt-in que hoy no se puede publicar.
 
 ## Todo el contrato es asíncrono
 
-Desde `ferris:framework@0.4.0`, las 63 funciones importadas —`data`, `schema`,
-`http`, `streams`, `datagrams`, `dns`, `platform`, `config`, `cache`, `jobs`,
-`pki`, `process` y `events`— y los nueve exports del world `ferris-app` son
+Desde `ferris:framework@0.4.0`, las 62 funciones importadas —`data`, `http`,
+`streams`, `datagrams`, `dns`, `platform`, `config`, `cache`, `jobs`, `pki`,
+`process` y `events`— y los nueve exports del world `ferris-app` son
 `async func`:
 
 ```wit
@@ -137,6 +137,48 @@ enlaza relojes, aleatoriedad, consola/CLI y sistema de ficheros; no enlaza
 sockets. Un toolchain que emita un import p3 fuera de ese conjunto no instancia.
 El target de Rust está fijado, pero el ecosistema p3 todavía cambia.
 :::
+
+## Pool de instancias por app
+
+Una app no tiene por qué servirse desde una sola instancia. El operador fija el
+tamaño del pool:
+
+```toml
+[wasm]
+instances_per_app = 2          # valor por defecto: 1
+max_instances_per_app = 32     # techo del operador
+
+[wasm.app_instances]
+facturacion = 4                # override por app
+```
+
+En un sitio, `site_config.json` puede fijar `plugins.<app>.instances` y el CLI lo
+traduce al mismo override. Un valor `0`, o por encima del techo, **falla el
+boot**; no se recorta en silencio.
+
+- La selección es *least-busy* con desempate round-robin.
+- `describe()` corre **una vez por app** y su respuesta se aplica a todas las
+  instancias. Una recarga es un pool nuevo.
+- Una instancia que hace *trap* se reemplaza sola; las demás siguen sirviendo.
+- Un stream (byte-stream o datagrama) se fija a la instancia que lo registró.
+- El outbox de eventos entrega cada fila **exactamente una vez** aunque haya
+  varias instancias; el precio es que dos instancias pueden entregar eventos de
+  la misma app fuera de orden.
+
+El pool es **por proceso**. Varias réplicas del servidor siguen necesitando
+sesiones compartidas, un único scheduler y ningún estado de negocio en la memoria
+de un guest.
+
+## Outbox de eventos
+
+Los puntos `after-*` de `doctype-event` no viven en una cola en memoria: cada uno
+se escribe en `app_event_outbox` antes de intentar la entrega. La fila sobrevive a
+un reinicio, una recarga o un trap y se reclama de forma atómica
+(`pending → delivering`). La aceptación es ilimitada —una escritura confirmada no
+pierde su evento—; los topes son de entrega (lote por app y pasada, filas
+`delivering` por app y aviso de backlog). Un fallo se reintenta con backoff y
+acaba en `dead` con su `last_error`, reprocesable. El detalle está en
+[ciclo de vida](/apps/ciclo-de-vida/#puntos-síncronos-y-duraderos).
 
 ## Hilos: opt-in y decidido por el artefacto
 

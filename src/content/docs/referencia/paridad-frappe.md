@@ -60,18 +60,18 @@ renderizado en servidor del Desk.
 | B3 | Crear/cargar/insert/as_dict/campos estándar | Implementado | `POST/GET /api/resource`, `/api/single`, `data.write`/`data.get`; el documento reconstruido expone los campos de sistema. |
 | B4 | ORM y API de documento (`save`, `submit`, `cancel`, `rename`, `delete`, `db_set`, `get_doc`) | Implementado | CRUD REST, ciclo de vida, `PATCH /api/resource/{doctype}/{name}` como `db_set`, lista, agregado y `rename`. |
 | B5 | Anotaciones de tipo generadas | Implementado | `bindings/` lo genera `ts-rs` y `ferris generate typescript` emite interfaces de los DocTypes compilados. No hay controlador Python que anotar; un DocType de runtime usa el formulario genérico y el contrato dinámico. |
-| B6 | Client Script / Server Script | Implementado | Server Script Rhai en hooks y `/api/method/script.<name>`; Client Script con `on/off/abort` y eventos `validate`, `before_save`, `after_save` y `refresh`. |
-| B7 | Document API REST/WASM (CRUD, lista, count, aggregate, rename, docstatus) | Implementado | Cobertura REST completa, 14/14 funciones `data`, `data.apply` en una transacción y `write-disposition.silent` respetado en create/update/upsert/delete. |
+| B6 | Client Script / Server Script | Implementado | Server Script Rhai en hooks y `/api/method/script.<name>`; Client Script con `on/off/abort`, eventos `validate`, `before_save`, `after_save` y `refresh`, y eventos de campo y fila (`on_field_change`, `on_row_add/remove/change`, `refresh_field`, `set_field_property` con lista blanca). |
+| B7 | Document API REST/WASM (CRUD, lista, count, aggregate, rename, docstatus) | Implementado | Cobertura REST completa, 14/14 funciones `data`, `data.apply` en una transacción con `ref`/`$ref` y `submit`/`cancel`, `write-disposition.silent` respetado y eventos `after-*` post-commit. |
 
 ## C. Usuarios y permisos
 
 | ID | Característica de Frappe | Estado | Dónde / nota |
 |---|---|---|---|
 | C1 | User y Role | Implementado | CRUD `/api/resource/User|Role` y `data.*` sobre ambos; `Desk User` se asigna automáticamente a un `SystemUser`. |
-| C2 | 15 flags de permiso | Implementado | `Import`, `Export` y `Email` se consultan en sus rutas; `set_user_permissions` delega el alta de `User Permission`. |
+| C2 | 15 flags de permiso | Implementado | `Import`, `Export` y `Email` se consultan en sus rutas; `Select` es un derecho real del `DocPerm` que la política traduce (no el marcador de override); `set_user_permissions` delega el alta de `User Permission`; `Custom DocPerm.replace_standard` sustituye todas las reglas estándar del rol. |
 | C3 | Permission Level / permlevel | Implementado | El motor aplica lectura y escritura por campo; las filas `permlevel > 0` de `Custom DocPerm` se funden en metadata y política con la misma clave que las de nivel 0. |
-| C4 | Role Permission Manager | Implementado | La matriz edita roles y **todos** los `permlevel`, además de los tipos de permiso personalizados. |
-| C5 | User Permissions por Link | Implementado | El motor y `platform.can` aplican el narrowing por Link; un `can` verdadero no contradice un `get` denegado. |
+| C4 | Role Permission Manager | Implementado | La matriz edita roles y **todos** los `permlevel`, además de los tipos de permiso personalizados y el flag `replace_standard`. |
+| C5 | User Permissions por Link | Implementado | El motor y `platform.can` aplican el narrowing por Link; un `can` verdadero no contradice un `get` denegado. Un `Link`/`Dynamic Link`/`Table MultiSelect` a una fila inexistente se rechaza con `422` (`LinkNotFound`), y `link_filters` recorta el picker con la misma política. |
 | C6 | Roles automáticos Guest/All/Administrator/Desk User | Implementado | `All` y `Guest` autorizan según la regla, `Administrator` tiene el atajo de superusuario y `Desk User` se añade al `SystemUser`. |
 | C7 | Restricción de módulos y permisos de Page/Report | Implementado | `User.allow_modules` filtra workspaces visibles; `Report.allowed_roles` gatea los endpoints nativos; `Page` y `Report` usan la matriz normal de `DocPerm`. |
 | C8 | Password hashing | Implementado | Argon2id, máscara al leer y rehash; el cambio de contraseña pasa por `/api/auth/password`. |
@@ -97,7 +97,7 @@ renderizado en servidor del Desk.
 | D11 | Móvil | Implementado | Bottom nav, drawer, rail, tablas y formularios adaptados; la comprobación es de código y tests, no de un dispositivo físico en esta auditoría. |
 | D12 | Print preview / PDF | Implementado | Motor, formatos guardados, preview y render PDF/HTML/SVG/PNG; el visor es simple a propósito. |
 | D13 | Bulk delete | Implementado | Una sola petición a `POST /api/data/bulk-delete/{doctype}` con `{names}`; el menú se gatea por `delete` y el servidor autoriza cada documento. |
-| D14 | Data import/export | Implementado | Import con mapping, export filtrado CSV/JSON desde el servidor y bulk update; los flags `Import`/`Export` son la autoridad. |
+| D14 | Data import/export | Implementado | Import con mapping, export filtrado CSV/JSON desde el servidor y bulk update; los flags `Import`/`Export` son la autoridad. Los lotes grandes corren como `data.import`/`data.export` con cursor keyset, checkpoint reanudable y progreso en `/api/data/jobs/{id}`. |
 | D15 | Form Tour | Implementado | `Form Tour`/`Form Tour Step` como metadata; el formulario evalúa `next_condition` con el parser de reglas y no avanza si no se cumple. |
 
 ## E. Plataforma
@@ -105,7 +105,7 @@ renderizado en servidor del Desk.
 | ID | Característica de Frappe | Estado | Dónde / nota |
 |---|---|---|---|
 | E1 | Realtime pub/sub | Implementado | socket.io en `/socket.io` y SSE en `/events`; el Desk consume SSE para notificaciones y el backend emite los eventos de documento. |
-| E2 | Background jobs / workers / scheduler | Implementado | Cola con reintentos, dead-letter y timeout; roles `worker`/`scheduler` y `jobs.enqueue`/`jobs.schedule` para apps. |
+| E2 | Background jobs / workers / scheduler | Implementado | Cola con reintentos, dead-letter, timeout y `created_by` auditable; roles `worker`/`scheduler`, `jobs.enqueue`/`jobs.schedule` para apps, `service_roles` aprobados en `grants.toml` y jobs nativos `report.prepare`, `data.export` y `data.import`. |
 | E3 | Email envío/recepción/vinculación | Implementado | Envío SMTP con cola, IMAP entrante, plantillas, `reference_doctype`/`reference_name` y adjuntos; la `Communication` se archiva bajo el documento. Sin inbox/composer propios: es app WASM. |
 | E4 | Printing Jinja/Typst/PDF/builder | Implementado | Motor MiniJinja→Typst, formatos, preview y render. El builder visual es app WASM; el core edita la fila `Print Format`. |
 | E5 | Sites/multitenancy/resolución por Host | Implementado | `ferris site *`, `serve --site/--all-sites`, resolución por `Host`, `X-Frappe-Site-Name`, `currentsite.txt` y `default_site`. |
@@ -129,7 +129,7 @@ renderizado en servidor del Desk.
 |---|---|---|---|
 | F1 | REST `/api/resource`, `/list`, `/api/method`, `/api/single` | Implementado | `/api/resource` (GET/POST/PUT/PATCH/DELETE), `/list`, `/api/method` (incluido `run_doc_method`) y `/api/single`; `/api/data/*` para import/export/bulk. |
 | F2 | WIT `data` completo | Implementado | 14/14 funciones `data` y métodos base (`print.*`, `email.send`, `collab.*`, `search.query`, `workspace.*`, `data.export/import`, `tour.list`) invocables con `data.call`. |
-| F3 | WIT `schema`, red y plataforma | Implementado | `schema` declara DocTypes —incluidos virtuales—; `http`, `streams`, `datagrams` y `dns` cubren la red; `events.notify` entrega email/push/in-app/webhook/SMS; `cache`, `jobs`, `pki` y `process` son interfaces propias y `descriptor` declara la superficie de la app. |
+| F3 | WIT de datos, red y plataforma | Implementado | Los DocTypes y su metadata se declaran en `plugins/<app>/` (no en `describe()`); `http`, `streams`, `datagrams` y `dns` cubren la red; `events.notify` entrega email/push/in-app/webhook/SMS; `cache`, `jobs`, `pki` y `process` son interfaces propias y `descriptor` declara la superficie de runtime de la app. |
 | F4 | Contrato `Module` nativo | Implementado | Todas las verticales implementan `Module`: files, print, report, email, integrations, website, realtime, jobs, scheduler y script; `boot`/`shutdown` existen y el host compone el registro antes del router. |
 
 ## Gaps declarados
@@ -148,11 +148,10 @@ app**, no una deuda del core. Cada punto dice qué hay y qué falta.
    evaluador JavaScript/Python y no se va a añadir uno: el camino es un Script
    Report Rhai o un método de app WASM ([scripts](/guias/scripts/)).
 4. **DocTypes declarados que no amplían una fila de esta matriz.** `Role
-   Profile` existe como DocType y `User.role_profile` como Link, pero ningún
-   código expande el perfil en roles: los roles efectivos salen de `User.roles`
-   y `Has Role`. `Customize Form` se conserva como interruptor; el editor real es
-   la API de customización. `Module Profile` y `Role.desk_access`/`disabled` no
-   tienen lector hoy.
+   Profile` y `Module Profile` se retiraron: ningún código los expandía y
+   duplicaban `User.roles`/`allow_modules`. La autoridad es `User.roles` y
+   `Has Role` (la child table de `Workspace.roles`); `Customize Form` se conserva
+   como interruptor y el editor real es la API de customización.
 
 La regla es la misma en todos: el servidor es el único que valida y escribe; la
 UI no simula una feature que el backend no pueda ejecutar.

@@ -18,12 +18,12 @@ en [lenguajes](/apps/languages/).
 
 ## El contrato en una frase
 
-El paquete `ferris:framework@0.4.0` define dieciocho interfaces; el world
-importa quince (`types`, `data`, `schema`, `http`, `streams`, `datagrams`, `dns`,
-`platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events` y `descriptor`)
-y exporta nueve funciones **`async func`**. Las 63 funciones importadas también
-son `async func`: el guest espera cada llamada. Todo lo que la app puede hacer
-entra por ahí, y todo lo que el host le pide sale por ahí; los cuerpos de
+El paquete `ferris:framework@0.4.0` define dieciséis interfaces; el world importa
+catorce (`types`, `data`, `http`, `streams`, `datagrams`, `dns`, `platform`,
+`config`, `cache`, `jobs`, `pki`, `process`, `events` y `descriptor`) y exporta
+nueve funciones **`async func`**. Las 62 funciones importadas también son
+`async func`: el guest espera cada llamada. Todo lo que la app puede hacer entra
+por ahí, y todo lo que el host le pide sale por ahí; los cuerpos de
 `request`/`response` son `stream<u8>`. El detalle está en
 [asincronía e hilos](/apps/async-y-hilos/).
 
@@ -43,11 +43,10 @@ entra por ahí, y todo lo que el host le pide sale por ahí; los cuerpos de
 
 `describe()` devuelve un `descriptor` tipado. No es un JSON que el host
 interprete a ciegas: es el registro del contrato, así que un campo mal escrito no
-compila en tu lenguaje. Con él la app declara:
+compila en tu lenguaje. Con él la app declara su superficie **de runtime**:
 
 | `declaration` | Efecto |
 |---|---|
-| `doctype` | DocTypes, campos, índices y vistas del Desk |
 | `route` | endpoints HTTP que el host monta y te entrega |
 | `method` | handlers en `/api/method/<name>` |
 | `workspace`, `folder`, `theme` | navegación y paleta del Desk |
@@ -56,10 +55,15 @@ compila en tu lenguaje. Con él la app declara:
 | `subscription` | canales de pubsub a los que publica |
 | `locale`, `asset` | idiomas que traduce y ficheros que sirve `ui-asset` |
 | `requires-app` | apps que deben cargarse antes |
-| `capabilities` | privilegios **específicos** que la app pide (fuera de `declarations`) |
+| `capabilities` | capacidades **específicas** que la app pide (fuera de `declarations`) |
 | `version` | versión de la app |
 
-El detalle, campo por campo, está en [descriptor y describe()](/apps/descriptor/).
+Los **DocTypes no se declaran aquí**. Viven en `plugins/<app>/doctypes/*.json`,
+junto a `fixtures/`, `hooks.json`, `reports/`, `print_formats/`,
+`server_scripts/` y `client_scripts/`. El host lee el árbol del mundo, lo valida
+completo y lo aplica; `describe()` es solo runtime. El detalle, campo por campo,
+está en [descriptor y describe()](/apps/descriptor/) y en
+[apps en disco](/configuracion/apps/#metadata-en-archivos).
 
 ## Dónde vive
 
@@ -80,6 +84,8 @@ plugins/
     data/
     files/
     secrets/
+    doctypes/          # metadata durable: DocTypes, fixtures, hooks, …
+    hooks.json
 ```
 
 El **nombre de la app** es el nombre del fichero sin `.wasm`. Se publica en
@@ -90,17 +96,17 @@ con puntos, barras o espacios no es válido: no se sanea, se rechaza.
 
 Una app cargada consigue, sin configurar nada:
 
-- **DocTypes** con lista y formulario en el Desk, y su API en
-  `/api/resource/<doctype>`;
+- **DocTypes** desde `doctypes/*.json`, con lista y formulario en el Desk y su
+  API en `/api/resource/<doctype>`;
 - **rutas** propias en la raíz, en el `path` que declare, más
   `/api/plugins/<app>/*` y `/desk/<app>/*`;
 - **métodos** en `/api/method/<name>`;
-- **ciclo de vida** sobre los DocTypes que declara;
+- **ciclo de vida** sobre sus DocTypes y los hooks que declare en `hooks.json`;
 - **un mundo** en disco, `<wasm_dir>/<app>/`, montado en `/world` con lectura y
   escritura;
 - **capacidades** primordiales (rutas, HTTP saliente, document store, config,
-  schema, scheduler, notificaciones, pubsub, mundo) y las específicas que
-  declare —`threads` es específica y hoy no se puede publicar, ver
+  scheduler, notificaciones, pubsub, mundo) y las específicas que declare y el
+  operador apruebe —`threads` es específica y hoy no se puede publicar, ver
   [hilos](/apps/async-y-hilos/#hilos-opt-in-y-decidido-por-el-artefacto);
 - **widgets, dashboards, workspaces y páginas** dentro del Desk;
 - **una vista de documento propia** (`form.view`) que sustituye el cuerpo del
@@ -170,6 +176,7 @@ log al arrancar y sirve los assets con el origen del Desk a propósito.
 | [Ciclo de vida](/apps/ciclo-de-vida/) | eventos, orden, abortos y `write-disposition` |
 | [Mundo, rutas y métodos](/apps/mundo-y-rutas/) | `/world`, namespaces y cadena de métodos |
 | [Documentos](/apps/data/) | leer, escribir, listar, contar y agregar |
+| [Métodos base](/apps/metodos-base/) | los métodos de `/api/method` y su `data.call` |
 | [UI extensions](/apps/ui-extensions/) | páginas, dashboards, widgets, `form-view` y ganchos DOM |
 | [Construir](/apps/building/) | comandos exactos por toolchain |
 | [Distribuir](/apps/distribution/) | empaquetado, versión, actualización y rollback |

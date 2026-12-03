@@ -25,8 +25,8 @@ concreta con datos tomados del código, y enlaza a la guía que explica el porqu
 | Toolchain | Rust `1.100.0` |
 | Contrato de plugins | el mismo número, `ferris:framework@<versión>` |
 | Crates del workspace | 25 |
-| Fieldtypes canónicos | 46 |
-| Interfaces WIT | `types`, `data`, `schema`, `http`, `streams`, `datagrams`, `dns`, `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events`, `descriptor` |
+| Fieldtypes canónicos | 47 |
+| Interfaces WIT | `types`, `data`, `http`, `streams`, `datagrams`, `dns`, `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events`, `descriptor-ui`, `descriptor-network`, `descriptor` |
 
 La versión no se repite aquí: `astro.config.mjs` la lee de `project.json` (el
 dato que el release sincroniza con los dos `Cargo.toml` y el WIT) y la inyecta
@@ -70,6 +70,7 @@ inventada:
 |---|---|
 | DocTypes incluidos | `DoctypeMeta::new` en `ferris-*/src/doctypes*` |
 | Fieldtypes | `ferris-schema/src/fieldtype.rs` (`FIELDTYPES`) |
+| Reglas de metadata | `ferris-schema/src/rules.rs` |
 | Errores | `ferris-core/src/error.rs` |
 | Features | tablas `[features]` de `ferris-server` y `ferris-cli` |
 | Variables de entorno | `std::env::var` en `ferris-core`, `ferris-cli`, `ferris-auth`, `ferris-server` |
