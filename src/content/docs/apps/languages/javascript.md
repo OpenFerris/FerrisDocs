@@ -61,20 +61,6 @@ export async function describe() {
           auth: { tag: "session" },
         },
       },
-      {
-        tag: "doctype",
-        val: {
-          name: "Nota",
-          isSubmittable: false,
-          isSingle: false,
-          allowDelete: true,
-          allowCopy: true,
-          allowPrint: true,
-          view: { tag: "form" },
-          fields: [{ tag: "name", val: "titulo" }, { tag: "name", val: "cuerpo" }],
-          indexes: [],
-        },
-      },
     ],
     version: "0.1.0",
   };
@@ -82,7 +68,9 @@ export async function describe() {
 ```
 
 `declarations` es una lista plana de variantes etiquetadas (`{ tag, val }`); una
-variante que no uses no se declara. `version` es opcional.
+variante que no uses no se declara. `version` es opcional. Un DocType **no** es
+una `declaration`: vive en `plugins/<app>/doctypes/*.json` y el host lo aplica
+desde el mundo.
 
 ### Un handler
 

@@ -74,7 +74,7 @@ wit_bindgen::generate!({
     path: "wit/ferris.wit",
 });
 
-use ferris::framework::{descriptor, descriptor_data, descriptor_network, descriptor_ui, types};
+use ferris::framework::{descriptor, descriptor_network, types};
 ```
 
 La macro genera los tipos del contrato (`descriptor::Descriptor`,
@@ -106,30 +106,6 @@ impl Guest for App {
                     tls_server: None,
                     listener: None,
                 }),
-                descriptor::Declaration::Doctype(descriptor_data::Doctype {
-                    name: "Nota".to_string(),
-                    is_submittable: false,
-                    is_single: false,
-                    allow_submit: false,
-                    allow_cancel: false,
-                    allow_amend: false,
-                    allow_delete: true,
-                    allow_copy: true,
-                    allow_print: true,
-                    allow_rename: false,
-                    in_calendar: false,
-                    in_kanban: false,
-                    in_gantt: false,
-                    in_tree_view: false,
-                    in_report_view: false,
-                    view: descriptor_ui::DocView::Form,
-                    fields: vec![
-                        descriptor_data::Field::Name("titulo".to_string()),
-                        descriptor_data::Field::Name("cuerpo".to_string()),
-                    ],
-                    indexes: vec![],
-                    list_default_order: Some("titulo asc".to_string()),
-                }),
             ],
             version: Some("0.1.0".to_string()),
         })
@@ -139,7 +115,10 @@ impl Guest for App {
 }
 ```
 
-Los records generados no implementan `Default`: cada campo se escribe.
+Los records generados no implementan `Default`: cada campo se escribe. Un
+DocType **no** es una `declaration`: vive en `plugins/<app>/doctypes/*.json` y
+el host lo aplica desde el mundo. Cada variante de `declaration` es opcional; si
+no la usas, no aparece.
 
 ## Un `doctype-event` en el mismo `impl`
 

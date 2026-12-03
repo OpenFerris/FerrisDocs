@@ -194,7 +194,7 @@ vacía, nunca un valor por defecto inventado.
 | `http-policy(http-policy)` | la política HTTP saliente de toda la app |
 | `tls-client(tls-client)` | los valores TLS salientes por defecto |
 | `tls-server(tls-server)` | los valores TLS entrantes por defecto |
-| `requires-app(app)` | una app que debe cargarse antes |
+| `requires-app(string)` | una app que debe cargarse antes |
 
 El detalle de cada record y su ejemplo completo están en
 [descriptor y describe()](/apps/descriptor/).
