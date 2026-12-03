@@ -75,14 +75,6 @@ func describe() (Descriptor, error) {
                 Kind:   RouteKindHTTP,
                 Auth:   RouteAuthSession,
             }),
-            Doctype(Doctype{
-                Name:        "Nota",
-                AllowDelete: true,
-                AllowCopy:   true,
-                AllowPrint:  true,
-                Fields:      []Field{BareName("titulo"), BareName("cuerpo")},
-                Indexes:     []Index{},
-            }),
         },
         Version: "0.1.0",
     }, nil
@@ -100,11 +92,15 @@ func handleRequest(routeID string, req HTTPRequest) (Response, error) {
 }
 ```
 
-Los identificadores (`Descriptor`, `RouteKindHTTP`, `BareName`, …) son
+Los identificadores (`Descriptor`, `RouteKindHTTP`, `RouteAuthSession`, …) son
 representativos: el paquete generado puede añadir prefijos o usar constructores.
 No los escribas de memoria; abre el código de `bindings` y copia sus nombres.
 `respuestaStream` también es un marcador: en `0.4.0` los cuerpos de la petición
 y la respuesta son `stream<u8>` y el paquete generado fija su tipo exacto.
+
+Un DocType **no** es una `declaration`: vive en `plugins/<app>/doctypes/*.json`
+y el host lo aplica desde el mundo. Cada variante de `declaration` es opcional;
+si no la usas, no aparece.
 
 ### Un evento
 

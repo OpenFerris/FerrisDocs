@@ -117,7 +117,7 @@ si declara metadata, el bundle de archivos:
 | `secrets/` | Material sensible; nunca se sirve por HTTP. |
 | `doctypes/` | Un `DoctypeMeta` JSON por archivo. |
 | `fixtures/` | Filas de referencia, upsert por `name`. |
-| `hooks.json` | `doc_events` y `scheduler`. |
+| `hooks.json` | `doc_events`, `scheduler` y `patch`. |
 | `reports/`, `print_formats/`, `server_scripts/`, `client_scripts/` | Una fila del DocType homónimo por archivo. |
 
 En un bench el mundo es `apps/<app>/`; en un sitio instalado,
@@ -194,7 +194,7 @@ plugins/mi-app/
 |---|---|
 | `doctypes/*.json` | El JSON completo que acepta `DoctypeMeta`: `name`, `fields`, `permissions`, `is_submittable`, `is_child_table`, `is_single`, `is_virtual`, naming, índices. |
 | `fixtures/*.json` | Un array `[{ "doctype", "name", … }]` o `{ "doctype", "records": [ … ] }`; upsert por `name`. |
-| `hooks.json` | `{ "doc_events": { "<DocType>": { "<event>": ["app.mod.fn"] } }, "scheduler": { "daily": ["app.mod.fn"] } }`. |
+| `hooks.json` | `{ "doc_events": { "<DocType>": { "<event>": ["app.mod.fn"] } }, "scheduler": { "daily": ["app.mod.fn"] }, "patch": { "<DocType>": ["app.mod.fn"] } }`. |
 | `reports/*.json` y el resto | Una fila del DocType homónimo (`Report`, `Print Format`, `Server Script`, `Client Script`). |
 
 El orden de aplicación es fijo: `doctypes/`, `customizations/`, `fixtures/`,
@@ -202,7 +202,10 @@ El orden de aplicación es fijo: `doctypes/`, `customizations/`, `fixtures/`,
 `hooks.json`. El bundle completo se parsea y valida **antes** de aplicar nada; un
 JSON inválido, un DocType duplicado, reservado o de otra app, o un
 `server_script:` inexistente aborta y nombra el archivo y el campo. Reaplicar es
-idempotente y quitar un archivo deja de gestionar la fila sin borrarla.
+idempotente y quitar un archivo deja de gestionar la fila sin borrarla. Las
+entradas `scheduler` de `hooks.json` se registran como filas de `schedules` con
+un id determinista por `(app, handler, cadencia)`; quitarlas del archivo las
+poda.
 
 Lo ejecutan `ferris app install`, `ferris site install-app` y `ferris migrate`;
 `serve` lo aplica al arrancar (y falla si no valida) y `ferris dev` lo reaplica en

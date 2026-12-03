@@ -195,10 +195,15 @@ Same branch layout as FerrisCore and FerrisFramework:
   and the `Docs` CI workflow are required. The required check is `Check docs`.
 - Commit subjects: `feat(scope): …`, `fix(scope): …`, `docs(…): …`,
   `refactor(…): …`, `wip: …`.
-- **GitHub Pages deploys from `master`** (and `workflow_dispatch`) through
-  `.github/workflows/pages.yml`: `configure-pages` → `upload-pages-artifact`
-  (`dist`) → `deploy-pages`. A merge into `master` publishes the site; `develop`
-  only runs the build check in `ci.yml`.
+- **GitHub Pages deploys** through `.github/workflows/deploy-pages.yml`:
+  `configure-pages` → `upload-pages-artifact` (`dist`) → `deploy-pages`.
+  - A push to `master` publishes the site automatically.
+  - `workflow_dispatch` publishes the branch, tag or SHA entered in `ref`
+    (default `develop`). It is an operator decision for a preview or an
+    out-of-band production publish: while it lives, that build replaces what the
+    site serves until the next `master` push. Do not dispatch a ref that has not
+    passed `npm run check` and `npm run build`.
+  - `develop` itself only runs the build check in `ci.yml`.
 - Pages is configured with `build_type=workflow` in the repository settings; if
   it is ever switched back to "branch", the workflow stops being the source of
   truth.

@@ -52,7 +52,7 @@ Un job no es una persona, y tampoco puede elegir quién es. La fila guarda
 |---|---|---|
 | Petición autenticada (`jobs.enqueue`/`enqueue-id`) | `user.id` ambiental | ese usuario |
 | Petición anónima o sin usuario | `app:<name>` | principal de servicio |
-| Cron de app (`jobs.schedule`, tag `plugin:<app>`) | `app:<name>` | principal de servicio |
+| Cron de app (`jobs.schedule` o `hooks.json`, tag `plugin:<app>`) | `app:<name>` | principal de servicio |
 | Cron de framework o integración | vacío | anónimo (default-deny) |
 
 `ferris-server` resuelve ese id en el worker: un usuario real se lee de `User`;
@@ -139,9 +139,42 @@ for s in jobs::list().await? {
 jobs::cancel(&id).await?;
 ```
 
-`hooks.json` también admite una tabla `scheduler`, pero hoy solo se **valida**:
-no se encola ni se relaciona todavía con una fila `Scheduled Job`. Si necesitas
-un temporizador, crea la fila `Scheduled Job` o usa `jobs::schedule`.
+## Scheduler declarado en `hooks.json`
+
+`hooks.json` puede declarar cron en la tabla `scheduler`; con la feature
+`scheduler`, el host lo aplica al instalar la app, al migrar y al arrancar:
+
+```json
+{
+  "scheduler": {
+    "daily": ["mi-app.tareas.limpiar"],
+    "0 3 * * *": ["mi-app.tareas.noche"]
+  }
+}
+```
+
+Cada entrada se registra como una fila de la tabla `schedules`:
+
+- el id es **determinista** a partir de `(app, handler, cadencia)`, así que
+  reinstalar, migrar o rearrancar hace upsert de la misma fila y conserva sus
+  contadores, su estado y su `next_run`;
+- la fila se guarda con la cola vacía; el proceso `scheduler` la sella con la
+  cola por defecto del despliegue (`[jobs] default_queue`) al cargarla;
+- lleva los tags `hooks.json` y `plugin:<app>`;
+- el tick no ejecuta el método en línea: encola un job en la cola por defecto,
+  que el worker resuelve como `app:<name>` y entrega al método publicado con el
+  payload `{app, handler, cadence, job_id, attempt}`. Los reintentos y la
+  dead-letter son los del sistema de jobs;
+- quitar una entrada de `hooks.json` poda su fila en la siguiente pasada. Las
+  filas creadas con `jobs::schedule` (id aleatorio, sin el tag de origen) no se
+  tocan.
+
+La cadencia es una de `hourly`, `daily`, `weekly`, `monthly` o `yearly`, o una
+expresión cron de cinco o seis campos. `all` es el tick interno del scheduler y
+se rechaza. El handler debe ser un método publicado por la app
+(`app.modulo.funcion`); un `server_script:<name>` no puede correr desde un job y
+también se rechaza. Una app que necesite un temporizador en runtime sigue usando
+`jobs::schedule`; `hooks.json` es la vía declarativa que viaja con el paquete.
 
 ## Recibir el trabajo
 
@@ -251,10 +284,10 @@ intento 1 → falla → espera backoff → intento 2 → … → max_retries →
 |---|---|
 | instancias concurrentes por app | `[wasm] instances_per_app` (default 1, techo 32) |
 | cola | Redis con fallback a la base de datos |
-| cron | expresión de cinco campos, normalizada por el host |
+| cron | expresión cron normalizada por el host |
 | alcance de los schedules | por instalación, con tag de propiedad por app |
 | plazo por llamada al guest | `min(Job.timeout, job_call_budget_ms)` |
-| scheduler de `hooks.json` | validado, todavía no encolado |
+| scheduler de `hooks.json` | filas de `schedules` con id determinista; se podan al quitar la entrada |
 
 ## Comprobarlo
 

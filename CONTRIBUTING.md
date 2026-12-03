@@ -13,7 +13,10 @@ compile Rust.
    the deployment model.
 3. Branch from `develop` (`feature/…`, `fix/…`, `docs/…`) and open the PR against
    `develop`. `master` is production and publishes to
-   <https://openferris.github.io/FerrisDocs/>.
+   <https://openferris.github.io/FerrisDocs/>. A maintainer can publish
+   `develop` ahead of a release by running the **Deploy docs** workflow by hand
+   and entering `develop` in its `ref` input; that manual deploy replaces the
+   live site until the next `master` push.
 
 ## Checks
 

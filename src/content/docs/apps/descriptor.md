@@ -194,9 +194,9 @@ plugins/<app>/
 Un `doctypes/*.json` es el JSON completo que acepta `DoctypeMeta` (campos,
 permisos, `is_submittable`, `is_child_table`, `is_single`, `is_virtual`, naming,
 índices…). Un `fixtures/*.json` es un array plano o `{ "doctype", "records" }`.
-`hooks.json` declara `doc_events` y `scheduler`. Las demás carpetas son filas del
-DocType homónimo. El orden de aplicación, la validación y los ejemplos están en
-[apps en disco](/configuracion/apps/#metadata-en-archivos).
+`hooks.json` declara `doc_events`, `scheduler` y `patch`. Las demás carpetas son
+filas del DocType homónimo. El orden de aplicación, la validación y los ejemplos
+están en [apps en disco](/configuracion/apps/#metadata-en-archivos).
 
 ## Qué valida el host
 

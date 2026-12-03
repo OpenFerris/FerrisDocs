@@ -146,7 +146,17 @@ no JSON libre.
 Código que el motor ejecuta en un punto del ciclo de vida (validación, antes o
 después de guardar, submit, cancel). En plugins, el export es
 `doctype-event`; `hooks.json` permite además suscribirse a cualquier DocType con
-un método publicado o un `server_script:`.
+un método publicado o un `server_script:`, y derivar campos con `patch`.
+
+**`expected-version`**
+El `modified` que el cliente leyó antes de escribir. `update`, `submit`, `cancel`
+y `delete` lo comparan con la fila almacenada y un desajuste es `conflict` (409)
+con el valor actual; `none` conserva la última escritura gana.
+
+**Clave de idempotencia**
+Clave por app que `data::apply` registra junto al hash del lote y su resultado,
+en la misma transacción. Un reintento idéntico devuelve el resultado guardado y
+reutilizarla con otro lote es `conflict`.
 
 ## Operación
 

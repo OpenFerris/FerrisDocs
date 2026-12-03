@@ -1,6 +1,6 @@
 ---
 title: Documentos
-description: Leer, escribir, listar, contar y agregar documentos desde una app o por HTTP, con lotes referenciados, decimales exactos y errores tipados.
+description: Leer, escribir, listar, contar y agregar documentos desde una app o por HTTP, con lotes referenciados, concurrencia optimista, idempotencia, decimales exactos y errores tipados.
 ---
 
 Hay dos caminos al mismo almacén de documentos: la interfaz WIT `data` desde la
@@ -163,6 +163,7 @@ record write-op {
     name: option<string>,
     ref: option<string>,
     data: option<string>,
+    expected-version: option<string>,
     disposition: write-disposition,
 }
 ```
@@ -181,6 +182,37 @@ existente (`update`, `delete`, `submit`, `cancel`) llevan **exactamente uno** de
 `name` y `ref`. `data` se ignora en `delete`, y `submit`/`cancel` lo exigen
 ausente.
 
+### Concurrencia optimista
+
+`expected-version` es el `modified` que leíste antes de escribir. `update`,
+`submit`, `cancel` y `delete` lo comparan con el valor almacenado **antes** de
+tocar la fila; si no coincide, la escritura es `conflict` y el mensaje nombra el
+`modified` actual para que recargues en vez de pisar una edición más nueva.
+
+- `create` lo ignora; `upsert` lo comprueba solo cuando actualiza una fila que ya
+  existe.
+- `none` desactiva la comprobación y conserva el comportamiento de última
+  escritura gana.
+- El formulario del Desk envía el `modified` del documento cargado en cada
+  guardado, submit, cancel y borrado; ante un `409` recarga el formulario antes
+  de reintentar.
+- Por HTTP viaja como query `?expected_version=<modified>`, percent-encoded, en
+  `PUT`/`DELETE /api/resource/<doctype>/<name>`, en `POST …/<name>/submit` y
+  `…/cancel`, y en `PUT /api/single/<doctype>`. `POST` (alta) y `PATCH` (parcial)
+  no lo aceptan.
+
+```text
+actualizado = data::write({
+    kind: update,
+    doctype: "Nota",
+    name: "N-1",
+    ref: none,
+    data: "{\"titulo\":\"Editada\"}",
+    expected-version: "2026-12-03T10:15:42+00:00",
+    disposition: emit-events,
+})
+```
+
 ```text
 creado = data::write({
     kind: create,
@@ -188,6 +220,7 @@ creado = data::write({
     name: none,
     ref: none,
     data: "{\"titulo\":\"Primera\"}",
+    expected-version: none,
     disposition: emit-events,
 })
 ```
@@ -202,7 +235,7 @@ corre dentro de un lote y ve las filas creadas antes en la misma transacción.
 ### Lotes como una transacción
 
 ```text
-resultados = data::apply([create, update, submit])
+resultados = data::apply([create, update, submit], none)
 ```
 
 Aplica el lote como **una transacción**: si una operación falla (validación,
@@ -214,6 +247,32 @@ Un lote puede mezclar DocTypes y disposiciones, y puede crear un documento y
 enviarlo o cancelarlo en la misma llamada. Los eventos `after-*` de todas las
 operaciones se entregan **una vez, después del commit**: un lote revertido no
 emite eventos de filas que no existen.
+
+### Idempotencia del lote
+
+El segundo argumento de `apply` es una **clave de idempotencia** opcional,
+`option<string>`; `none` mantiene el comportamiento normal, sin deduplicar. Con
+clave, el host registra `(app, clave)`, un hash del lote completo y su resultado
+en la tabla `app_command`, dentro de la **misma transacción** que las escrituras.
+
+- Un reintento con la misma clave y el mismo lote devuelve el resultado guardado
+  sin volver a escribir ni reejecutar hooks.
+- Reutilizar la clave con un lote distinto es `conflict` (409), nunca un replay
+  silencioso de los documentos equivocados. El hash cubre también cada
+  `expected-version`.
+- La clave es única **por app**: dos apps pueden usar la misma sin chocar. No
+  puede estar vacía ni superar 255 bytes.
+- El registro guarda un vencimiento a siete días, configurable con
+  `FERRIS_APP_COMMAND_TTL_SECS`; la purga de las filas vencidas es explícita
+  (`purge_expired_app_commands`), no un job automático del motor.
+
+```text
+resultados = data::apply(ops, "factura-2026-0001")
+```
+
+Es la forma de hacer seguro un reintento de red o un job que puede entregarse dos
+veces. No sustituye a `upsert` ni a una clave natural: deduplica **el lote**, no
+cada escritura por separado.
 
 ### Referencias de lote
 
@@ -233,13 +292,14 @@ handle desconocido, una referencia hacia delante, un handle duplicado o un
 ```text
 data::apply([
     { kind: create, doctype: "Factura", ref: "factura",
-      data: "{\"cliente\":\"ACME\"}", disposition: emit-events, name: none },
+      data: "{\"cliente\":\"ACME\"}", expected-version: none,
+      disposition: emit-events, name: none },
     { kind: create, doctype: "Linea Factura", name: none, ref: none,
       data: "{\"factura\":{\"$ref\":\"factura\"},\"importe\":\"10.00\"}",
-      disposition: emit-events },
+      expected-version: none, disposition: emit-events },
     { kind: submit, doctype: "Factura", ref: "factura", name: none,
-      data: none, disposition: emit-events },
-])
+      data: none, expected-version: none, disposition: emit-events },
+], none)
 ```
 
 ### Naming
@@ -417,6 +477,19 @@ antes de paginar para que `total` siga siendo correcto.
 | `GET …/<name>/neighbors` | anterior y siguiente en el orden de lista |
 | `GET` / `PUT /api/single/<doctype>` | DocType `is-single` |
 
+Las rutas que modifican una fila existente aceptan además
+`?expected_version=<modified>`: `PUT` y `DELETE` sobre
+`/api/resource/<doctype>/<name>`, `POST …/<name>/submit`, `POST …/<name>/cancel`
+y `PUT /api/single/<doctype>`. Un valor obsoleto responde `409` con el `modified`
+actual. El alta (`POST`) y el `PATCH` parcial no llevan la precondición.
+
+```http
+PUT /api/resource/Nota/N-1?expected_version=2026-12-03T10%3A15%3A42%2B00%3A00
+Content-Type: application/json
+
+{ "titulo": "Editada" }
+```
+
 ## Errores
 
 | Situación | Variante | HTTP |
@@ -425,6 +498,8 @@ antes de paginar para que `total` siga siendo correcto.
 | sin permiso (usuario o capacidad) | `permission-denied` | 403 |
 | validación de campo | `validation-failed` | 422 |
 | Link a una fila inexistente | `validation-failed` (`LinkNotFound`) | 422 |
+| `expected-version` desactualizado | `conflict` (`VersionConflict`) | 409 |
+| clave de idempotencia reutilizada con otro lote | `conflict` (`IdempotencyConflict`) | 409 |
 | nombre duplicado | `conflict` | 409 |
 | demasiadas peticiones | `rate-limited(s)` | 429 |
 | plazo agotado | `timeout` | 504 |
@@ -443,6 +518,8 @@ mensaje de validación puede cambiar sin que cambie el contrato.
   Desk, no a una migración.
 - Usa `apply` cuando varias filas deban existir o fallar juntas, y `ref`/`$ref`
   en vez de adivinar un nombre que la serie todavía no acuñó.
+- En una escritura interactiva envía `expected-version` con el `modified` que
+  cargaste; en un `apply` que pueda reintentarse, una clave de idempotencia.
 - Para reacciones en cadena, `silent` en la escritura propia y un job para el
   trabajo largo.
 - No leas un DocType entero para comprobar si existe una fila: `get` con un

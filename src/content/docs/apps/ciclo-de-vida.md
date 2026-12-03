@@ -167,7 +167,10 @@ del framework— con `hooks.json`, en la raíz de su mundo:
   },
   "scheduler": {
     "daily": ["mi-app.tareas.limpiar"],
-    "cron:0 3 * * *": ["mi-app.tareas.noche"]
+    "0 3 * * *": ["mi-app.tareas.noche"]
+  },
+  "patch": {
+    "Sales Invoice": ["mi-app.factura.derivar"]
   }
 }
 ```
@@ -182,14 +185,37 @@ del framework— con `hooks.json`, en la raíz de su mundo:
   pasa `{event, doctype, name, user, is_new, docstatus, doc, request_id?,
   context?}`. Un error del método aborta la escritura. El método ve el documento
   pero **no reescribe campos en vuelo**: para transformar la fila en la misma
-  escritura usa un `Server Script` (Rhai) o escribe la fila él mismo.
+  escritura usa la tabla `patch`, que sí recibe el documento mutable, o escribe
+  la fila él mismo.
 - Un handler `server_script:<name>` solo se **valida**: la fila existe (en el
   bundle o ya almacenada) y se cablea desde su propio `doctype_event`. El host no
   registra un segundo hook, así que el script no corre dos veces.
-- `scheduler` solo admite métodos publicados, nunca `server_script:`. Se valida
-  contra el descriptor pero **no se encola todavía**: el calendario con varias
-  réplicas aún no tiene dueño. Una app que necesite un temporizador entrega una
-  fila `Scheduled Job`.
+- `scheduler` admite métodos publicados, nunca `server_script:`. Cada entrada se
+  registra como una fila de `schedules` con id determinista `(app, handler,
+  cadencia)`, cola por defecto y tags de la app; el tick encola un job que corre
+  bajo `app:<name>`. Reinstalar no duplica y quitar la entrada la poda. El
+  detalle está en [trabajos y scheduler](/guias/trabajos-y-scheduler/#scheduler-declarado-en-hooksjson).
+
+### Campos derivados con `patch`
+
+`patch` asocia un DocType a métodos publicados que calculan campos antes de
+validar. El host registra un hook en `before_validate` con prioridad 100: llama
+al método con los mismos parámetros que un doc event (con `event: "patch"`) y
+espera un objeto JSON `{campo: valor}`.
+
+El objeto se valida **entero** antes de tocar el documento: ningún campo de
+sistema (`name`, `owner`, `docstatus`, `creation`, `modified`, `modified_by`,
+`amended_from`) y ningún campo que el DocType no declare. Un valor inválido o un
+error del método aborta la escritura con el error tipado, sin persistir un
+documento a medio parchear. Después el motor hace su validación normal, así que
+el valor derivado sigue sujeto a `reqd`, tipos, Links y permisos.
+
+Corre en toda escritura que pase por el motor: el formulario genérico del Desk,
+`/api/resource`, la importación masiva de `/api/data/*`, `data::apply` y los jobs
+que escriben con `DocStore`. No corre en una importación SQL cruda ni en
+`rename`/`delete`, que no pasan por ese punto. Un `server_script:` no vale como
+patch: la fila del script se cablea en su propio evento y no puede devolver un
+objeto de campos.
 
 Cada hook se registra con una etiqueta `(app, doctype, event, handler)`, así que
 un reinicio, una reinstalación o una recarga sustituyen su entrada en vez de
