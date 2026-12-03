@@ -179,6 +179,7 @@ configuran por entorno: pertenecen al fichero.
 | `FERRIS_HTTP_TIMEOUT_MS` | Timeout de la petición saliente | límite del host |
 | `FERRIS_PLUGIN_STREAM_AUTH` | `required` exige sesión o certificado en streams de plugin | `optional` |
 | `FERRIS_APP_ALLOWED_PROGRAMS` | Lista separada por `:` de binarios del host que una app puede ejecutar con `process::run`; sin ella, solo se ejecutan programas dentro de su `world` | vacío (solo `world`) |
+| `FERRIS_APP_COMMAND_TTL_SECS` | TTL en segundos de los registros de idempotencia de `data::apply` (`app_command`) | `604800` (7 días) |
 
 ## Otros
 

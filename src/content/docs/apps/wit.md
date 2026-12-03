@@ -87,7 +87,7 @@ además de `data/`, `files/` y `secrets/`:
 plugins/<app>/
   doctypes/*.json         un DoctypeMeta completo por archivo
   fixtures/*.json         filas de referencia, upsert por name
-  hooks.json              doc_events y scheduler
+  hooks.json              doc_events, scheduler y patch
   reports/*.json          filas de Report
   print_formats/*.json    filas de Print Format
   server_scripts/*.json   filas de Server Script
@@ -127,6 +127,24 @@ metadata efectiva sin hardcodear campos; el Desk usa la misma proyección en
 `GET /api/doctype/meta/{doctype}`. Las operaciones nuevas son funciones, no
 campos de un record, así que un guest compilado contra una versión anterior sigue
 instanciando.
+
+La escritura concurrente tiene dos garantías en el contrato. `expected-version`
+es el `modified` que leíste: `update`, `submit`, `cancel` y `delete` lo comparan
+con la fila almacenada y un desajuste es `conflict` (409) con el valor actual.
+`apply` recibe además una clave de idempotencia por app:
+
+```wit
+apply: async func(
+    ops: list<write-op>,
+    idempotency-key: option<string>,
+) -> result<list<option<document>>, error>;
+```
+
+Un reintento con la misma clave y el mismo lote devuelve el resultado guardado;
+reutilizarla con otro lote es `conflict`. La semántica completa —incluido
+`none` para desactivar cada garantía— está en
+[documentos](/apps/data/#concurrencia-optimista) y
+[la idempotencia del lote](/apps/data/#idempotencia-del-lote).
 
 ## Los exports y los imports
 

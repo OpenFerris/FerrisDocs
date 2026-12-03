@@ -27,7 +27,7 @@ que la app declare:
   secrets/          material secreto (nunca se sirve)
   doctypes/         un JSON de DoctypeMeta por archivo
   fixtures/         filas de referencia (upsert por name)
-  hooks.json        doc_events y scheduler
+  hooks.json        doc_events, scheduler y patch
   reports/          filas de Report
   print_formats/    filas de Print Format
   server_scripts/   filas de Server Script
@@ -125,7 +125,7 @@ aborta sin dejar metadata a medias.
 plugins/mi-app/
   doctypes/Factura.json       { "name": "Factura", "fields": [ … ] }
   fixtures/divisas.json       [{ "doctype": "Currency", "name": "EUR" }]
-  hooks.json                  { "doc_events": { … }, "scheduler": { … } }
+  hooks.json                  { "doc_events": { … }, "scheduler": { … }, "patch": { … } }
   reports/ventas.json         una fila de Report
   print_formats/carta.json    una fila de Print Format
   server_scripts/valida.json  una fila de Server Script
