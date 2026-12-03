@@ -83,6 +83,12 @@ entorno → `site_config.json` → `common_site_config.json` → defaults.
 | `SERVER_PORT` | Puerto (u16; un valor inválido se ignora con warning) | `8000` |
 | `FERRIS_BODY_LIMIT_MB` | Tamaño máximo de cuerpo en MB (`0` se rechaza) | `50` |
 | `FERRIS_HTTP_LOG` | `0`/`false` apaga el log de peticiones | activado |
+| `FERRIS_WORKER_STACK_MB` | Pila de cada hilo del runtime en MiB; sustituye `[runtime] worker_stack_mb` | `16` |
+
+`FERRIS_WORKER_STACK_MB` por debajo de 2 se ignora con un aviso y el valor del
+fichero (16 por defecto) se conserva; un valor entre 2 y 15 se aplica, pero
+`ferris doctor`/`ferris info` lo señalan. `RUST_MIN_STACK` ya no es la vía: el
+runtime fija `thread_stack_size` de forma explícita.
 
 ## Impresión
 

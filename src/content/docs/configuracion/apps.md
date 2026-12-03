@@ -116,7 +116,7 @@ si declara metadata, el bundle de archivos:
 | `files/` | Blobs que adjunta. |
 | `secrets/` | Material sensible; nunca se sirve por HTTP. |
 | `doctypes/` | Un `DoctypeMeta` JSON por archivo. |
-| `fixtures/` | Filas de referencia, upsert por `name`. |
+| `fixtures/` | Filas de referencia, `create` por defecto y `upsert` opt-in por archivo. |
 | `hooks.json` | `doc_events`, `scheduler` y `patch`. |
 | `reports/`, `print_formats/`, `server_scripts/`, `client_scripts/` | Una fila del DocType homónimo por archivo. |
 
@@ -193,7 +193,7 @@ plugins/mi-app/
 | Archivo | Contenido |
 |---|---|
 | `doctypes/*.json` | El JSON completo que acepta `DoctypeMeta`: `name`, `fields`, `permissions`, `is_submittable`, `is_child_table`, `is_single`, `is_virtual`, naming, índices. |
-| `fixtures/*.json` | Un array `[{ "doctype", "name", … }]` o `{ "doctype", "records": [ … ] }`; upsert por `name`. |
+| `fixtures/*.json` | Un array `[{ "doctype", "name", … }]` o `{ "doctype", "mode", "records": [ … ] }`; identidad por `name`, `create` por defecto y `upsert` opt-in. |
 | `hooks.json` | `{ "doc_events": { "<DocType>": { "<event>": ["app.mod.fn"] } }, "scheduler": { "daily": ["app.mod.fn"] }, "patch": { "<DocType>": ["app.mod.fn"] } }`. |
 | `reports/*.json` y el resto | Una fila del DocType homónimo (`Report`, `Print Format`, `Server Script`, `Client Script`). |
 
@@ -207,12 +207,36 @@ entradas `scheduler` de `hooks.json` se registran como filas de `schedules` con
 un id determinista por `(app, handler, cadencia)`; quitarlas del archivo las
 poda.
 
-Lo ejecutan `ferris app install`, `ferris site install-app` y `ferris migrate`;
-`serve` lo aplica al arrancar (y falla si no valida) y `ferris dev` lo reaplica en
-cada recarga. Los
+`ferris app install` **valida** el bundle del paquete; `ferris site install-app`
+y `ferris migrate` lo aplican, `serve` lo aplica al arrancar (y falla si no
+valida) y `ferris dev` lo reaplica en cada recarga. Los
 handlers de `hooks.json` se cablean después de publicar el componente, porque el
 host necesita el descriptor para distinguir un método real de una errata. El
 detalle está en [ciclo de vida](/apps/ciclo-de-vida/#hooks-de-documento).
+
+### Fixtures: `create` por defecto
+
+Un fixture es una fila de referencia; su identidad es `name`. En la forma
+agrupada, el archivo declara qué hacer con una fila que ya existe:
+
+```json
+{
+  "doctype": "Currency",
+  "mode": "upsert",
+  "records": [
+    { "name": "EUR", "currency_name": "Euro", "currency_symbol": "€", "fraction_units": 100 }
+  ]
+}
+```
+
+| `mode` | Si la fila existe |
+|---|---|
+| `create` (default) | No la toca. Es lo que impide que `serve` pise un dato vivo al reaplicar el bundle. |
+| `upsert` | La actualiza solo cuando el fichero difiere; es el opt-in para divisas, unidades y estados. |
+
+La forma plana (`[{ "doctype", "name", … }]`) no tiene cabecera donde declarar
+`mode`, así que siempre crea. Un valor distinto de `create`/`upsert` aborta la
+carga nombrando el archivo. Los campos de sistema se ignoran: los pone el motor.
 
 ## Rutas y métodos
 
@@ -278,6 +302,12 @@ es *least-busy* con desempate round-robin, `describe()` corre una vez por app y
 el pool es por proceso: varias réplicas siguen necesitando sesiones compartidas
 y un único scheduler. El detalle está en
 [asincronía e hilos](/apps/async-y-hilos/#pool-de-instancias-por-app).
+
+Una app que declara `doc_events` o `patch` en `hooks.json` tiene un **mínimo de
+dos instancias**: un handler disparado por una escritura nacida en su propio
+guest vuelve a entrar en la app. El arranque sube el suelo automáticamente y no
+baja un override mayor. Si un handler reentrante no encuentra una instancia
+libre, la petición responde `503 plugin-busy` en vez de esperar al store ocupado.
 
 ## Arranque y diagnóstico
 

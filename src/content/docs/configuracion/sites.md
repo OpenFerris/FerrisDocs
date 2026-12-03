@@ -54,6 +54,11 @@ del bench. `site_config.json` guarda solo el nombre (`db_name`); la ruta se
 resuelve al abrir la base. Un sitio de un layout anterior, con el fichero en la
 raíz del bench, lo adopta en la primera apertura (también sus `-wal`/`-shm`).
 
+Un sitio SQLite abre **una sola conexión**: la configuración efectiva que deriva
+`ferris site new` fija `max_connections = 1` y el driver recorta cualquier valor
+mayor. El worker y el scheduler de ese sitio comparten el pool del proceso; ver
+[base de datos](/configuracion/base-de-datos/#un-solo-escritor-un-solo-proceso).
+
 ## Los dos ámbitos
 
 | Ámbito | Dónde vive | Qué es |
@@ -69,8 +74,23 @@ una actualización:
 - En una reinstalación (`--force`) `data/` y `files/` no se tocan.
   `customizations/` **sí** se reemplaza, porque es la salida de la plantilla.
 
-`config.toml` se **fusiona**, no se reemplaza: un valor que el operador editó
-para este sitio sobrevive a la actualización y los defaults nuevos entran igual.
+Sin `--force`, una app ya instalada se rechaza y el mensaje explica qué haría el
+flag:
+
+```text
+app `billing` is already installed in site `acme`; pass `--force` to replace the
+instance's world (component, manifest, metadata, locales and grants.toml) and
+re-apply its metadata and fixtures. The site's data, files and secrets are kept
+and `config.toml` is merged; the catalogue's grants.toml replaces the instance's
+approval.
+```
+
+En una actualización con `--force` se reemplaza el **mundo de la instancia**
+(componente, manifest, metadata, locales y `grants.toml`) y se reaplican metadata
+y fixtures; el `grants.toml` del catálogo sustituye la aprobación de la
+instancia. Se conservan los datos, ficheros y secretos del sitio. `config.toml`
+se **fusiona**, no se reemplaza: un valor que el operador editó para este sitio
+sobrevive a la actualización y los defaults nuevos entran igual.
 
 ## Copia con versión fijada
 
@@ -282,7 +302,7 @@ ferris site use  erp.example.com      # fija el sitio por defecto
 ferris use       erp.example.com      # alias de `ferris site use`
 ferris site enable  erp.example.com
 ferris site disable erp.example.com
-ferris site migrate erp.example.com
+ferris site migrate --site erp.example.com
 ferris site delete  erp.example.com [--force]  # borra la configuración, no los datos
 ```
 

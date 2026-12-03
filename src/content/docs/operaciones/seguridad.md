@@ -84,6 +84,35 @@ TOTP se persisten en la fila del usuario, el `state` de OAuth en
 en otra réplica tarda como mucho esa ventana en aplicarse, y un refresco fallido
 conserva la última instantánea buena.
 
+## Auditoría de escrituras
+
+En un proceso de servidor (`serve`/`run`), cada insert, update, submit, cancel y
+trash confirmado deja una fila `Audit Event`. El observador es del **host**, no
+del llamante: se registra una vez al arrancar y cubre también los DocType que una
+app registra después.
+
+| Campo | Origen |
+|---|---|
+| `actor` | Usuario ambiental del write (o el principal del contexto del motor si no hay uno). |
+| `app` | App cuyo dispatch causó la escritura; vacío en una escritura del framework. |
+| `doctype`, `document_name`, `action` | Documento y verbo del ciclo (`insert`, `update`, `submit`, `cancel`, `trash`). |
+| `request_id`, `job_id` | Correlación de la petición HTTP o del job reclamado, cuando existe. |
+
+El host deriva esos valores del contexto de ejecución; **no los lee del cuerpo de
+la petición**. La fila se inserta como identidad de sistema y la tabla es
+append-only: la guarda rechaza `update` y `delete` incluso para `System Manager`,
+y ningún rol recibe `create`/`write` en su declaración. La única regla de
+lectura es para `System Manager` (más el bypass habitual de `Administrator`).
+
+Una escritura con `write-disposition.silent` también deja traza: `silent` evita
+que la app reentre en sus propios handlers, no que el host observe la escritura.
+El propio `Audit Event` se excluye del observador para no auditarse a sí mismo.
+Si la inserción de la fila falla, se emite un `warn` y la escritura de negocio
+—ya confirmada— no se revierte.
+
+La auditoría cubre **escrituras**, no lecturas. Las lecturas siguen teniendo solo
+los logs de petición y `View Log`.
+
 ## CSRF
 
 Toda mutación autenticada por **cookie** exige `X-CSRF-Token`. El token lo

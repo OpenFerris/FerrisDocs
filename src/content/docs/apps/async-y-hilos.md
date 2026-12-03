@@ -164,6 +164,13 @@ boot**; no se recorta en silencio.
 - El outbox de eventos entrega cada fila **exactamente una vez** aunque haya
   varias instancias; el precio es que dos instancias pueden entregar eventos de
   la misma app fuera de orden.
+- Una app con `doc_events` o `patch` en `hooks.json` tiene un **mínimo de dos
+  instancias**: un handler disparado por una escritura que nace en el guest de
+  la propia app vuelve a entrar en ella y necesita una instancia libre. El
+  arranque sube el suelo sin bajar un override mayor. Un handler reentrante que
+  no encuentra instancia libre devuelve `503 plugin-busy` (reintentable) en vez
+  de esperar al store ocupado; la fila `scheduler` no cuenta para ese mínimo
+  porque solo encola un job.
 
 El pool es **por proceso**. Varias réplicas del servidor siguen necesitando
 sesiones compartidas, un único scheduler y ningún estado de negocio en la memoria

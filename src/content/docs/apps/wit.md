@@ -86,7 +86,7 @@ además de `data/`, `files/` y `secrets/`:
 ```text
 plugins/<app>/
   doctypes/*.json         un DoctypeMeta completo por archivo
-  fixtures/*.json         filas de referencia, upsert por name
+  fixtures/*.json         filas de referencia, create por defecto y upsert opt-in
   hooks.json              doc_events, scheduler y patch
   reports/*.json          filas de Report
   print_formats/*.json    filas de Print Format

@@ -80,6 +80,7 @@ documentos: viven en `POST /api/data/import/{doctype}`,
 | `DocPerm` / `Custom DocPerm` | Derechos por rol y DocType, con `permlevel`, `set_user_permissions` y tipos personalizados (el segundo los sobrescribe) |
 | `API Key` | Clave `Authorization: token <key>:<secret>` |
 | `Activity Log`, `Access Log` | Registro de acciones y accesos |
+| `Audit Event` | Evidencia append-only de escrituras confirmadas: actor, app, DocType, documento, acción y `request_id`/`job_id`; la escribe el host y su única regla de lectura es `System Manager` |
 | `User Invitation` | Invitación pendiente |
 
 El diagnóstico de permisos («quién ve qué», el constructor de roles y los

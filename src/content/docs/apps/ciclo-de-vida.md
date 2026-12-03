@@ -196,6 +196,33 @@ del framework— con `hooks.json`, en la raíz de su mundo:
   bajo `app:<name>`. Reinstalar no duplica y quitar la entrada la poda. El
   detalle está en [trabajos y scheduler](/guias/trabajos-y-scheduler/#scheduler-declarado-en-hooksjson).
 
+### Identidad del handler
+
+El handler corre con el **usuario completo de la escritura** —el de HTTP o el
+principal que el worker resolvió para un job (`created_by`)—, con sus roles, no
+con un id suelto ni un anónimo por defecto. Un write anónimo ejecuta el handler
+como invitado y el motor aplica su política normal. Un principal de job que ya
+no existe falla el job con un error tipado; no se degrada a invitado. El host
+atribuye además la app y el `job_id` al contexto de auditoría.
+
+### Pool mínimo para hooks
+
+Un handler de `doc_events` o `patch` corre **dentro** de una escritura y puede
+volver a entrar en la app. El arranque eleva su pool a un mínimo de **dos
+instancias** (sin bajar un override mayor); si una llamada reentrante no
+encuentra una libre, responde `503 plugin-busy` en vez de esperar al store
+ocupado. El detalle está en
+[asincronía e hilos](/apps/async-y-hilos/#pool-de-instancias-por-app).
+
+### Auditoría de escrituras
+
+En un proceso de servidor, el host instala un observador global que deja una
+fila `Audit Event` por cada insert/update/submit/cancel/trash confirmado, con
+actor, app, DocType, nombre, acción y `request_id`/`job_id`. La escribe como
+sistema, así que el cuerpo de la petición no elige esos valores; es append-only
+y una escritura `silent` también deja traza. El detalle está en
+[seguridad](/operaciones/seguridad/#auditoría-de-escrituras).
+
 ### Campos derivados con `patch`
 
 `patch` asocia un DocType a métodos publicados que calculan campos antes de
@@ -226,6 +253,16 @@ el siguiente arranque; no se desregistra en caliente.
 declara aborta la carga y deja la app sin publicar. En `ferris dev` una recarga
 vuelve a aplicar el bundle y recablea los hooks contra el registro vivo.
 
+## Fixtures: crear por defecto
+
+Los `fixtures/*.json` se aplican al instalar en un sitio, al migrar y al arrancar
+`serve`. La forma agrupada admite `"mode": "create" | "upsert"`: **`create` es
+el default** y no toca una fila existente, mientras que `upsert` es el opt-in
+para datos de referencia que deben seguir al fichero. La forma plana (un array)
+no puede declarar modo y siempre crea. Un `mode` desconocido es un error de
+carga. Los ejemplos y el formato están en
+[apps en disco](/configuracion/apps/#fixtures-create-por-defecto).
+
 ## Hooks de instalación
 
 Además de los eventos de documento, el host llama a `handle-request` con tres
@@ -254,6 +291,11 @@ no pudo ejecutar y te recuerda la salida explícita: `write-disposition: silent`
 La alternativa —dejar pasar la escritura sin la validación que la app declaró—
 convertiría un bloqueo en corrupción silenciosa. Por eso el fallo es explícito y
 nombra el opt-out.
+
+Ese `422` es el `doctype-event` del DocType **propio** de la app, que no puede
+ejecutarse desde dentro de su propia llamada. Un handler de `hooks.json` es otra
+ruta: el host lo mueve a una instancia libre del pool y, si no queda ninguna,
+devuelve el `503 plugin-busy` descrito en [pool mínimo](#pool-mínimo-para-hooks).
 
 ## Qué no hacer
 

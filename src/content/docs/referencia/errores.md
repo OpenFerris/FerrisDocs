@@ -135,7 +135,7 @@ silencio: falla, salvo `--force`, que la degrada a warning.
 
 | Dominio | Variantes que importan |
 |---|---|
-| `Job` | `NotFound`, `Failed`, `Timeout` (HTTP `504`), `MaxRetriesExceeded`, `DependencyFailed`, `QueueNotFound`, `Connection` |
+| `Job` | `NotFound`, `Failed`, `Timeout` (HTTP `504`), `Busy` (HTTP `503`, reintentable), `MaxRetriesExceeded`, `DependencyFailed`, `QueueNotFound`, `Connection` |
 | `Realtime` | `Connection`, `RoomNotFound`, `Subscription`, `Serialization`, `Delivery` |
 | `Email` | `Smtp`, `NotFound`, `Template`, `Attachment` |
 | `File` | `NotFound`, `Upload`, `Storage`, `InvalidType`, `TooLarge { size, limit }` |
@@ -162,7 +162,8 @@ vez de degradar en silencio.
 El mapeo vive en un solo sitio y se detalla en
 [errores y permisos](/api/errores-y-permisos/). Resumen: `NotFound` → `404`,
 validación → `400`, conflicto → `409`, auth → `401`, authz → `403`, single →
-`405`, timeout de job → `504`, resto → `500` con mensaje redactado.
+`405`, recurso ocupado (`JobError::Busy`) → `503`, timeout de job → `504`, resto
+→ `500` con mensaje redactado.
 
 :::note[Los logs ven más que el cliente]
 Un `5xx` registra el error completo con `tracing::error!`; la respuesta dice solo

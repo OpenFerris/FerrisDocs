@@ -32,6 +32,10 @@ capas.
 - **PostgreSQL o MySQL** para varias réplicas, backups en caliente y
   concurrencia real; **SQLite** para una instancia única, en un volumen
   persistente.
+- SQLite es un motor de **un solo escritor**: el pool se capa a una conexión y
+  la API, el worker y el scheduler del proceso comparten esa sesión. Mantenlos en
+  el mismo `ferris serve` y no apuntes un segundo proceso al mismo fichero; para
+  separar roles usa PostgreSQL o MySQL.
 - `ssl_mode = "verify-full"` si la base cruza una red, y `max_connections` por
   debajo del límite del motor sumando réplicas y workers.
 
@@ -140,6 +144,23 @@ body_limit_mb = 25
 
 Un timeout bajo corta informes legítimos; uno alto mantiene ocupados los workers
 con clientes lentos.
+
+## Stack de los workers
+
+Cada hilo del runtime del proceso recibe una pila dimensionable. El default es
+**16 MiB**, el tamaño con el que una escritura `data.apply` y sus hooks
+post-commit no desbordan la pila de 2 MiB de tokio:
+
+```toml
+[runtime]
+worker_stack_mb = 16
+```
+
+`FERRIS_WORKER_STACK_MB` sustituye el valor del fichero. Por debajo de 2 MiB el
+valor se rechaza y el runtime no se construye; por debajo de 16 MiB se acepta
+pero `ferris doctor`/`ferris info` lo señalan. `RUST_MIN_STACK` ya no es la vía:
+el `thread_stack_size` explícito lo sustituye. Subirlo es seguro; bajarlo no
+arregla un desbordamiento.
 
 ## Workers y scheduler
 

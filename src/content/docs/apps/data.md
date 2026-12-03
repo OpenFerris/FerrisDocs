@@ -313,6 +313,14 @@ mano; dos peticiones concurrentes producirían el mismo nombre. Dentro de `apply
 no hace falta reservarlo antes: el handle `ref` resuelve el nombre acuñado en la
 transacción.
 
+La ruta del host al crear (`data::write` con `kind: create` y cada
+`create`/`upsert` de `data::apply`) **respeta la declaración del DocType** igual
+que `/api/resource`: copia `naming_type` y `naming_field` al contexto del motor.
+Un DocType con `naming_type: field` acuña el nombre con el valor de su
+`naming_field`, no con una serie implícita ni un UUID. No pases un `name` para
+«arreglarlo»: deja que el motor aplique la regla declarada, o el `name`
+explícito se rechazará si el método no lo permite.
+
 ### Escribir sin bucle
 
 `disposition: silent` persiste y sella la fila sin reentrar en los handlers de

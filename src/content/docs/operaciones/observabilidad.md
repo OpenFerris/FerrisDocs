@@ -52,6 +52,11 @@ el estado final, incluidos `404`, `504` y timeouts.
 Las escrituras son *fire-and-forget*: un fallo al registrar se anota en `debug`
 y se descarta. Un log nunca debe tumbar la petición que describe.
 
+`Audit Event` es distinto: registra **escrituras de documentos** (actor, app,
+DocType, documento, acción y correlación), lo escribe un hook global del host
+incluso para escrituras `silent`, y es append-only. Su garantía y sus campos
+están en [seguridad](/operaciones/seguridad/#auditoría-de-escrituras).
+
 La IP se toma de la conexión TCP (`ConnectInfo`). Hoy `[server] trusted_proxies`
 **no está cableado** en el CLI (pasa una lista vacía), así que `X-Forwarded-For` y
 `X-Real-IP` se ignoran: detrás de un proxy, la IP registrada es la del proxy. Es
@@ -129,7 +134,13 @@ ferris doctor
 | `Cargo.toml` | Manifiesto del proyecto. |
 | `Project structure` | `src/`, `config/`, manifiesto. |
 | `Config files` | `config/ferris.toml` parseable. |
+| `Logs directory` | `logs/` del bench, si un supervisor redirige ahí. |
+| `WIT version` | La copia local coincide con la versión del host. |
+| `App catalogues` | `locales/*.toml` de cada app del catálogo. |
 | `Feature matrix` | Lo configurado frente a lo compilado (crítico). |
+| `WASM budgets` | Presupuestos de epoch, techos y pool de instancias. |
+| `Runtime worker stack` | `[runtime] worker_stack_mb` válido y, si es menor de 16 MiB, con aviso. |
+| `SQLite single writer` | Aviso si worker+scheduler comparten SQLite con más conexiones de las que el driver aplica. |
 | `Database configuration` | Tipo, SSL y conectividad. |
 | `Redis` | Solo si `[realtime] enabled`; la cola cae a la base de datos. |
 | `Secret fields` | Clave AEAD y filas cifradas con una clave anterior. |
@@ -142,9 +153,10 @@ ferris doctor
 ferris info
 ```
 
-Imprime versión, conjunto de features compilado, conjunto configurado,
-discrepancias, toolchain, datos del proyecto y dependencias. Es la respuesta a
-"¿por qué `serve` se niega a arrancar?" sin volver a lanzarlo.
+Imprime versión, conjunto de features compilado y configurado con sus
+discrepancias, stack del worker (`[runtime]`), presupuestos y pool de `[wasm]`,
+toolchain, datos del proyecto y dependencias. Es la respuesta a "¿por qué `serve`
+se niega a arrancar?" sin volver a lanzarlo.
 
 ### `ferris config show`
 

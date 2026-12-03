@@ -168,7 +168,7 @@ $FERRIS build --app billing
 $FERRIS site new acme --host acme.localhost --db-type sqlite \
   --admin-email admin@acme.local
 $FERRIS site install-app billing --site acme
-$FERRIS site migrate acme
+$FERRIS site migrate --site acme
 $FERRIS site info acme               # incluye versions: billing=0.1.0
 $FERRIS serve --site acme            # sin flags de rol: usa [server] roles
 ```
@@ -196,9 +196,10 @@ docker compose run --rm --workdir /workspace/bench \
 ```
 
 `doctor` valida toolchain, layout del bench o de la app, configuración, matriz de
-features, base de datos, Redis, secretos, migraciones, target wasm y, dentro de
-una app, que `wit/ferris.wit` coincide con la versión del host. Un fallo crítico
-devuelve código distinto de cero, así que sirve en CI.
+features, presupuestos WASM, stack del worker, base de datos (incluido el aviso
+de SQLite multi-escritor), Redis, secretos, migraciones, target wasm y, dentro
+de una app, que `wit/ferris.wit` coincide con la versión del host. Un fallo
+crítico devuelve código distinto de cero, así que sirve en CI.
 
 ## 9. Siguiente paso
 

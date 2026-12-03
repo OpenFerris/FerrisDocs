@@ -26,7 +26,7 @@ que la app declare:
   files/            blobs que adjunta
   secrets/          material secreto (nunca se sirve)
   doctypes/         un JSON de DoctypeMeta por archivo
-  fixtures/         filas de referencia (upsert por name)
+  fixtures/         filas de referencia (create por defecto; upsert opt-in)
   hooks.json        doc_events, scheduler y patch
   reports/          filas de Report
   print_formats/    filas de Print Format
@@ -124,13 +124,20 @@ aborta sin dejar metadata a medias.
 ```text
 plugins/mi-app/
   doctypes/Factura.json       { "name": "Factura", "fields": [ … ] }
-  fixtures/divisas.json       [{ "doctype": "Currency", "name": "EUR" }]
+  fixtures/paises.json        [{ "doctype": "Country", "name": "ES" }]
+  fixtures/divisas.json       { "doctype": "Currency", "mode": "upsert", "records": […] }
   hooks.json                  { "doc_events": { … }, "scheduler": { … }, "patch": { … } }
   reports/ventas.json         una fila de Report
   print_formats/carta.json    una fila de Print Format
   server_scripts/valida.json  una fila de Server Script
   client_scripts/aviso.json   una fila de Client Script
 ```
+
+Los fixtures identifican la fila por `name`. La forma agrupada admite
+`"mode": "create" | "upsert"`; **`create` es el default** y deja intacta una fila
+existente, mientras que `upsert` es el opt-in para datos de referencia que deben
+seguir al fichero. La forma plana (un array) no tiene cabecera de modo y siempre
+crea. Un `mode` desconocido es un error de carga, no un fallback.
 
 Reaplicar es idempotente y quitar un archivo deja de gestionar la fila, pero no
 la borra. `serve` lo aplica al arrancar y falla si el bundle no es válido; una
