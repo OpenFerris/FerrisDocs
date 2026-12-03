@@ -86,6 +86,7 @@ tabla de abajo; el resto se configura en el fichero.
 | `FERRIS_CA_CERT`, `FERRIS_CA_KEY`, `FERRIS_CA_TTL_SECONDS` | CA interna (`[server.pki]`). |
 | `FERRIS_REALTIME`, `FERRIS_JOBS`, `FERRIS_SCHEDULER`, `FERRIS_EMAIL`, `FERRIS_FILES`, `FERRIS_PRINT`, `FERRIS_REPORT`, `FERRIS_SEARCH`, `FERRIS_WEBHOOKS` | Booleanos que sustituyen el flag homónimo de `[features]`. |
 | `FERRIS_HTTP_LOG` | `0` o `false` apaga los registros de petición en DocTypes. |
+| `FERRIS_WORKER_STACK_MB` | Pila de los hilos del runtime; sustituye `[runtime] worker_stack_mb`. |
 | `FERRIS_UNLOCK_SOURCE` | `[cli] unlock_source`, necesario para el hot-reload del frontend. |
 
 Un valor booleano o numérico inválido se registra con `warn!` y se ignora; no
@@ -99,6 +100,7 @@ aborta el arranque.
 | `[database]` | Motor, conexión, pool y modo SSL. | [Base de datos](/configuracion/base-de-datos/) |
 | `[redis]` | URL y conexiones para la cola de trabajos. | [Servicios](/configuracion/servicios/) |
 | `[server]` | Listener, roles, límites, CORS, TLS, PKI y URL pública. | [Servidor](/configuracion/servidor/) |
+| `[runtime]` | Pila de los hilos del runtime (`worker_stack_mb`). | [Producción](/operaciones/produccion/#stack-de-los-workers) |
 | `[auth]` | Sesiones, política de contraseñas, MFA y OAuth. | [Autenticación](/configuracion/autenticacion/) |
 | `[files]` | Backend de ficheros y límites de subida. | [Servicios](/configuracion/servicios/) |
 | `[email]` | Cuentas SMTP/IMAP y política de la cola. | [Servicios](/configuracion/servicios/) |
@@ -155,13 +157,16 @@ host = ""
 port = 0
 user = ""
 password = ""
-max_connections = 5
+max_connections = 1
 ssl_mode = "disable"
 
 [server]
 host = "127.0.0.1"
 port = 8000
 roles = ["api", "web", "realtime"]
+
+[runtime]
+worker_stack_mb = 16
 
 [apps]
 wasm_dir = "apps"

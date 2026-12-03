@@ -9,12 +9,14 @@ servidor esté corriendo.
 ## `ferris info`
 
 Responde siempre, aunque falte una herramienta: si `rustc` no está en el `PATH`
-lo dice, no se cae. Imprime cinco secciones:
+lo dice, no se cae. Imprime siete secciones:
 
 | Sección | Contenido |
 |---|---|
 | `Version` | Nombre y versión del paquete de la CLI. |
 | `Features` | Conjunto **compilado**, resumen de `[features]`, notas de contradicción y cada *mismatch*. |
+| `Runtime` | `worker_stack_mb` que usará el proceso y un aviso si está por debajo de 16 MiB. |
+| `WASM budgets` | Presupuestos de epoch (`valor/techo`) y el pool (`instances_per_app`). |
 | `Toolchain` | Salida de `rustc --version` y `cargo --version`, o el motivo por el que no se pudo. |
 | `Project` | `name`, `version` y `description` leídos de `Cargo.toml`; si no hay proyecto, lo dice. |
 | `Dependencies` | Primeras 20 líneas de `cargo tree --depth 1`. |
@@ -33,8 +35,8 @@ configuración pide un subsistema que este binario no compiló.
 
 ## `ferris doctor`
 
-Ejecuta doce comprobaciones, en este orden, y devuelve un informe con `✓ PASS` /
-`✗ FAIL`, la marca `[CRITICAL]` y un resumen.
+Ejecuta diecisiete comprobaciones, en este orden, y devuelve un informe con
+`✓ PASS` / `✗ FAIL`, la marca `[CRITICAL]` y un resumen.
 
 | Chequeo | Crítico | Qué mira |
 |---|---|---|
@@ -43,13 +45,23 @@ Ejecuta doce comprobaciones, en este orden, y devuelve un informe con `✓ PASS`
 | `Cargo.toml` | sí | Existe en el directorio actual, o el directorio es la raíz de un bench con `apps/`. |
 | `Project structure` | sí | En la raíz del bench exige `apps/` y `sites/`; dentro de una app exige `src/` y avisa si falta `wit/ferris.wit`. |
 | `Config files` | sí | Existe el `config/ferris.toml` que la CLI cargó. |
+| `Logs directory` | no | `logs/` del bench existe, si un supervisor redirige ahí; no es un fallo de arranque. |
 | `WIT version` | sí | `wit/ferris.wit` declara la misma `package ferris:framework@<version>` que enlaza el binario. |
+| `App catalogues` | no | Los `locales/*.toml` de cada app del catálogo parsean y cubren los locales declarados; un fallo solo degrada un idioma. |
 | `Feature matrix` | sí | Lo compilado frente a lo que pide la configuración. |
+| `WASM budgets` | sí | Los presupuestos de epoch `[wasm]`, sus techos y el pool de instancias. |
+| `Runtime worker stack` | sí | `[runtime] worker_stack_mb` se puede convertir a bytes; por debajo del default de 16 MiB pasa con aviso, por debajo de 2 MiB falla. |
+| `SQLite single writer` | no | Avisa si worker y scheduler comparten SQLite y `database.max_connections` supera el cap de una conexión que el driver aplica. |
 | `Database configuration` | según el caso | SQLite: pasa siempre y es crítico solo si el fichero ya existe. Servidores: crítico si conecta; si no conecta, falla sin ser crítico. |
 | `Redis` | no | Se salta como “not required: realtime is disabled”. Con realtime activo, hace `PING`. |
 | `Secret fields` | no | Busca valores almacenados en campos `Secret` que no sean sobres cifrados (los anteriores al cifrado). |
 | `Migrations` | no | Cuenta ficheros en `migrations/`; los subdirectorios son espacios de nombres, no migraciones. |
 | `WASM target` | no | `rustup target list --installed` contiene `wasm32-wasip3`, `wasm32-wasip2`, `wasm32-wasip1` o `wasm32-unknown-unknown`. El mensaje nombra el que encontró; `wasm32-wasip3` es el que escribe `ferris new`. |
+
+`Runtime worker stack` es crítico porque sin un tamaño válido el runtime no se
+construye. `SQLite single writer` es un aviso: el proceso sigue siendo usable,
+pero el valor configurado se ignora y un segundo proceso contra el mismo fichero
+sigue siendo un riesgo.
 
 La **matriz de features** se imprime siempre, coincida o no, porque es la
 respuesta a “¿por qué `serve` se negó a arrancar?”. Un *mismatch* es crítico: el

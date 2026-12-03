@@ -80,7 +80,10 @@ el `ferris.wit` del host.
   que copia la versión nueva y actualiza `app_versions`.
 - En una actualización, `secrets/` no se copia, `data/` y `files/` no se tocan y
   `config.toml` se fusiona. `customizations/` sí se reemplaza porque es la salida
-  de la plantilla.
+  de la plantilla. El mundo de la instancia (componente, manifest, metadata,
+  locales y `grants.toml`) se reemplaza: el `grants.toml` del catálogo sustituye
+  la aprobación anterior. Sin `--force`, el comando se niega y enumera ese
+  reemplazo y lo que conserva.
 
 Antes de publicar, tanto `ferris app install` como `ferris site install-app`
 **instancian** el componente contra el host en memoria. Un `.wasm` incompatible
@@ -134,7 +137,7 @@ Quedan en `<mundo>/customizations/Nota.json`; en un bench,
 los aplica en `ferris migrate` (con upsert), no al arrancar.
 
 Al actualizar una app en un sitio, vuelve a ejecutar `ferris site migrate
-<site>`: aplica las customizaciones de las instancias de ese sitio.
+--site <site>`: aplica las customizaciones de las instancias de ese sitio.
 
 ## Permisos (`docperm.toml`)
 
@@ -197,7 +200,7 @@ ferris build --app mi-app
 
 # 2. actualiza cada sitio que la tenga
 ferris site install-app mi-app --site acme --force
-ferris site migrate acme
+ferris site migrate --site acme
 
 # 3. comprueba la versión servida
 ferris site info acme            # versions: mi-app=<versión>

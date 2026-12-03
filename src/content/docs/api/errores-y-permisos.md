@@ -34,8 +34,13 @@ La traducción vive en un único sitio (`ferris-api/src/router/error.rs`):
 | Cualquier otro `AuthzError` | `403` |
 | `SecretError::NotRecoverable`, `SecretError::UnknownKeyId` | `409` |
 | `DocumentError::SingleNotCreatable`, `SingleNotDeletable` | `405` |
+| `JobError::Busy` | `503` |
 | `JobError::Timeout` | `504` |
 | Todo lo demás | `500` |
+
+Un `503` de `JobError::Busy` es reintentable: describe una instancia de plugin
+ocupada, no una petición inválida ni un servicio caído. Reintenta cuando el
+trabajo en curso termine; no lo trates como un `500`.
 
 Los `401` añaden `Cache-Control: no-store` (no hay reto `WWW-Authenticate`: la credencial es la cookie de sesión o la clave de API). El
 login y el MFA tienen su propio camino y añaden `Cache-Control: no-store` a sus

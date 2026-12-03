@@ -96,6 +96,11 @@ El bundle de archivos del mundo de una app: `doctypes/`, `fixtures/`,
 `client_scripts/`. Es la fuente de verdad de la metadata durable; `describe()`
 solo declara la superficie de runtime.
 
+**Fixture (`create` / `upsert`)**
+Una fila de referencia que viaja en `fixtures/*.json` y se identifica por
+`name`. `create` es el default y deja intacta una fila existente; `upsert` es el
+opt-in que actualiza los datos de referencia cuando el fichero difiere.
+
 **DocStore**
 El repositorio de documentos del **servidor** (`ferris_api::DocStore`): lee,
 escribe, valida y versiona contra la base. El navegador no tiene esa fachada;
@@ -168,6 +173,21 @@ correo del admin.
 **Feature matrix**
 La comparación entre lo compilado (`host_features`) y lo pedido en
 `[features]`. Un desajuste es un error de arranque, no un warning.
+
+**Audit Event**
+El DocType append-only en el que el host registra cada escritura de documento:
+actor, app, DocType, nombre, acción y correlación. El cuerpo de la petición no
+elige esos valores; la fila no se edita ni se borra.
+
+**Worker stack**
+La pila de cada hilo del runtime (`[runtime] worker_stack_mb`, 16 MiB por
+defecto). Evita que los hooks post-commit de `data.apply` desborden la pila por
+defecto de tokio; se ajusta con `FERRIS_WORKER_STACK_MB`, no con `RUST_MIN_STACK`.
+
+**Single writer (SQLite)**
+La regla de un pool SQLite: una sola conexión, porque el motor serializa las
+escrituras. API, worker y scheduler de un proceso comparten esa sesión; un
+segundo proceso contra el mismo fichero no es un despliegue soportado.
 
 **bench**
 En Frappe, la herramienta de línea de órdenes que crea sitios y arranca

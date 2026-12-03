@@ -31,9 +31,11 @@ columnas; solo lo que no es columna queda en Rust.
 
 ## Rendimiento
 
-- **SQLite**: WAL, `synchronous=NORMAL`, `busy_timeout=5s`, caché de 16 MiB y
-  `mmap_size=256 MiB` por conexión. El pool se limita a **8 conexiones** (un solo
-  escritor; más conexiones solo multiplican la caché). Un fichero, no
+- **SQLite**: WAL, `synchronous=NORMAL`, `busy_timeout=30s`, `wal_autocheckpoint`
+  cada 1000 páginas, caché de 16 MiB y `mmap_size=256 MiB`. El pool se limita a
+  **una conexión**: SQLite serializa escritores y una segunda conexión solo
+  provoca esperas de `database is locked`. El límite se aplica aunque
+  `max_connections` diga otra cosa (`effective_max_connections`); un fichero, no
   `:memory:`, usa WAL.
 - **PostgreSQL/MySQL**: pool con los tiempos de `[database]`, sentencias
   preparadas por conexión y tipos nativos (sin conversión a texto).
@@ -110,7 +112,7 @@ host = ""
 port = 0
 user = ""
 password = ""
-max_connections = 5
+max_connections = 1
 ssl_mode = "disable"
 ```
 
@@ -121,6 +123,22 @@ ssl_mode = "disable"
 - `mode=rwc` crea el fichero si no existe.
 - `ssl_mode` no tiene efecto; se acepta para que el mismo esquema de
   configuración sirva en los tres motores.
+- `max_connections = 1` es el valor honesto: el driver lo capa a uno en SQLite.
+  El `site_config.json` que genera `ferris site new` ya lo escribe así.
+
+### Un solo escritor, un solo proceso
+
+La API, el worker y el scheduler de un mismo proceso comparten el pool, así que
+sus escrituras se **encolan** en la misma sesión en vez de competir por el lock
+del fichero. Lo que SQLite no soporta es un segundo proceso `ferris` escribiendo
+el mismo fichero: el `busy_timeout` de 30 s absorbe un lote normal, pero dos
+procesos independientes seguirán turnándose y pueden agotar la espera.
+
+- Mantén `worker` y `scheduler` en el mismo `ferris serve` que la API.
+- No arranques dos procesos contra el mismo fichero SQLite.
+- `ferris doctor` avisa (sin ser crítico) si worker y scheduler comparten SQLite
+  con un `max_connections` mayor que el cap; el valor se ignora en runtime.
+- Para separar worker y scheduler en procesos distintos, usa PostgreSQL o MySQL.
 
 ## PostgreSQL
 
@@ -174,6 +192,9 @@ los tiempos del pool en los valores
 del núcleo: `connect_timeout_secs = 10`, `idle_timeout_secs = 600`,
 `max_lifetime_secs = 1800`. Esos tres campos **no** se exponen en
 `config/ferris.toml`; el máximo de conexiones sí.
+
+En SQLite, `min_connections` se recorta al máximo efectivo (1), igual que el
+máximo: el valor configurado no puede abrir una segunda conexión.
 
 :::tip
 Un `max_connections` alto no acelera nada si el servidor tiene menos CPU o el

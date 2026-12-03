@@ -36,6 +36,15 @@ timezone = "UTC"
 Un proceso `api` sin `worker` acepta `jobs.enqueue` y **no ejecuta nada**. Es una
 configuración válida: la cola es compartida, otro proceso puede consumirla.
 
+:::caution[SQLite: un solo proceso]
+Con SQLite, API, worker y scheduler deben vivir en el **mismo** `ferris serve`:
+comparten un pool capado a una conexión y sus escrituras se encolan en la misma
+sesión. No arranques un worker o un scheduler aparte contra el mismo fichero; el
+`busy_timeout` de 30 s no convierte dos procesos en un escritor único. Para
+separar roles, usa PostgreSQL o MySQL. `ferris doctor` avisa si ve la pareja
+worker+scheduler con un `max_connections` que el runtime ignora.
+:::
+
 :::caution[Redis es opcional, la cola no]
 La cola usa Redis para el reparto y el estado en SQL. Si Redis no está
 configurado o no responde, el servidor **cae a una cola respaldada por la base de
@@ -89,6 +98,13 @@ Un `app:<name>` sin roles aprobados es un `SystemUser` con lista vacía: el moto
 lo deniega por defecto, exactamente como a cualquier principal sin `DocPerm`. No
 hay `System Manager` implícito. `platform::current-user`, `data.*` y
 `platform::can` ven la **misma** identidad; un `None` es anónimo y deny.
+
+Ese principal es también el **usuario del write** que ejecuta el job. Un handler
+de `hooks.json` disparado por esa escritura corre con el usuario completo
+(roles incluidos), no como anónimo, y la fila de `Audit Event` que deja la
+escritura lleva el `job_id` además del actor y la app. Si el `created_by` del job
+ya no existe (o nombra un `app:<name>` sin principal registrado), el job falla
+con un error tipado antes de ejecutar el guest; no se degrada a invitado.
 
 ## Encolar desde la app
 
@@ -282,7 +298,8 @@ intento 1 → falla → espera backoff → intento 2 → … → max_retries →
 
 | Límite | Valor |
 |---|---|
-| instancias concurrentes por app | `[wasm] instances_per_app` (default 1, techo 32) |
+| instancias concurrentes por app | `[wasm] instances_per_app` (default 1, techo 32); con `doc_events`/`patch`, mínimo 2 |
+| escritor SQLite | una conexión por proceso; API, worker y scheduler en el mismo `ferris serve` |
 | cola | Redis con fallback a la base de datos |
 | cron | expresión cron normalizada por el host |
 | alcance de los schedules | por instalación, con tag de propiedad por app |

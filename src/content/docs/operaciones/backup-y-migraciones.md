@@ -144,7 +144,7 @@ está en el backup de `plugins/` y no se recreará en una base nueva.
 El paso 7 es el que aplica `<wasm_dir>/<app>/customizations/*.json` sobre la base
 restaurada. En una base nueva, es lo que devuelve los Custom Fields y Property
 Setters al estado que la app declara. En un despliegue con sitios, usa
-`ferris site migrate <site>` para cada uno.
+`ferris site migrate --site <site>` para cada uno.
 
 ```bash
 ferris migrate --dry-run
