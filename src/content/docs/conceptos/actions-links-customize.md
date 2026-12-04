@@ -55,7 +55,9 @@ ascendente y `label`. Para declararlas desde una app, ver
 una lista), `Document + Collection` (ambas) o `Global` (fuera de cualquier
 DocType). `target` es lo que recibe la acción; si no lo fijas se deriva a
 `Document`, `Selection` o `None`, y `Query` trabaja sobre el filtro activo en vez
-de sobre las filas marcadas. `placement` elige `Menu`, `Toolbar`, `Primary` o
+de sobre las filas marcadas. En `Document + Collection` el `target` guardado no
+manda: el formulario entrega el documento y la colección entrega la selección o
+el filtro. `placement` elige `Menu`, `Toolbar`, `Primary` o
 `Button`, pero **`Button` solo lo dibuja un campo de formulario**. `row_action`
 añade la acción al menú de cada fila (solo `Document`); la tabla está
 virtualizada, así que debe ser barata.
@@ -82,7 +84,7 @@ campos del documento por nombre o `doc.<campo>`.
 
 ```text
 doc.status == 'active' && can_write
-roles.includes('System Manager')
+doc.roles.includes('System Manager')
 ```
 
 `requires` es una compuerta (`403`); `visible_if` oculta y `enabled_if`

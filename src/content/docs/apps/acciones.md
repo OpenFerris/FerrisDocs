@@ -109,7 +109,7 @@ nombres sino `filters` y el método debe paginar el conjunto: es la variante par
   "context": "Global",
   "target": "None",
   "placement": "Menu",
-  "requires": "roles.includes('System Manager')",
+  "requires": "doc.roles.includes('System Manager')",
   "confirm": true,
   "refresh": "None",
   "result_view": "Dialog"
@@ -190,8 +190,8 @@ expresión rota no esconde el botón, y un botón oculto no concede permiso.
 
 | Quieres | Expresión |
 |---|---|
-| Solo administradores | `requires: "roles.includes('System Manager')"` |
-| Solo con un permiso declarado | `requires: "custom_permissions.includes('approve')"` |
+| Solo administradores | `requires: "doc.roles.includes('System Manager')"` |
+| Solo con un permiso declarado | `requires: "doc.custom_permissions.includes('approve')"` |
 | Solo documentos activos | `visible_if: "doc.status == 'active'"` |
 | Solo documentos ya guardados | `visible_if: "!is_new"` |
 | Editable pero no en un estado cerrado | `enabled_if: "can_write && doc.status != 'resolved'"` |
