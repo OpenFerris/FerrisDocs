@@ -217,6 +217,14 @@ El `target` decide qué recibe la acción:
 - `Query` recibe `filters` y el método debe paginar el conjunto filtrado; no
   depende de filas marcadas.
 
+`placement` se respeta también en la barra de colección: `Menu` va al “⋯”,
+`Toolbar` se pinta como botón etiquetado y `Primary` ocupa la primaria solo si la
+página no tiene ya la suya (“New” o el menú de selección); si la tiene, cae a
+`Toolbar`. En la lista se envían la selección y los filtros activos; en informe y
+calendario, sus filtros propios. Kanban, árbol y Gantt no exponen un modelo de
+filtros de lista ni selección múltiple, así que allí una acción `Selection` no se
+ofrece y una `Query` recibe `filters` vacío hasta que esa vista los publique.
+
 Mientras haya filas marcadas, el menú de selección de la top bar aparece; sin
 selección, el mismo botón no se dibuja. Reglas:
 
