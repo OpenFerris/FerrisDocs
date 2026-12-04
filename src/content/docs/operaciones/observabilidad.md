@@ -140,7 +140,7 @@ ferris doctor
 | `Feature matrix` | Lo configurado frente a lo compilado (crítico). |
 | `WASM budgets` | Presupuestos de epoch, techos y pool de instancias. |
 | `Runtime worker stack` | `[runtime] worker_stack_mb` válido y, si es menor de 16 MiB, con aviso. |
-| `SQLite single writer` | Aviso si worker+scheduler comparten SQLite con más conexiones de las que el driver aplica. |
+| `SQLite single writer` | Aviso si worker+scheduler comparten SQLite con más conexiones de las que el driver aplica; muestra el mínimo del servidor recortado al cap. |
 | `Database configuration` | Tipo, SSL y conectividad. |
 | `Redis` | Solo si `[realtime] enabled`; la cola cae a la base de datos. |
 | `Secret fields` | Clave AEAD y filas cifradas con una clave anterior. |
