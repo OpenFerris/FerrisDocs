@@ -24,6 +24,7 @@ apps/mi-app/                 # catálogo global
 │   ├── hooks.json
 │   ├── reports/
 │   ├── print_formats/
+│   ├── actions/
 │   ├── server_scripts/
 │   └── client_scripts/
 ├── assets/                  # assets de UI

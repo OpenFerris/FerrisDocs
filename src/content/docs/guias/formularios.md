@@ -133,8 +133,9 @@ publica la lista: los valores creados en un efecto pertenecen a su arena y se
 disponen en la siguiente ejecución, dejando el botón apuntando a algo muerto.
 
 Para una acción que forma parte de la app en lugar del ciclo de vida del
-documento, declárala en un `Action` del DocType: aparece como botón de
-documento.
+documento, declárala como una fila `DocType Action`: aparece como acción de
+documento, de colección o global según su `context`
+([acciones](/conceptos/actions-links-customize/#doctype-action)).
 
 ## 5. Un formulario completo, custom
 

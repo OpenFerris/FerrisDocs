@@ -66,7 +66,7 @@ más `Password`/`Secret` en la escritura. Los demás solo aplican `reqd`,
 | `Barcode` | medio | Código de barras |
 | `Geolocation` | medio | Coordenadas |
 | `Read Only` | presentación | Muestra un valor calculado |
-| `Button` | presentación | Acción, no dato |
+| `Button` | presentación | Abre la `DocType Action` de su `options`; no guarda dato |
 | `Heading` | presentación | Solo rótulo de sección — **extra** |
 | `Tab Break` | layout | Abre una pestaña; no lleva valor |
 | `Section Break` | layout | Abre una sección; no lleva valor |

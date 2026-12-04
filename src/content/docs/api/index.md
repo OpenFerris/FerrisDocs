@@ -90,7 +90,8 @@ exentos, igual que las llamadas con clave de API.
 | Recursos | `GET/POST /api/resource/{doctype}`, `POST /api/resource/{doctype}/list`, `GET/PUT/PATCH/DELETE /api/resource/{doctype}/{name}` |
 | Ciclo de vida | `POST …/{name}/submit`, `/cancel`, `/amend`, `/rename`, `GET …/{name}/neighbors` |
 | Singles | `GET/PUT /api/single/{doctype}` |
-| Metadatos | `GET /api/doctype/meta/{doctype}`, `/actions`, `/connections`, `/permissions` |
+| Metadatos | `GET /api/doctype/meta/{doctype}`, `/api/doctype/actions/{doctype}`, `/connections`, `/permissions` |
+| Acciones | `POST /api/action/{doctype}/{action}`, `POST /api/action/global/{action}`, `GET /api/actions` |
 | Permisos | `GET/PUT /api/doctype/permissions/{doctype}/manage`, `GET/POST/DELETE /api/authz/role-permissions` |
 | Métodos | `POST /api/method/{method}`, `POST /api/method/run_doc_method`, `/api/jsonrpc`, `/api/batch`, `/api/graphql` |
 | Esquema | `GET /api/openapi.json` |

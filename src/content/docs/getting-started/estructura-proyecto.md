@@ -117,6 +117,7 @@ apps/billing/
 │   ├── hooks.json
 │   ├── reports/
 │   ├── print_formats/
+│   ├── actions/
 │   ├── server_scripts/
 │   └── client_scripts/
 └── assets/              # assets de UI, si la app los tiene
@@ -150,6 +151,7 @@ apps/billing/
 ├── hooks.json
 ├── reports/
 ├── print_formats/
+├── actions/
 ├── server_scripts/
 └── client_scripts/
 ```

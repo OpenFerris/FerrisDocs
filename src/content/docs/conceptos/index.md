@@ -44,9 +44,9 @@ se calcula al leer.
 **[DocTypes virtuales](/conceptos/doctypes-virtuales/)** — un DocType entero cuyas
 filas viven fuera de las tablas de documentos.
 
-**[Actions, Links y Customize](/conceptos/actions-links-customize/)** — botones de
-formulario, panel de Connections, Custom Fields, Property Setters y la postura del
-proyecto sobre scripts.
+**[Actions, Links y Customize](/conceptos/actions-links-customize/)** — acciones de
+documento, colección, fila y globales, panel de Connections, Custom Fields,
+Property Setters y la postura del proyecto sobre scripts.
 
 ## Qué página abrir según la pregunta
 

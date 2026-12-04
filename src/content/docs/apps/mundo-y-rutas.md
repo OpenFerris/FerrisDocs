@@ -30,6 +30,7 @@ que la app declare:
   hooks.json        doc_events, scheduler y patch
   reports/          filas de Report
   print_formats/    filas de Print Format
+  actions/          filas de DocType Action (documento, colección y globales)
   server_scripts/   filas de Server Script
   client_scripts/   filas de Client Script
   mi-app.wasm       en el layout plano: el componente dentro de su mundo
@@ -116,7 +117,7 @@ exportada no debe revertirse porque el proceso se reinició.
 
 El resto de la metadata durable vive en el mismo mundo y se aplica en
 `ferris migrate` y al arrancar `serve`, en orden fijo: `doctypes/`, `customizations/`, `fixtures/`,
-`reports/`, `print_formats/`, `server_scripts/`, `client_scripts/` y
+`reports/`, `print_formats/`, `actions/`, `server_scripts/`, `client_scripts/` y
 `hooks.json`. El bundle se parsea y valida **completo** antes de tocar la base: un
 JSON inválido, un DocType duplicado o reservado, o un handler que no existe
 aborta sin dejar metadata a medias.
@@ -129,6 +130,7 @@ plugins/mi-app/
   hooks.json                  { "doc_events": { … }, "scheduler": { … }, "patch": { … } }
   reports/ventas.json         una fila de Report
   print_formats/carta.json    una fila de Print Format
+  actions/acciones.json       una fila (o un array) de DocType Action
   server_scripts/valida.json  una fila de Server Script
   client_scripts/aviso.json   una fila de Client Script
 ```
@@ -140,10 +142,11 @@ seguir al fichero. La forma plana (un array) no tiene cabecera de modo y siempre
 crea. Un `mode` desconocido es un error de carga, no un fallback.
 
 Reaplicar es idempotente y quitar un archivo deja de gestionar la fila, pero no
-la borra. `serve` lo aplica al arrancar y falla si el bundle no es válido; una
-recarga de `ferris dev` vuelve a aplicarlo. El contrato completo —formatos,
-duplicados, DocTypes reservados y orden— está en
-[apps en disco](/configuracion/apps/#metadata-en-archivos) y en
+la borra. La excepción es `actions/`: el host reconcilia sus filas `managed` y
+borra las que la app ya no declara, con sus `params`. `serve` lo aplica al
+arrancar y falla si el bundle no es válido; una recarga de `ferris dev` vuelve a
+aplicarlo. El contrato completo —formatos, duplicados, DocTypes reservados y
+orden— está en [apps en disco](/configuracion/apps/#metadata-en-archivos) y en
 [ciclo de vida](/apps/ciclo-de-vida/#hooks-de-documento).
 
 ## Los espacios de URL de la app
