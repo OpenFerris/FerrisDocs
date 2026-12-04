@@ -50,7 +50,7 @@ Forma del payload (`DynMeta`):
 | `view` / `dashboard` | objeto | Vista por defecto y dashboard asociado |
 | `indexes` | objeto[] | Índices; el Desk usa sus campos como columnas |
 | `permissions` | objeto[] | Reglas por rol (`role`, `permlevel`, `if_owner`, …) |
-| `actions` | objeto[] | Filas de `DocType Action` |
+| `actions` | `DynDocAction[]` | Filas de `DocType Action`, con `params`, reglas y presentación |
 | `links` | objeto[] | Filas de `DocType Link` (panel Connections) |
 | `custom_permissions` | objeto[] | Tipos de permiso declarados en `Permission Type` |
 
@@ -62,14 +62,37 @@ toma el motor en cada lectura/escritura. Ocultar un botón no concede nada.
 ## Acciones, conexiones y tipos de permiso
 
 ```bash
-# Botones declarados para el formulario
+# Acciones declaradas para un DocType
 curl -s -b cookies.txt http://localhost:8000/api/doctype/actions/Task
-# {"actions":[{"name":"…","label":"Aprobar","action_type":"Route","action":"/desk/…","group":null,"hidden":false}]}
+
+# Acciones globales (context = Global)
+curl -s -b cookies.txt http://localhost:8000/api/actions
 
 # Panel de conexiones de un documento concreto
 curl -s -b cookies.txt \
   http://localhost:8000/api/doctype/connections/Project/PROJ-0001
 ```
+
+`GET /api/doctype/actions/{doctype}` devuelve `{ "actions": [...] }` y
+`GET /api/actions` hace lo mismo con las globales; cada entrada es un
+`DynDocAction`, ordenado por `group`, `order` y `label`:
+
+| Campo | Contenido |
+|---|---|
+| `name`, `label`, `description` | Identidad y texto de la fila |
+| `document_type`, `context`, `target` | Destino: `Document`, `Collection`, `Document + Collection` o `Global`; `Document`, `Selection`, `Query` o `None` |
+| `action_type`, `action` | `Server Action`, `Route` o `Widget` y el método, la ruta o `app/widget` |
+| `placement`, `group`, `order`, `icon`, `variant` | Presentación: `Menu`, `Toolbar`, `Primary` o `Button` |
+| `requires`, `visible_if`, `enabled_if`, `show_disabled` | Reglas y su política |
+| `confirm`, `confirm_message`, `success_message`, `refresh`, `result_view`, `row_action`, `hidden` | Confirmación, resultado y recarga |
+| `params` | `WidgetParam[]`: `name`, `label`, `value-type`, `default`, `options`, `required`, `description`, `group`, `placeholder`, `depends_on`, `read_only`, `hidden` |
+| `app`, `managed` | App propietaria y fila reconciliada por `actions/` |
+
+La ejecución no acepta un nombre de método del cliente: se manda el nombre de la
+fila a `POST /api/action/{doctype}/{action}` (documento o colección) o a
+`POST /api/action/global/{action}`. La petición, el sobre de respuesta y el orden
+de comprobaciones están en
+[Actions, Links y Customize](/conceptos/actions-links-customize/#ejecución).
 
 `connections` devuelve grupos por `DocType Link`:
 

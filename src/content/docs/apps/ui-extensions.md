@@ -7,7 +7,9 @@ El Desk define el **marco**: la rejilla, el chrome, la barra superior y el
 guardado del formulario. La app aporta definiciones desde `describe()` y el punto
 de encuentro es un único feed. No hay puntos de montaje con nombre: el Desk es
 una SPA y una app que quiere tocar una vista lo hace desde su propio JavaScript
-sobre el DOM, con los ganchos estables de más abajo.
+sobre el DOM, con los ganchos estables de más abajo. Las acciones no son un punto
+de montaje: se declaran como metadata (`DocType Action`) y el Desk las pinta en
+el hueco que cada fila elige.
 
 ## El feed
 
@@ -38,11 +40,13 @@ cuando sí cambia.
 Los widgets se siembran en el DocType `Widget` y los dashboards guardados se
 añaden aparte; un fallo de lectura se registra y el resto sigue sirviendo.
 
-La `declaration` `form-view` no lleva nombre de slot: es el único punto de
-extensión que el contrato define y el feed lo publica con `slot: "form.view"`.
-No existe un catálogo de anclas ni un loader de assets por slot. Las acciones
-—un botón en la barra, una columna, un panel— se hacen desde el JavaScript de la
-app sobre los ganchos DOM, no declarando un slot que el Desk no pinta.
+La `declaration` `form-view` no lleva nombre de slot: es el único **slot** que el
+contrato define y el feed lo publica con `slot: "form.view"`. No existe un
+catálogo de anclas ni un loader de assets por slot. Las acciones —un botón de
+documento, de selección, de fila o global— no viajan en este feed: son filas
+`DocType Action` en la metadata del DocType o en `GET /api/actions`, y se
+declaran en `actions/*.json`. Para un cambio visual que la metadata no cubre, la
+app usa su JavaScript sobre los ganchos DOM, no un slot que el Desk no pinta.
 
 ## Qué puede extender una app
 
@@ -52,11 +56,22 @@ app sobre los ganchos DOM, no declarando un slot que el Desk no pinta.
 | Dashboard | Una página de rejilla con instancias de widgets | El Desk pinta el marco; el widget dibuja su cuerpo |
 | Widget de código | Un `ferris-*` con script y CSS guardados en el DocType `Widget` | La app, dentro de la tarjeta del host |
 | `form-view` | Sustituye el **cuerpo** del formulario de un DocType | La app; el chrome y el guardado siguen siendo del host |
+| Acción (`DocType Action`) | Un botón de documento, colección, fila o global, con reglas, parámetros y confirmación | El Desk, en el hueco que declara `placement` |
 
-Todo lo demás —un botón en la barra, una columna en la lista, un panel en el
-formulario— no tiene hueco reservado: la app lo inserta desde su JavaScript
+Todo lo demás —una columna en la lista, un panel en el formulario, un control que
+no es una acción— no tiene hueco reservado: la app lo inserta desde su JavaScript
 sobre el DOM del Desk. No existe `UiSlot`, ni un contrato de anclas por DocType,
 ni un loader de assets por slot.
+
+## Acciones
+
+Una app declara sus acciones en `plugins/<app>/actions/*.json`, no en
+`describe()`: son metadata durable y el host las reconcilia al aplicar el bundle.
+`action` puede ser un método de la app, una ruta de la app o `app/widget`; el
+servidor solo ejecuta `Server Action`, porque `Route` y `Widget` son de cliente.
+La guía práctica, con las recetas de selección, fila y `Button`, está en
+[Acciones](/apps/acciones/); el contrato de campos y el sobre de respuesta, en
+[Actions, Links y Customize](/conceptos/actions-links-customize/#doctype-action).
 
 ## `form-view`: la vista de documento declarada
 
@@ -169,8 +184,8 @@ elemento en `data-params`, con su referencia en `data-widget`.
 
 La exportación `ui-widget` sigue en el contrato y el host la publica en
 `/plugins/<app>/widget/<widget>`: es HTML completo, no un fragmento para la
-rejilla. Un `DocType Action` de tipo widget navega a esa ruta. Las tarjetas de
-dashboard, en cambio, montan el custom element; no consumen ese HTML.
+rejilla. Un `DocType Action` con `action_type = Widget` navega a esa ruta. Las
+tarjetas de dashboard, en cambio, montan el custom element; no consumen ese HTML.
 
 ## Workspaces y folders
 

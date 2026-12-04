@@ -8,7 +8,9 @@ y se declara con `DoctypeMeta`, de modo que el Desk puede listarlos sin una tabl
 hardcodeada. El **módulo** es la sección del Desk a la que pertenece.
 
 Esta página agrupa por familia. No lista campos: para eso, la fuente es
-`GET /api/doctype/meta/{doctype}`.
+`GET /api/doctype/meta/{doctype}`. La excepción es el esquema compartido de
+`DocType Action` y `Widget Param`, que se resume más abajo porque lo usan tanto
+el Desk como las apps.
 
 ## Build — metadatos y herramientas de esquema
 
@@ -21,7 +23,7 @@ Esta página agrupa por familia. No lista campos: para eso, la fuente es
 | `Property Setter` | Sobrescribe una propiedad de un campo o DocType, incluido `insert_after` |
 | `Custom DocPerm` | Regla de permiso específica del sitio, por encima de la declarada |
 | `Custom Translation` | Traducción que sobrescribe la de un fichero |
-| `DocType Action` | Botones del formulario (ruta, método, grupo) |
+| `DocType Action` | Acciones de documento, colección, fila y globales: colocación, reglas, parámetros y resultado |
 | `DocType Link` | Enlaces del panel Connections, incluidos los de tabla hija |
 | `Permission Type` | Declara derechos de acción como `approve` |
 | `Module Def` | Módulo con el que una app agrupa sus DocTypes |
@@ -30,7 +32,7 @@ Esta página agrupa por familia. No lista campos: para eso, la fuente es
 | `Navbar Settings` (Single) | Anuncio, enlace de ayuda y logo de la barra |
 | `Report` | Informe guardado: un `Query Report` guarda SQL en `query`; un `Script Report` guarda Rhai en `script` con `query(sql)` de solo lectura; `allowed_roles` (array JSON) gatea los endpoints nativos |
 | `Dashboard` / `Dashboard Widget` | Dashboard y sus tarjetas |
-| `Widget` / `Widget Param` | Widget del Desk (custom element) y sus parámetros |
+| `Widget` / `Widget Param` | Widget del Desk (custom element) y el esquema de parámetros que comparte con `DocType Action` |
 | `Kanban Board`, `Calendar View`, `List Filter`, `Page` | Vistas y páginas guardadas |
 | `Dashboard Chart`, `Number Card`, `Custom HTML Block` | Definiciones que referencian `Workspace Chart`, `Workspace Number Card` y `Workspace Custom Block` |
 | `DocType Layout` | Layout de formulario referenciado por `Workspace Link` |
@@ -44,6 +46,26 @@ Esta página agrupa por familia. No lista campos: para eso, la fuente es
 desde el registro compilado (`DoctypeStore`). Editar la tabla a mano no cambia
 el esquema que usa el motor.
 :::
+
+### Acciones y parámetros: un esquema compartido
+
+La fuente de cada campo es `GET /api/doctype/meta/{doctype}`; aquí solo se
+agrupan los que un lector necesita para entender la fila:
+
+| Grupo | Campos |
+|---|---|
+| Destino | `document_type`, `context` (`Document`, `Collection`, `Document + Collection`, `Global`), `target` (`Document`, `Selection`, `Query`, `None`) |
+| Ejecución | `action_type` (`Server Action`, `Route`, `Widget`), `action` (método, ruta o `app/widget`) |
+| Presentación | `label`, `placement` (`Menu`, `Toolbar`, `Primary`, `Button`), `group`, `order`, `icon`, `variant`, `description`, `row_action`, `hidden` |
+| Reglas y resultado | `requires`, `visible_if`, `enabled_if`, `show_disabled`, `confirm`, `confirm_message`, `success_message`, `refresh`, `result_view` |
+| Propiedad | `app`, `managed` |
+
+`params` es una tabla hija **`Widget Param`**, la misma que usa
+`Dashboard Widget.params`; `parenttype` separa las dos. La fila declara
+`param_name`, `label`, `value_type`, `default`, `options` (array JSON),
+`required`, `description`, `group`, `placeholder`, `depends_on`, `read_only` y
+`hidden`. El contrato y la ejecución están en
+[Actions, Links y Customize](/conceptos/actions-links-customize/#doctype-action).
 
 ## Data — importación, exportación y naming
 

@@ -59,7 +59,7 @@ compila en tu lenguaje. Con él la app declara su superficie **de runtime**:
 | `version` | versión de la app |
 
 Los **DocTypes no se declaran aquí**. Viven en `plugins/<app>/doctypes/*.json`,
-junto a `fixtures/`, `hooks.json`, `reports/`, `print_formats/`,
+junto a `fixtures/`, `hooks.json`, `reports/`, `print_formats/`, `actions/`,
 `server_scripts/` y `client_scripts/`. El host lee el árbol del mundo, lo valida
 completo y lo aplica; `describe()` es solo runtime. El detalle, campo por campo,
 está en [descriptor y describe()](/apps/descriptor/) y en
@@ -119,7 +119,7 @@ ruta declarada o `/api/plugins/<app>/*`.
 ## La superficie visual no tiene slots
 
 El Desk es una SPA Solid, así que no hay anclas de extensión declaradas por el
-host. Una app extiende el producto por cuatro vías:
+host. Una app extiende el producto por cinco vías:
 
 | Vía | Qué consigue |
 |---|---|
@@ -127,12 +127,15 @@ host. Una app extiende el producto por cuatro vías:
 | Dashboard | Una página de rejilla con widgets. |
 | Widget de código | Un `ferris-*` con script y CSS guardados en el `Widget` DocType. |
 | `form-view` | Sustituye el **cuerpo** del formulario de un DocType; la barra, el guardado y los permisos siguen siendo del host. |
+| Acción (`DocType Action`) | Un botón de documento, colección, fila o global, con reglas, parámetros y confirmación. |
 
-Para cualquier otro cambio —un botón en la barra, una columna, un panel— la app
-escribe su propio JavaScript sobre el DOM del Desk, con los ganchos estables
-(`#root`, `[data-slot="…"]`, `[data-name="…"]`, `ferris-document`) que documenta
-[UI extensions](/apps/ui-extensions/#ganchos-dom-estables). No hay `UiSlot` ni un
-punto de montaje que el host deba mantener.
+Para un cambio visual que no es una acción ni `form-view` —una columna, un panel—
+la app escribe su propio JavaScript sobre el DOM del Desk, con los ganchos
+estables (`#root`, `[data-slot="…"]`, `[data-name="…"]`, `ferris-document`) que
+documenta [UI extensions](/apps/ui-extensions/#ganchos-dom-estables). No hay
+`UiSlot` ni un punto de montaje que el host deba mantener. Las acciones no se
+inyectan: se declaran en `actions/*.json` y el Desk las pinta; ver
+[Acciones](/apps/acciones/).
 
 ## El recorrido de una petición
 
@@ -177,6 +180,7 @@ log al arrancar y sirve los assets con el origen del Desk a propósito.
 | [Mundo, rutas y métodos](/apps/mundo-y-rutas/) | `/world`, namespaces y cadena de métodos |
 | [Documentos](/apps/data/) | leer, escribir, listar, contar y agregar |
 | [Métodos base](/apps/metodos-base/) | los métodos de `/api/method` y su `data.call` |
+| [Acciones](/apps/acciones/) | botones de documento, selección, fila y globales desde `actions/` |
 | [UI extensions](/apps/ui-extensions/) | páginas, dashboards, widgets, `form-view` y ganchos DOM |
 | [Construir](/apps/building/) | comandos exactos por toolchain |
 | [Distribuir](/apps/distribution/) | empaquetado, versión, actualización y rollback |

@@ -15,7 +15,7 @@ workspaces y se compila con Rust `1.100.0`; el contrato de plugins es
 |---|---|
 | [Formularios](/guias/formularios/) | campos, controles, validaciones y acciones |
 | [Scripts](/guias/scripts/) | Client Script, Server Script y Script Report |
-| [Listas y vistas](/guias/listas-y-vistas/) | columnas, filtros y acciones masivas |
+| [Listas y vistas](/guias/listas-y-vistas/) | columnas, filtros y acciones de colección y fila |
 | [Dashboards](/guias/dashboards/) | declarar, sembrar y estilar un tablero |
 | [Widgets](/guias/widgets/) | definición, parámetros y montaje |
 | [Temas y UI](/guias/temas-y-ui/) | tokens, CSS de plugin y contraste |

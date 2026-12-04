@@ -97,6 +97,13 @@ escritura, prefiere una comprobación de campos.
 La condición no cambia la forma del DocType ni sus permisos: el servidor sigue
 reautorizando cada escritura y el Desk solo pinta `ViewState`.
 
+Una acción (`requires`, `visible_if`, `enabled_if`) usa la misma gramática con
+hechos propios —`roles`, `custom_permissions`, `can_write`, `selection_count`,
+`page`, …— y la misma política: el Desk falla abierto al pintar y el servidor
+falla cerrado (`403` para `requires`, `409` para las otras dos). La lista de
+hechos está en
+[Actions, Links y Customize](/conceptos/actions-links-customize/#reglas-y-autoridad).
+
 ## Probar una regla
 
 ```bash

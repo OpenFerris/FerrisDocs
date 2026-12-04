@@ -118,7 +118,7 @@ si declara metadata, el bundle de archivos:
 | `doctypes/` | Un `DoctypeMeta` JSON por archivo. |
 | `fixtures/` | Filas de referencia, `create` por defecto y `upsert` opt-in por archivo. |
 | `hooks.json` | `doc_events`, `scheduler` y `patch`. |
-| `reports/`, `print_formats/`, `server_scripts/`, `client_scripts/` | Una fila del DocType homónimo por archivo. |
+| `reports/`, `print_formats/`, `actions/`, `server_scripts/`, `client_scripts/` | Una fila del DocType homónimo por archivo; `actions/` reconcilia las filas `managed` de la app. |
 
 En un bench el mundo es `apps/<app>/`; en un sitio instalado,
 `sites/<site>/plugins/<app>/`; en un `--standalone`, `plugins/<app>/`. El CLI
@@ -186,6 +186,7 @@ plugins/mi-app/
   hooks.json
   reports/ventas.json
   print_formats/carta.json
+  actions/acciones.json
   server_scripts/valida.json
   client_scripts/aviso.json
 ```
@@ -195,17 +196,18 @@ plugins/mi-app/
 | `doctypes/*.json` | El JSON completo que acepta `DoctypeMeta`: `name`, `fields`, `permissions`, `is_submittable`, `is_child_table`, `is_single`, `is_virtual`, naming, índices. |
 | `fixtures/*.json` | Un array `[{ "doctype", "name", … }]` o `{ "doctype", "mode", "records": [ … ] }`; identidad por `name`, `create` por defecto y `upsert` opt-in. |
 | `hooks.json` | `{ "doc_events": { "<DocType>": { "<event>": ["app.mod.fn"] } }, "scheduler": { "daily": ["app.mod.fn"] }, "patch": { "<DocType>": ["app.mod.fn"] } }`. |
-| `reports/*.json` y el resto | Una fila del DocType homónimo (`Report`, `Print Format`, `Server Script`, `Client Script`). |
+| `reports/*.json` y el resto | Una fila del DocType homónimo (`Report`, `Print Format`, `DocType Action`, `Server Script`, `Client Script`). |
 
 El orden de aplicación es fijo: `doctypes/`, `customizations/`, `fixtures/`,
-`reports/`, `print_formats/`, `server_scripts/`, `client_scripts/` y
+`reports/`, `print_formats/`, `actions/`, `server_scripts/`, `client_scripts/` y
 `hooks.json`. El bundle completo se parsea y valida **antes** de aplicar nada; un
 JSON inválido, un DocType duplicado, reservado o de otra app, o un
 `server_script:` inexistente aborta y nombra el archivo y el campo. Reaplicar es
-idempotente y quitar un archivo deja de gestionar la fila sin borrarla. Las
-entradas `scheduler` de `hooks.json` se registran como filas de `schedules` con
-un id determinista por `(app, handler, cadencia)`; quitarlas del archivo las
-poda.
+idempotente y quitar un archivo deja de gestionar la fila sin borrarla; la
+excepción es `actions/`, que reconcilia sus filas `managed` y borra las que la
+app ya no declara. Las entradas `scheduler` de `hooks.json` se registran como
+filas de `schedules` con un id determinista por `(app, handler, cadencia)`;
+quitarlas del archivo las poda.
 
 `ferris app install` **valida** el bundle del paquete; `ferris site install-app`
 y `ferris migrate` lo aplican, `serve` lo aplica al arrancar (y falla si no

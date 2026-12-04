@@ -92,7 +92,7 @@ con `eval`), con una API mínima sobre el formulario y eventos de campo y fila.
 
 **App metadata**
 El bundle de archivos del mundo de una app: `doctypes/`, `fixtures/`,
-`hooks.json`, `reports/`, `print_formats/`, `server_scripts/` y
+`hooks.json`, `reports/`, `print_formats/`, `actions/`, `server_scripts/` y
 `client_scripts/`. Es la fuente de verdad de la metadata durable; `describe()`
 solo declara la superficie de runtime.
 
@@ -195,9 +195,22 @@ procesos. En Ferris ese papel lo cubre el binario `ferris` (`new`, `dev`,
 `serve`, `migrate`, `doctor`); `ferris benchmark` es el subcomando de medición,
 no un reemplazo de `bench`.
 
-**Doctype Action / DocType Link**
-Filas que añaden botones al formulario y grupos al panel Connections. No son
-código: son datos del sitio.
+**Acción (`DocType Action`)**
+Una fila que declara un botón de documento, colección, fila o global. `context`
+elige la superficie, `target` lo que recibe y `placement` el hueco;
+`requires`/`visible_if`/`enabled_if` deciden si se ofrece y el servidor ejecuta
+`POST /api/action/...` resolviendo la fila. Un campo `Button` la referencia por
+`options`. Ver [Actions, Links y Customize](/conceptos/actions-links-customize/#doctype-action).
+
+**Acción global**
+Una `DocType Action` con `context = Global` y sin `document_type`. Se lista en
+`GET /api/actions` y se ejecuta en `POST /api/action/global/{action}`; no aparece
+en un formulario ni en una fila.
+
+**DocType Link**
+Una fila que añade un grupo al panel Connections: `link_doctype`,
+`link_fieldname` y, si el campo vive en una tabla hija, `table_fieldname`. No es
+código: es dato del sitio.
 
 **Customize / Property Setter**
 La capa de personalización en tiempo de ejecución: campos añadidos (`Custom

@@ -266,6 +266,7 @@ export default defineConfig({
             { label: 'Mundo, rutas y métodos', slug: 'apps/mundo-y-rutas' },
             { label: 'Datos y API', slug: 'apps/data' },
             { label: 'Métodos base', slug: 'apps/metodos-base' },
+            { label: 'Acciones', slug: 'apps/acciones' },
             { label: 'UI extensions', slug: 'apps/ui-extensions' },
             { label: 'Construir el componente', slug: 'apps/building' },
             {

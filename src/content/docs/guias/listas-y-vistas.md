@@ -1,6 +1,6 @@
 ---
 title: Receta — listas y vistas
-description: Cómo una vista de colección sale de la metadata, cómo enlazarla desde el Desk y cómo añadir filtros, columnas y acciones masivas sin codificar DocTypes.
+description: Cómo una vista de colección sale de la metadata, cómo enlazarla desde el Desk y cómo añadir filtros, columnas y acciones de colección y fila sin codificar DocTypes.
 ---
 
 Una vista de colección no se escribe: se **declara**. La ruta trae el DocType y la
@@ -201,28 +201,33 @@ nunca queda invertido: el borde que se arrastra se detiene en el opuesto. El
 zoom y la ventana de 120 días se mantienen; una barra recortada por la ventana
 escribe su fecha real, no el recorte.
 
-## 9. Acciones masivas
+## 9. Acciones de colección
 
-El Desk ya trae recargar, exportar página, exportar selección y eliminar
-selección. No hay un slot de extensión `list.toolbar.bulk`: la barra de la
-colección es del host. Una app que necesite una acción propia la publica como
-página de app, widget o método y la ofrece desde su propia superficie; no inyecta
-un botón en esta barra.
+La barra de la colección es del host: recargar, exportar página, exportar
+selección y eliminar. No hay un slot `list.toolbar.bulk`, así que una app no
+inyecta un botón: declara una fila `DocType Action` con `context = Collection` o
+`Document + Collection` en `actions/*.json` y el Desk la pinta según su
+`placement`. La receta está en [Acciones](/apps/acciones/#acción-de-selección).
+
+El `target` decide qué recibe la acción:
+
+- `Selection` exige una selección no vacía; el Desk envía `selection` en **una**
+  petición a `POST /api/action/{doctype}/{action}` y el servidor la limita a
+  **500** nombres; el método autoriza cada documento;
+- `Query` recibe `filters` y el método debe paginar el conjunto filtrado; no
+  depende de filas marcadas.
 
 Mientras haya filas marcadas, el menú de selección de la top bar aparece; sin
-selección, el mismo botón no se dibuja.
+selección, el mismo botón no se dibuja. Reglas:
 
-Reglas:
-
-- una acción masiva es **una** petición al servidor, no N escrituras desde el
-  navegador: el borrado va a `POST /api/data/bulk-delete/{doctype}` con
-  `{ "names": [...] }` y el servidor autoriza `Delete` por documento;
+- una acción de colección es una petición al servidor, no N escrituras desde el
+  navegador; el borrado nativo sigue yendo a
+  `POST /api/data/bulk-delete/{doctype}` con `{ "names": [...] }` y el servidor
+  autoriza `Delete` por documento;
 - la opción de borrar solo aparece con `canDelete`; un `403` del servidor sigue
-  siendo la autoridad;
-- confirma antes de destruir (el borrado usa diálogo);
-- el resultado se anuncia en un toast y la lista recarga;
-- los `Callback` de las acciones se crean en el cuerpo de la vista, nunca en el
-  efecto que publica la barra.
+  siendo la autoridad, igual que `requires`/`visible_if`/`enabled_if`;
+- confirma antes de destruir y anuncia el resultado en un toast; `refresh: "List"`
+  recarga la colección al terminar.
 
 Hay dos exportaciones y el diálogo las distingue. **Página/selección** se genera
 en el navegador con las columnas visibles y es deliberadamente pequeña.
@@ -233,12 +238,17 @@ servidor autoriza cada fila; la exportación no esquiva `User Permission`.
 
 ## 10. Acciones por fila
 
-La fila no expone un slot de extensión (`list.row.actions` no existe). Abre el
-documento en su formulario y, desde ahí, las acciones declaradas en
-`DocType Action` o el menú del formulario. Una acción de negocio propia se
-publica como método (`/api/method`, `run_doc_method` o un método de app WASM) y la
-app la pinta en su página. La tabla está virtualizada: solo existen las filas del
-viewport, así que una acción por fila debe ser barata.
+Una acción de documento con `row_action: true` aparece en el menú de cada fila.
+Sigue siendo una acción de documento: el Desk llama a
+`POST /api/action/{doctype}/{action}` con `context: "document"` y el `name` de esa
+fila, y comparte reglas, parámetros y confirmación con la acción del formulario.
+La tabla está virtualizada: solo existen las filas del viewport, así que la
+acción debe ser barata.
+
+No hay un slot `list.row.actions`. Una app que necesite un control distinto del
+menú —una columna propia, un panel— lo hace en su página o desde su JavaScript
+sobre los ganchos DOM, no inyectando un control arbitrario en la fila; para una
+acción, usa `row_action`.
 
 ## 11. Estados y honestidad
 

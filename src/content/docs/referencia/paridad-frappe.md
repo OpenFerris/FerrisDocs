@@ -48,7 +48,7 @@ renderizado en servidor del Desk.
 | A11 | `title_field` y `show_title_field_in_link` | Implementado | La metadata expone ambos; el selector usa el `title_field` solo si `show_title_field_in_link` lo permite y cae a `name` si no. |
 | A12 | DocStatus draft/submitted/cancelled, submit/cancel/amend | Implementado | `POST .../submit|cancel|amend`; `is_submittable` se exige al enviar y el bloqueo posterior a submit respeta `allow_on_submit`. |
 | A13 | Custom Field, Property Setter, Customize Form, Custom DocPerm, custom actions/links | Implementado | `Custom Field`/`Property Setter` escritos por `/api/resource` se proyectan a la tabla canónica y cambian `effective_meta`; borrar revierte. El editor de layout y la API de customización usan la misma fuente. |
-| A14 | DocType Action / DocType Link / Connections | Implementado | `GET /api/doctype/actions` y `/connections`; el formulario pinta acciones y el panel Connections. |
+| A14 | DocType Action / DocType Link / Connections | Implementado | `GET /api/doctype/actions/{doctype}` y `/connections`; `DocType Action` pinta acciones de documento, colección, fila y globales, y `GET /api/actions` lista las globales. |
 | A15 | Propiedades de campo (`unique`, `in_list_view`, `non_negative`, `no_copy`, `set_only_once`, `collapsible`, …) | Implementado | `non_negative` valida, `no_copy` se omite al duplicar, `set_only_once` y `read_only_depends_on` comparan contra la fila almacenada y las secciones `collapsible` se pliegan. |
 
 ## B. Controladores, ORM y scripts

@@ -8,8 +8,8 @@ resultado es la superficie **de runtime** de la app: qué rutas monta, qué mét
 registra, qué widgets aporta y qué capacidades pide. Se devuelve como el record
 tipado `descriptor`; el host no decodifica JSON del guest para esto.
 
-La metadata durable —DocTypes, fixtures, hooks, informes, formatos y scripts— no
-se declara aquí: vive en archivos dentro del mundo de la app
+La metadata durable —DocTypes, fixtures, hooks, informes, formatos, acciones y
+scripts— no se declara aquí: vive en archivos dentro del mundo de la app
 (`plugins/<app>/`) y el host la lee y aplica. `describe()` no tiene una variante
 `doctype` ni existe la interfaz `schema`.
 
@@ -187,6 +187,7 @@ plugins/<app>/
   hooks.json
   reports/*.json
   print_formats/*.json
+  actions/*.json
   server_scripts/*.json
   client_scripts/*.json
 ```
@@ -196,8 +197,9 @@ permisos, `is_submittable`, `is_child_table`, `is_single`, `is_virtual`, naming,
 índices…). Un `fixtures/*.json` es un array plano o
 `{ "doctype", "mode", "records" }`; `mode` es `create` (default) o `upsert`.
 `hooks.json` declara `doc_events`, `scheduler` y `patch`. Las demás carpetas son
-filas del DocType homónimo. El orden de aplicación, la validación y los ejemplos
-están en [apps en disco](/configuracion/apps/#metadata-en-archivos).
+filas del DocType homónimo; `actions/` además reconcilia sus filas `managed`. El
+orden de aplicación, la validación y los ejemplos están en
+[apps en disco](/configuracion/apps/#metadata-en-archivos).
 
 ## Qué valida el host
 

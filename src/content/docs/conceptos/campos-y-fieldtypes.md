@@ -17,7 +17,7 @@ presentación: decide qué se valida al escribir y qué control dibuja el Desk.
 | `fieldname` | `String` | Nombre dentro del documento y de su columna o clave en la tabla hija. |
 | `label` | `Option<String>` | Etiqueta visible; si falta, se usa el `fieldname`. |
 | `fieldtype` | `String` | Uno de los 47 nombres canónicos. |
-| `options` | `Option<String>` | Lista de un `Select`, DocType destino de un `Link`/`Table`, campo de un `Image`, endpoint de un `Button`. |
+| `options` | `Option<String>` | Lista de un `Select`, DocType destino de un `Link`/`Table`, campo de un `Image`, nombre de la `DocType Action` de un `Button`. |
 | `default` | `Option<String>` | Valor inicial; se siembra al materializar un Single. |
 
 ### Comportamiento
@@ -83,7 +83,8 @@ carga de DocType almacenado).
 capacidad; `Text Editor`, `Markdown Editor`, `HTML Editor` y `Code` son editores;
 `HTML` no es un input (renderiza `options` como HTML desde la metadata); `JSON`
 valida que el valor sea JSON; `Read Only` transporta un valor que el llamante no
-edita; `Heading` es un rótulo y `Button` un botón que llama a `options`.
+edita; `Heading` es un rótulo y `Button` un botón que abre la `DocType Action`
+que nombra su `options`.
 
 ### Numéricos (6)
 

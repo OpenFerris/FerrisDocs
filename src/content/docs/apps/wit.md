@@ -90,6 +90,7 @@ plugins/<app>/
   hooks.json              doc_events, scheduler y patch
   reports/*.json          filas de Report
   print_formats/*.json    filas de Print Format
+  actions/*.json          filas de DocType Action
   server_scripts/*.json   filas de Server Script
   client_scripts/*.json   filas de Client Script
 ```
@@ -98,8 +99,9 @@ Un archivo por registro. El nombre del archivo es informativo: manda el `name`
 del registro. `ferris app install`, `ferris site install-app` y `ferris migrate`
 parsean y validan el bundle completo **antes** de aplicar nada; `serve` y
 `ferris dev` lo aplican al cargar la app. Reaplicar es idempotente y quitar un
-archivo deja de gestionar la fila, pero no la borra. El detalle de los formatos y
-del orden de aplicación está en
+archivo deja de gestionar la fila, pero no la borra; `actions/` es la excepción,
+porque reconcilia y borra las filas `managed` que la app ya no declara. El
+detalle de los formatos y del orden de aplicación está en
 [apps en disco](/configuracion/apps/#metadata-en-archivos) y en
 [ciclo de vida](/apps/ciclo-de-vida/#hooks-de-documento).
 
@@ -493,6 +495,7 @@ tipo no está en el `.wit`, no existe.
 |---|---|
 | declarar rutas, métodos y UI | [descriptor](/apps/descriptor/) |
 | declarar DocTypes, fixtures y hooks en archivos | [apps en disco](/configuracion/apps/#metadata-en-archivos) |
+| declarar acciones de documento, colección o globales | [Acciones](/apps/acciones/) |
 | saber qué te concede el host | [capacidades](/apps/capacidades/) |
 | reaccionar a cambios de documentos | [ciclo de vida](/apps/ciclo-de-vida/) |
 | leer y escribir documentos | [documentos](/apps/data/) |
