@@ -120,10 +120,20 @@ salta. Ver [Scripts](/guias/scripts/).
 ## Extras del documento
 
 - **Tour**: los `Form Tour`/`Form Tour Step` del DocType llegan por
-  `/api/doctype/form-tours/{doctype}` y el menú del formulario los lista. Nunca
-  hay un tour escrito en el código. El `next_condition` de cada paso se evalúa
-  con el motor puro de reglas sobre el documento actual; una condición inválida
-  no avanza y muestra un aviso.
+  `/api/doctype/form-tours/{doctype}`. Nunca hay un tour escrito en el código.
+  Solo se ofrecen los `enabled`; `route` (con `*` final para prefijos) y
+  `reference_name` acotan el tour a una ruta o a un documento. Un tour único
+  aparece como fila directa; varios se agrupan en el submenú **Guided tours**, y
+  los `is_standard` se ordenan primero y se marcan. `show_first_document_tour`
+  inicia el tour una vez por usuario al abrir un documento existente; el estado
+  visto se guarda por usuario en `view_preferences.form_tours`. El paso usa su
+  `position` (arriba/abajo/izquierda/derecha), resuelve `is_table_field` dentro
+  del campo padre, cambia a la pestaña del campo antes de medir y respeta
+  `hide_buttons`. El `next_condition` se evalúa con el motor puro de reglas
+  sobre el documento actual; una condición inválida no avanza y muestra un
+  aviso. El servidor valida al guardar que el `fieldname` (y el hijo de una
+  tabla) exista en el DocType destino y que la condición sea sintácticamente
+  válida; un tour inválido no se sirve.
 - **Impresión**: el diálogo pide formatos a `/api/print/formats/{doctype}`,
   previsualiza y lanza el render; solo aparece con `allow_print`.
 - **Email**: el menú abre un diálogo mínimo (destinatarios, asunto, cuerpo y
