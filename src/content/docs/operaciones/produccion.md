@@ -162,6 +162,22 @@ pero `ferris doctor`/`ferris info` lo señalan. `RUST_MIN_STACK` ya no es la ví
 el `thread_stack_size` explícito lo sustituye. Subirlo es seguro; bajarlo no
 arregla un desbordamiento.
 
+## Memoria del proceso
+
+El CLI limita las **arenas de glibc** a dos (`mallopt(M_ARENA_MAX, 2)`) en la
+primera línea de `main`, antes de crear el runtime. Sin ese límite, un servidor
+con 12+ hilos de tokio y buffers JSON/`Value` transitorios deja que glibc cree
+hasta `8 × núcleos` arenas de 64 MiB; la memoria liberada se queda en ellas y un
+`ferris dev` en debug con una app llegó a ~1 GiB mientras el guest usaba 3,3 MiB.
+Con el límite, el mismo proceso se queda en ~50 MiB. Un `MALLOC_ARENA_MAX`
+explícito sigue ganando si el operador quiere más paralelismo de asignación.
+
+La memoria del guest es independiente: el pool por defecto tiene **una**
+instancia (dos si la app declara `doc_events`/`patch`) y cada una tiene su techo
+`[wasm] max_memory_bytes` (64 MiB por defecto). En debug, compilar o recargar un
+componente wasm grande puede disparar el pico de Cranelift; el cache de
+compilación de wasmtime evita repetirlo en el siguiente arranque.
+
 ## Workers y scheduler
 
 Un proceso `--all` sirve todo, incluido el cron. Con varias réplicas eso ejecuta
