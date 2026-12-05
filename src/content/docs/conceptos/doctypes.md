@@ -145,6 +145,27 @@ Un rol que no aparece no tiene ningún derecho: **deny por defecto**. Detalle en
 | `read_only` | El Desk no ofrece crear ni editar; el motor sigue sirviendo el documento. |
 | `hidden` | Fuera de listas de workspace y búsqueda global. |
 
+## Documentos enviables y `docstatus`
+
+Cada tabla de DocType guarda una columna `docstatus` entera con tres valores:
+`0` **Borrador**, `1` **Enviado** y `2` **Cancelado**. Ese ciclo de vida solo
+existe en los DocTypes que declaran `is_submittable`; un documento de un DocType
+no enviable se queda siempre en `0` y no debe mostrar columna ni distintivo de
+estado, ni ofrecer un filtro por `docstatus`.
+
+Enviar, cancelar y enmendar son **permisos** (`DocPerm`), no flags del DocType:
+sin el permiso `Submit`, `Cancel` o `Amend` la operación se rechaza. Además, el
+motor rechaza `submit` y `cancel` sobre un DocType que no es enviable aunque el
+rol tenga el permiso.
+
+El campo `status` propio de un DocType es independiente de `docstatus`:
+describe el estado de negocio (por ejemplo `Open`/`Closed`) y no sustituye al
+ciclo de envío. `amended_from` solo tiene sentido en DocTypes enviables y apunta
+al documento cancelado del que nace la enmienda.
+
+La combinación también la valida el motor: ni un DocType `is_single` ni una
+tabla hija (`is_child_table`) pueden ser enviables.
+
 ## Relación con la tabla
 
 ```text
