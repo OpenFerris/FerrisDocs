@@ -138,7 +138,7 @@ ferris doctor
 | `WIT version` | La copia local coincide con la versión del host. |
 | `App catalogues` | `locales/*.toml` de cada app del catálogo. |
 | `Feature matrix` | Lo configurado frente a lo compilado (crítico). |
-| `WASM budgets` | Presupuestos de epoch, techos y pool de instancias. |
+| `WASM resources` | Política de recursos del guest: unbounded y backtraces. |
 | `Runtime worker stack` | `[runtime] worker_stack_mb` válido y, si es menor de 16 MiB, con aviso. |
 | `SQLite single writer` | Aviso si worker+scheduler comparten SQLite con más conexiones de las que el driver aplica; muestra el mínimo del servidor recortado al cap. |
 | `Database configuration` | Tipo, SSL y conectividad. |

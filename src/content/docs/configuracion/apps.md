@@ -286,23 +286,13 @@ kiosco = 8444
 
 ## Pool de instancias
 
-Una app puede servirse desde varias instancias. El tamaño se configura en
-`[wasm]`:
-
-```toml
-[wasm]
-instances_per_app = 1          # por defecto
-max_instances_per_app = 32     # techo del operador
-
-[wasm.app_instances]
-facturacion = 4
-```
-
-`site_config.json` puede fijar `plugins.<app>.instances` para un sitio. Un `0` o
-un valor por encima del techo falla el arranque, nunca se recorta. La selección
-es *least-busy* con desempate round-robin, `describe()` corre una vez por app y
-el pool es por proceso: varias réplicas siguen necesitando sesiones compartidas
-y un único scheduler. El detalle está en
+El runtime **no expone el tamaño del pool**: no hay `[wasm] instances_per_app`
+ni `[wasm.app_instances]`. El host sirve una instancia por app (dos si declara
+`doc_events`/`patch`, porque el hook reentra en la app) y la selección es
+*least-busy* con desempate round-robin. Para más concurrencia se escala el
+proceso con réplicas, que siguen necesitando sesiones compartidas y un único
+scheduler. `site_config.json` ignora un `plugins.<app>.instances` heredado. El
+detalle está en
 [asincronía e hilos](/apps/async-y-hilos/#pool-de-instancias-por-app).
 
 Una app que declara `doc_events` o `patch` en `hooks.json` tiene un **mínimo de

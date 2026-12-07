@@ -196,7 +196,7 @@ docker compose run --rm --workdir /workspace/bench \
 ```
 
 `doctor` valida toolchain, layout del bench o de la app, configuración, matriz de
-features, presupuestos WASM, stack del worker, base de datos (incluido el aviso
+features, política de recursos WASM, stack del worker, base de datos (incluido el aviso
 de SQLite multi-escritor), Redis, secretos, migraciones, target wasm y, dentro
 de una app, que `wit/ferris.wit` coincide con la versión del host. Un fallo
 crítico devuelve código distinto de cero, así que sirve en CI.
