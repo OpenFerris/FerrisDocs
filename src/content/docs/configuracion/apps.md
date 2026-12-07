@@ -339,12 +339,15 @@ esa app si falla o se cuelga.
 
 ### Límites y superficies fuera de esta fase
 
-Los streams con fds (`streams.send/connect/listen`, `udp_*`, `raw_*`, `dns_*`)
-quedan fuera de esta fase; los métodos y rutas HTTP/consulta sí están
-cubiertos. Los hooks de proceso y la UI específica de proceso (páginas,
-dashboards, widgets publicados por el worker) no están prometidos en esta
-versión: la app sigue publicando su descriptor y el host monta lo declarado,
-pero no se garantiza el ciclo de proceso para hooks ni vistas avanzadas.
+Las rutas `%stream` **WebSocket** de proceso están cubiertas: el host abre el
+stream, reenvía chunks a `handle-stream` y cierra con `handle-stream-event`; los
+datagramas también se tunelan. Quedan fuera los conectores salientes con fds
+(`streams.send/connect/listen`) y `udp_*`/`raw_*`/`dns_*` por RPC.
+
+Los hooks de proceso se instalan para los `DocType` que la app registra en su
+módulo. La UI avanzada publicada por el worker (páginas, dashboards, widgets)
+no se proyecta aún por RPC: el host mantiene la proyección metadata-only del
+componente para temas/workspaces/config/assets.
 
 ### Requisitos operativos
 
