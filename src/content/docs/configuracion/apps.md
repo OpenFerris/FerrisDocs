@@ -301,6 +301,63 @@ guest vuelve a entrar en la app. El arranque sube el suelo automáticamente y no
 baja un override mayor. Si un handler reentrante no encuentra una instancia
 libre, la petición responde `503 plugin-busy` en vez de esperar al store ocupado.
 
+## Aislamiento por proceso
+
+Una app puede correr en su propio proceso POSIX en vez de dentro del proceso del
+servidor:
+
+```toml
+[wasm.apps.facturacion]
+isolation = "process"
+# opcionales: nice, call_timeout_ms, cgroup_root, sandbox
+```
+
+El host sigue siendo el dueño de la base de datos, la red y los permisos: el
+worker carga el componente y atiende `describe`/`handle-request`, pero cada
+import (`data`, `http`, `config`, `cache`, `schema`, `scheduler`, `process`,
+`pki`, …) viaja por un socket Unix al `RealHostApi` del host con el usuario del
+request. El servidor registra los métodos en `/api/method/<name>` y monta las
+rutas declaradas con su auth (`none`/`session`/`capability`), reutilizando las
+capas de sesión, CSRF e identidad.
+
+- `nice` baja la prioridad del worker; el host conserva la suya.
+- `call_timeout_ms` es el watchdog de liveness: una llamada que no contesta
+  mata y reinicia solo esa app.
+- `cgroup_root` crea un cgroup v2 por app (`cpu.weight`, `memory.max`, …).
+- `sandbox = true` envuelve el worker con `bwrap` (rootfs de solo lectura,
+  `/world` rw, sin red).
+
+### Autorización y supervisor
+
+El worker recibe el usuario del request y llama al `RealHostApi` del host por
+RPC; sus DocTypes y metadatos se aplican a la base del host al arrancar. Las
+rutas declaradas se montan con su auth (`none`/`session`/`capability`) y las
+capas de sesión, CSRF e identidad son las del host, no las del worker. El
+supervisor es `ferris-appd`, resuelto junto al binario actual o por
+`FERRIS_APPD_BIN`; arranca un proceso por app con cola FIFO y reinicia solo
+esa app si falla o se cuelga.
+
+### Límites y superficies fuera de esta fase
+
+Los streams con fds (`streams.send/connect/listen`, `udp_*`, `raw_*`, `dns_*`)
+quedan fuera de esta fase; los métodos y rutas HTTP/consulta sí están
+cubiertos. Los hooks de proceso y la UI específica de proceso (páginas,
+dashboards, widgets publicados por el worker) no están prometidos en esta
+versión: la app sigue publicando su descriptor y el host monta lo declarado,
+pero no se garantiza el ciclo de proceso para hooks ni vistas avanzadas.
+
+### Requisitos operativos
+
+- `ferris-appd` debe resolverse (junto al ejecutable actual o mediante
+  `FERRIS_APPD_BIN`); si no, el arranque falla cuando hay apps de proceso.
+- `sandbox = true` exige `bwrap` en `PATH`; sin él el supervisor cae a
+  `Sandbox::None` (aviso).
+- `cgroup_root` debe existir y ser escribible; si no, se desactivan los
+  cgroups (aviso).
+- `ferris dev` y `ferris run` no arrancan apps de proceso: usan `ferris serve`
+  o `isolation = "in-process"` para desarrollo.
+- `ferris doctor` reporta estos requisitos junto al resto de checks.
+
 ## Arranque y diagnóstico
 
 El orden importa: el CLI construye el `PluginStore` **antes** de `Server::run`,
