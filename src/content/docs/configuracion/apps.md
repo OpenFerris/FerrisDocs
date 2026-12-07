@@ -352,8 +352,11 @@ módulo. La UI se mantiene con la proyección metadata-only del componente
 publica el worker no se proyectan aún por RPC.
 
 `ferris dev` arranca la app de proceso en su worker y mantiene el store solo
-como metadata/UI; el hot reload del worker no está soportado: hay que reiniciar
-`ferris dev` para recargar el componente.
+como metadata/UI. Al cambiar el componente, el watcher reconstruye, recarga la
+metadata/UI y arranca un worker nuevo, sustituyendo la cola de la app sin
+reiniciar el host. Los métodos o rutas que solo declare el componente nuevo
+siguen necesitando un reinicio de `ferris dev`, porque la tabla del router se
+construye una vez al arrancar.
 
 ### Requisitos operativos
 
