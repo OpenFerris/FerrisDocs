@@ -341,13 +341,19 @@ esa app si falla o se cuelga.
 
 Las rutas `%stream` **WebSocket** de proceso están cubiertas: el host abre el
 stream, reenvía chunks a `handle-stream` y cierra con `handle-stream-event`; los
-datagramas también se tunelan. Quedan fuera los conectores salientes con fds
-(`streams.send/connect/listen`) y `udp_*`/`raw_*`/`dns_*` por RPC.
+datagramas también se tunelan. Los conectores salientes
+(`streams.connect/listen/send/close`, `udp_*`, `raw_*`, `dns_*`) se reenvían por
+RPC al `RealHostApi` del host, y el transporte del host entrega los chunks al
+worker de la app.
 
 Los hooks de proceso se instalan para los `DocType` que la app registra en su
-módulo. La UI avanzada publicada por el worker (páginas, dashboards, widgets)
-no se proyecta aún por RPC: el host mantiene la proyección metadata-only del
-componente para temas/workspaces/config/assets.
+módulo. La UI se mantiene con la proyección metadata-only del componente
+(temas/workspaces/config/assets); las páginas/dashboards/widgets que solo
+publica el worker no se proyectan aún por RPC.
+
+`ferris dev` arranca la app de proceso en su worker y mantiene el store solo
+como metadata/UI; el hot reload del worker no está soportado: hay que reiniciar
+`ferris dev` para recargar el componente.
 
 ### Requisitos operativos
 
