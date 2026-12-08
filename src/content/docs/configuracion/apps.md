@@ -287,45 +287,48 @@ kiosco = 8444
 ## Pool de instancias
 
 El runtime **no expone el tamaño del pool**: no hay `[wasm] instances_per_app`
-ni `[wasm.app_instances]`. El host sirve una instancia por app (dos si declara
-`doc_events`/`patch`, porque el hook reentra en la app) y la selección es
-*least-busy* con desempate round-robin. Para más concurrencia se escala el
-proceso con réplicas, que siguen necesitando sesiones compartidas y un único
-scheduler. `site_config.json` ignora un `plugins.<app>.instances` heredado. El
-detalle está en
-[asincronía e hilos](/apps/async-y-hilos/#pool-de-instancias-por-app).
+ni `[wasm.app_instances]`. El store del host conserva una instancia por app
+**solo** para su proyección de metadata/UI; las apps cuyo descriptor o mundo
+declara handlers no se ejecutan ahí, sino en `ferris-appd`, y las apps
+solo-metadata se liberan. El suelo automático de dos instancias para
+`doc_events` ya no se aplica, porque esos eventos los ejecuta el worker. Para
+más concurrencia se escala el proceso con réplicas, que siguen necesitando
+sesiones compartidas y un único scheduler. `site_config.json` ignora un
+`plugins.<app>.instances` heredado.
 
-Una app que declara `doc_events` o `patch` en `hooks.json` tiene un **mínimo de
-dos instancias**: un handler disparado por una escritura nacida en su propio
-guest vuelve a entrar en la app. El arranque sube el suelo automáticamente y no
-baja un override mayor. Si un handler reentrante no encuentra una instancia
-libre, la petición responde `503 plugin-busy` en vez de esperar al store ocupado.
+## Aislamiento por proceso (automático)
 
-## Aislamiento por proceso
+El host decide si una app necesita su propio proceso POSIX. **No hay que
+configurarlo**:
 
-Una app puede correr en su propio proceso POSIX en vez de dentro del proceso del
-servidor:
+- Una app que declara **handlers** — rutas, métodos, assets, widgets,
+  dashboards, website, un listener TLS, o `hooks.json`/DocTypes virtuales en su
+  mundo — corre en `ferris-appd`.
+- Una app que solo declara **metadata o fixtures** — temas, carpetas,
+  workspaces, form views, config, locales, DocTypes normales, fixtures, informes,
+  print formats — se proyecta desde `describe()` y se libera: no arranca
+  `ferris-appd` y no conserva una instancia viva.
+
+El host conserva la base de datos, la red y los permisos: el worker carga el
+componente y atiende `describe`/`handle-request`, pero cada import (`data`,
+`http`, `config`, `cache`, `schema`, `scheduler`, `process`, `pki`, …) viaja por
+un socket Unix al `RealHostApi` del host con el usuario del request. El servidor
+registra los métodos en `/api/method/<name>` y monta las rutas declaradas con su
+auth (`none`/`session`/`capability`), reutilizando las capas de sesión, CSRF e
+identidad.
+
+`[wasm.apps.<app>]` ya no selecciona el modo; solo afina el supervisor de las
+apps que el host detecta como handler:
 
 ```toml
 [wasm.apps.facturacion]
-isolation = "process"
-# opcionales: nice, call_timeout_ms, cgroup_root, sandbox
+# opcionales: nice, call_timeout_ms, cgroup_root
 ```
-
-El host sigue siendo el dueño de la base de datos, la red y los permisos: el
-worker carga el componente y atiende `describe`/`handle-request`, pero cada
-import (`data`, `http`, `config`, `cache`, `schema`, `scheduler`, `process`,
-`pki`, …) viaja por un socket Unix al `RealHostApi` del host con el usuario del
-request. El servidor registra los métodos en `/api/method/<name>` y monta las
-rutas declaradas con su auth (`none`/`session`/`capability`), reutilizando las
-capas de sesión, CSRF e identidad.
 
 - `nice` baja la prioridad del worker; el host conserva la suya.
 - `call_timeout_ms` es el watchdog de liveness: una llamada que no contesta
   mata y reinicia solo esa app.
 - `cgroup_root` crea un cgroup v2 por app (`cpu.weight`, `memory.max`, …).
-- `sandbox = true` envuelve el worker con `bwrap` (rootfs de solo lectura,
-  `/world` rw, sin red).
 
 ### Autorización y supervisor
 
@@ -365,13 +368,12 @@ construye una vez al arrancar.
 ### Requisitos operativos
 
 - `ferris-appd` debe resolverse (junto al ejecutable actual o mediante
-  `FERRIS_APPD_BIN`); si no, el arranque falla cuando hay apps de proceso.
-- `sandbox = true` exige `bwrap` en `PATH`; sin él el supervisor cae a
-  `Sandbox::None` (aviso).
+  `FERRIS_APPD_BIN`); si no, el arranque falla cuando hay apps con handlers.
+  `make build` compila ambos binarios.
 - `cgroup_root` debe existir y ser escribible; si no, se desactivan los
   cgroups (aviso).
-- `ferris dev` y `ferris run` no arrancan apps de proceso: usan `ferris serve`
-  o `isolation = "in-process"` para desarrollo.
+- `ferris dev`, `ferris run` y `ferris serve` arrancan las apps con handlers en
+  su worker; no hay que cambiar de comando para desarrollo.
 - `ferris doctor` reporta estos requisitos junto al resto de checks.
 
 ## Arranque y diagnóstico

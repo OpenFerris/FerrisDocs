@@ -38,8 +38,8 @@ docker compose run --rm ferris /workspace/target/release/ferris-appd --help
 
 El paquete se llama `ferris-cli`, pero el `[[bin]]` se llama `ferris`; el
 artefacto es `/workspace/target/release/ferris`. `ferris-appd` debe quedar junto
-al anterior (o en `FERRIS_APPD_BIN`): es el proceso que hospeda una app con
-`isolation = "process"`.
+al anterior (o en `FERRIS_APPD_BIN`): es el proceso que hospeda las apps cuyos
+handlers detecta el host.
 
 ## Proyecto y directorio de trabajo
 

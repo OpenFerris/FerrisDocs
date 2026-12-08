@@ -73,7 +73,7 @@ make build
 ```
 
 Construye, en este orden, los dos wasm, el bundle de Vite y los binarios
-`ferris` y `ferris-appd` (el segundo hospeda apps con `isolation = "process"`).
+`ferris` y `ferris-appd` (el segundo hospeda las apps con handlers).
 Falla si no hay `cargo`, `bun` o `wasm-bindgen`, en vez de producir un
 `index.html` que no puede arrancar.
 
