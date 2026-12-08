@@ -223,8 +223,10 @@ acaba en dead-letter. No se descarta en silencio.
 El runtime es **unbounded**: no hay deadline de epoch por llamada ni presupuestos
 en `[wasm]`. Una app puede usar la CPU que necesite; el proceso es la unidad de
 fallo y el supervisor externo (systemd/k8s/cgroup) pone el techo real. La única
-clave de `[wasm]` es `backtraces` (diagnóstico). No hay perfil de presupuestos
-configurable.
+clave de `[wasm]` es `backtraces` (diagnóstico): además de activar las trazas,
+hace que `ferris dev`/`ferris build --profile dev` conserven el DWARF del
+componente. Sin esa clave el build dev lo elimina. No hay perfil de
+presupuestos configurable.
 
 Un `handle-job` no se corta por un presupuesto del host; el `Job.timeout` sigue
 siendo el plazo de la cola. El techo
