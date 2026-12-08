@@ -301,9 +301,10 @@ sesiones compartidas y un único scheduler. `site_config.json` ignora un
 El host decide si una app necesita su propio proceso POSIX. **No hay que
 configurarlo**:
 
-- Una app que declara **handlers** — rutas, métodos, assets, widgets,
-  dashboards, website, un listener TLS, o `hooks.json`/DocTypes virtuales en su
-  mundo — corre en `ferris-appd`.
+- Una app que declara **handlers** — rutas, métodos, widgets, dashboards,
+  website, un listener TLS, o `hooks.json`/DocTypes virtuales en su mundo —
+  corre en `ferris-appd`. Los `assets/*` declarados son ficheros estáticos y no
+  arrancan un worker; solo un asset dinámico servido por `ui-asset` lo necesita.
 - Una app que solo declara **metadata o fixtures** — temas, carpetas,
   workspaces, form views, config, locales, DocTypes normales, fixtures, informes,
   print formats — se proyecta desde `describe()` y se libera: no arranca
