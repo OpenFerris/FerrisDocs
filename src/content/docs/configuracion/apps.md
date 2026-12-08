@@ -287,13 +287,14 @@ kiosco = 8444
 ## Pool de instancias
 
 El runtime **no expone el tamaño del pool**: no hay `[wasm] instances_per_app`
-ni `[wasm.app_instances]`. El store del host conserva una instancia por app
-**solo** para su proyección de metadata/UI; las apps cuyo descriptor o mundo
-declara handlers no se ejecutan ahí, sino en `ferris-appd`, y las apps
-solo-metadata se liberan. El suelo automático de dos instancias para
-`doc_events` ya no se aplica, porque esos eventos los ejecuta el worker. Para
-más concurrencia se escala el proceso con réplicas, que siguen necesitando
-sesiones compartidas y un único scheduler. `site_config.json` ignora un
+ni `[wasm.app_instances]`. El store del host **no conserva instancias en reposo**: una app solo-metadata se
+proyecta y se libera; una app con handlers ejecuta en `ferris-appd` y el host
+suelta también su copia de metadata/UI en cuanto arranca el worker. La única
+excepción son los DocTypes/campos virtuales, que necesitan un proveedor vivo.
+El suelo automático de dos instancias para `doc_events` ya no se aplica, porque
+esos eventos los ejecuta el worker. Para más concurrencia se escala el proceso
+con réplicas, que siguen necesitando sesiones compartidas y un único
+scheduler. `site_config.json` ignora un
 `plugins.<app>.instances` heredado.
 
 ## Aislamiento por proceso (automático)
@@ -350,14 +351,18 @@ datagramas también se tunelan. Los conectores salientes
 RPC al `RealHostApi` del host, y el transporte del host entrega los chunks al
 worker de la app.
 
+La UI de una app de proceso no viaja por la copia del host: `ui-asset`,
+`ui-widget` y `handle-job` se piden por RPC al worker. Los `assets/*` que son
+ficheros se sirven estáticamente; los embebidos/dinámicos los devuelve el
+worker.
+
 Los hooks de proceso se instalan para los `DocType` que la app registra en su
 módulo. Una escritura `EmitEvents` hecha **por la propia app** no reentrega sus
 eventos de documento al worker: el worker está dentro de la llamada y el host
 omite el evento reentrante con un aviso, en vez de encolarlo detrás y bloquear
 ambos lados. Las escrituras que origina el host (Desk, API, otro worker) sí
-llegan al worker. La UI se mantiene con la proyección metadata-only del componente
-(temas/workspaces/config/assets); las páginas/dashboards/widgets que solo
-publica el worker no se proyectan aún por RPC.
+llegan al worker. La metadata/UI declarada (temas, workspaces, config) se proyecta antes de
+soltar la instancia; los assets, widgets y jobs se piden al worker por RPC.
 
 `ferris dev` arranca la app de proceso en su worker y mantiene el store solo
 como metadata/UI. Al cambiar el componente, el watcher reconstruye, recarga la
