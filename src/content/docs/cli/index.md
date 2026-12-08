@@ -26,15 +26,20 @@ docker compose run --rm ferris cargo run -p ferris-cli -- --version
 docker compose run --rm ferris cargo run -p ferris-cli -- info
 ```
 
-Para repetir comandos sin recompilar, construye el binario una vez:
+Para repetir comandos sin recompilar, construye el producto una vez. `make
+build` compila el Desk, `ferris` y `ferris-appd`; `make bin` compila solo los
+dos binarios:
 
 ```bash
-docker compose run --rm ferris cargo build -p ferris-cli --release
+docker compose run --rm ferris make PROFILE=release bin
 docker compose run --rm ferris /workspace/target/release/ferris --version
+docker compose run --rm ferris /workspace/target/release/ferris-appd --help
 ```
 
 El paquete se llama `ferris-cli`, pero el `[[bin]]` se llama `ferris`; el
-artefacto es `/workspace/target/release/ferris`.
+artefacto es `/workspace/target/release/ferris`. `ferris-appd` debe quedar junto
+al anterior (o en `FERRIS_APPD_BIN`): es el proceso que hospeda una app con
+`isolation = "process"`.
 
 ## Proyecto y directorio de trabajo
 

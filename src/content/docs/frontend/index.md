@@ -99,11 +99,12 @@ bun run build              # typecheck + vite build -> dist/
 bun scripts/i18n-audit.mjs # paridad en/es y claves presentes
 ```
 
-Para el producto completo —los dos `.wasm`, la SPA y el binario que la sirve—
-hay un script en la raíz del repositorio:
+Para el producto completo —los dos `.wasm`, la SPA y los binarios que la
+sirven— hay una entrada única en la raíz del repositorio:
 
 ```bash
-sh ./build                 # necesita cargo, bun y wasm-bindgen en el contenedor
+make build                 # cargo, bun y wasm-bindgen del contenedor
+make desk                  # solo los wasm + la SPA
 ```
 
 Los artefactos wasm se generan aparte con

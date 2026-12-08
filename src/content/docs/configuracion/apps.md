@@ -347,7 +347,11 @@ RPC al `RealHostApi` del host, y el transporte del host entrega los chunks al
 worker de la app.
 
 Los hooks de proceso se instalan para los `DocType` que la app registra en su
-módulo. La UI se mantiene con la proyección metadata-only del componente
+módulo. Una escritura `EmitEvents` hecha **por la propia app** no reentrega sus
+eventos de documento al worker: el worker está dentro de la llamada y el host
+omite el evento reentrante con un aviso, en vez de encolarlo detrás y bloquear
+ambos lados. Las escrituras que origina el host (Desk, API, otro worker) sí
+llegan al worker. La UI se mantiene con la proyección metadata-only del componente
 (temas/workspaces/config/assets); las páginas/dashboards/widgets que solo
 publica el worker no se proyectan aún por RPC.
 

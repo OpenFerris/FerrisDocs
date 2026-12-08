@@ -157,14 +157,18 @@ El servidor se compila desde el workspace, no desde la app:
 # 1) Los wasm del núcleo y el bundle de la SPA (Bun + Vite)
 sh ferris-desk-web/scripts/build-wasm.sh
 (cd ferris-desk-web && bun install --frozen-lockfile && bun run build)
-# 2) El binario que lo sirve
+# 2) El binario que lo sirve y el worker de proceso
 cargo build -p ferris-cli --release --features full
+cargo build -p ferris-appd --release
 # o una build mínima coherente con [features]
 cargo build -p ferris-cli --release --no-default-features --features api,web
 ```
 
-`sh ./build` encadena los tres pasos (wasm, SPA y binario) en la raíz del
-repositorio. El despliegue lleva el bundle junto al binario: copia
+`make PROFILE=release build` encadena los tres pasos (wasm, SPA y los dos
+binarios) en la raíz del repositorio. `ferris-appd` debe viajar junto a
+`ferris` (o resolverse por `FERRIS_APPD_BIN`): sin él, `ferris serve`/`run`/`dev`
+falla al arrancar una app aislada en proceso. El despliegue lleva el bundle
+junto al binario: copia
 `ferris-desk-web/dist` a `./desk` (o apunta `FERRIS_DESK_DIR` a él). Sin bundle
 el API sigue sirviendo, pero el Desk no tiene `index.html`; el arranque lo avisa.
 
