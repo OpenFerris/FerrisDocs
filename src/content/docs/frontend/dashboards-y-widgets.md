@@ -18,17 +18,36 @@ ve es lo que la siguiente carga reproduce.
 
 | Constante | Valor |
 |---|---|
-| `COLUMN` | 12 columnas |
-| `CELL_HEIGHT_PX` | 72 px por fila |
+| `COLUMN` | 48 columnas fijas |
+| `DECLARED_COLUMNS` | 12 columnas: la unidad en la que declaran las apps |
+| `GRID_SCALE` | 4 subceldas por columna declarada |
+| `MAX_COLUMNS` | 48 columnas |
 | `MAX_ROWS` | 64 filas |
-| Tamaño por tipo | `stat` → 3 columnas, `table` → 12, el resto 6 |
+| Celda | cuadrada: el alto de fila es igual al ancho de columna |
+| Tamaño por tipo | `stat` → 12 celdas, `table` → 48, el resto 24 |
+
+La rejilla es **fija**: siempre 48 columnas de celdas cuadradas, y el tamaño de
+la celda se deriva del ancho del tablero (`(ancho - huecos) / 48`). Ya no se
+configuran columnas, separación ni alto de fila: el tablero se adapta a la
+pantalla y los widgets se adaptan a la rejilla, nunca al revés.
+
+Las apps y el catálogo del host siguen **declarando** sus tamaños en la unidad
+histórica de 12 columnas (12 = ancho completo). `GridSize::resolve` los escala
+por `GRID_SCALE` (×4) antes de recortarlos a la rejilla de 48, así que un widget
+conserva sus proporciones sin que cada app tenga que redeclararse.
+
+El tablero **nunca hace scroll ni crece más que su caja**: las filas visibles son
+las que caben en el alto disponible a ese tamaño de celda. Por eso el arrastre,
+la esquina de redimensionado y los botones de desplazamiento se limitan a esas
+filas: no se puede colocar un widget por debajo del pliegue. Una fila guardada
+fuera de la pantalla se sube para que su borde inferior siga a la vista.
 
 El tamaño de una referencia se resuelve contra el catálogo (`resolveSizing`): el
 builder nunca deja encoger por debajo de `min`. `normalize` rellena huecos,
 recorta y recoloca solapes, y `placementOf` traduce una instancia a su caja. La
-caja se escribe como estilo inline con geometría —la excepción a "nunca
-`style=`"—, porque "empieza en la columna 3 y mide 4×2" no es una clase que
-Tailwind pueda purgar.
+caja se escribe como estilo inline con geometría en píxeles —la excepción a
+"nunca `style=`"—, porque "empieza en la columna 3 y mide 4×2" no es una clase
+que Tailwind pueda purgar.
 
 ## Layout efectivo: por app o por documento
 
@@ -77,9 +96,13 @@ elemento desnudo, sin padding ni superficie añadidos por el host.
 - Los mismos movimientos están disponibles con el teclado (← / → y el menú), así
   que organizar no exige arrastrar.
 - `WidgetPalette` lista el catálogo agrupado por `category`; `WidgetSettings`
-  edita título, subtítulo, tamaño y parámetros; `BoardSettings` edita la
-  geometría y la superficie del tablero con un borrador en vivo: "Cancelar"
-  cierra sin tocar lo guardado.
+  separa el editor en pestañas —**Diseño**, **Parámetros** y
+  **Personalización**— y, junto a la hoja, monta el **widget real** con el
+  título, los parámetros y el estilo del borrador. El tamaño no se escribe: se
+  ajusta arrastrando la esquina o los botones del tablero.
+- `BoardSettings` edita solo la superficie del tablero (fondo y título a pantalla
+  completa) con una vista previa de los widgets reales; "Cancelar" cierra sin
+  tocar lo guardado.
 - Pantalla completa es un modo de la visita, no parte del estilo: no se persiste.
 
 ## Cómo se monta un widget
