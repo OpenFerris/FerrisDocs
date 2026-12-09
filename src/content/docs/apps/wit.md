@@ -346,7 +346,8 @@ función WIT nueva. Declara el DocType con `"is_virtual": true` (o el campo con
 | Ruta reservada | Cuándo la llama el host |
 |---|---|
 | `virtual-call` | cada `list`/`get`/`count`/`create`/`update`/`delete` del DocType virtual |
-| `virtual-field` | cada lectura del campo virtual de `(doctype, field)` |
+| `virtual-field` | cada lectura de detalle del campo virtual de `(doctype, field)` |
+| `virtual-fields` | cada página de una lista: varios campos y documentos en una sola llamada |
 | `app-install` | tras copiar el world en `ferris app install` / `ferris site install-app` |
 | `app-migrate` | en `ferris migrate` / `ferris site migrate` |
 | `app-uninstall` | antes de `ferris app remove` / `ferris site uninstall-app` (best effort) |
@@ -357,8 +358,11 @@ con `{"app","from_version","to_version"}`; un estado que no sea `2xx` hace falla
 install/migrate, mientras que uninstall solo lo registra. Corren como
 `site-operator`, no como el principal de servicio de la app.
 
-El host registra el proveedor al cablear la app y rechaza un `route-id` que
-declare esos nombres. `count` debe ser el total real ignorando `limit`/`offset`;
+El batch `virtual-fields` recibe `{"doctype","fields","docs"}` y devuelve un array
+de objetos, uno por documento, con los campos pedidos. Un `404` significa que la
+app solo implementa `virtual-field`; el host sigue funcionando con una llamada por
+campo. El host registra los proveedores al cablear la app y rechaza un `route-id`
+que declare esos nombres. `count` debe ser el total real ignorando `limit`/`offset`;
 si no, la lista paginada mentiría en `total`. El detalle está en
 [DocTypes virtuales](/conceptos/doctypes-virtuales/) y
 [Campos virtuales](/conceptos/campos-virtuales/).
@@ -463,7 +467,7 @@ explican en [capacidades](/apps/capacidades/).
 - **Ningún éxito inventado.** Si una superficie no está compilada en el host, la
   llamada falla con la variante `unsupported` (o `unimplemented`).
 - **Los nombres reservados son contrato.** Los route ids `plugins`, `api`,
-  `virtual-call`, `virtual-field`, `app-install`, `app-migrate`,
+  `virtual-call`, `virtual-field`, `virtual-fields`, `app-install`, `app-migrate`,
   `app-uninstall` y `method:<name>` no los eliges tú; los asigna el host.
 
 ## Cómo leer el contrato de tu propio binario
