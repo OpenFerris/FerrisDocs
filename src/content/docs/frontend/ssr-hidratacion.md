@@ -66,15 +66,16 @@ la SPA no lo necesita**: sin `.wasm`, `bun run typecheck`, `bun run test` y
 `bun run build` pasan igual, y la página muestra la pantalla de "motor no
 construido" con los comandos exactos para generarlo.
 
-Para el producto completo hay un script en la raíz del repositorio:
+Para el producto completo hay una entrada única en la raíz del repositorio:
 
 ```bash
-sh ./build
+make build
 ```
 
-Construye, en este orden, los dos wasm, el bundle de Vite y el binario `ferris`
-(que sirve ambos). Falla si no hay `cargo`, `bun` o `wasm-bindgen`, en vez de
-producir un `index.html` que no puede arrancar.
+Construye, en este orden, los dos wasm, el bundle de Vite y los binarios
+`ferris` y `ferris-appd` (el segundo hospeda las apps con handlers).
+Falla si no hay `cargo`, `bun` o `wasm-bindgen`, en vez de producir un
+`index.html` que no puede arrancar.
 
 ## Cómo resuelve el servidor el bundle
 

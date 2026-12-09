@@ -172,11 +172,12 @@ hasta `8 × núcleos` arenas de 64 MiB; la memoria liberada se queda en ellas y 
 Con el límite, el mismo proceso se queda en ~50 MiB. Un `MALLOC_ARENA_MAX`
 explícito sigue ganando si el operador quiere más paralelismo de asignación.
 
-La memoria del guest es independiente: el pool por defecto tiene **una**
-instancia (dos si la app declara `doc_events`/`patch`) y cada una tiene su techo
-`[wasm] max_memory_bytes` (64 MiB por defecto). En debug, compilar o recargar un
-componente wasm grande puede disparar el pico de Cranelift; el cache de
-compilación de wasmtime evita repetirlo en el siguiente arranque.
+La memoria del guest es independiente y **no tiene techo del framework**: el
+runtime no instala `StoreLimits`, así que una app puede crecer hasta donde
+llegue la máquina. El proceso es la unidad de fallo: si el guest agota la RAM,
+el cgroup/systemd mata y reinicia el servidor entero. En debug, compilar o
+recargar un componente wasm grande puede disparar el pico de Cranelift; el cache
+de compilación de wasmtime evita repetirlo en el siguiente arranque.
 
 ## Workers y scheduler
 

@@ -37,7 +37,10 @@ ferris dev [--app NAME] [--site NAME] [--host HOST] [--port PORT] [--open]
    resolución completa —declaración, pin del toolchain, artefacto existente y
    defecto— está en [`ferris build`](/cli/build-y-deploy/). El scaffold fija
    `[profile.dev] opt-level = 1`, así que el perfil de desarrollo compila con
-   una optimización mínima.
+   una optimización mínima. `ferris dev` añade `CARGO_PROFILE_DEV_DEBUG=0`:
+   el componente dev no lleva DWARF salvo que `[wasm] backtraces = true`. Es la
+   diferencia entre un wasm de ~42 MB y uno de ~9 MB en una app grande, y el
+   host y el worker retienen menos memoria.
 3. Asegura el bundle SPA (`ferris-desk-web/dist`). Si falta, intenta generar los
    artefactos wasm (`scripts/build-wasm.sh`) y lo construye con Bun
    (`bun install --frozen-lockfile` y `bun run build`); el servidor lo sirve en
@@ -83,6 +86,13 @@ FERRIS_API=http://127.0.0.1:8000 bun run dev   # http://127.0.0.1:5173
 puerto. En esa terminal, Vite sirve `/pkg/` desde el `pkg/` del repositorio y
 responde 404 si los artefactos wasm no están construidos. El build de producción
 del bundle es `bun run build` (`typecheck` + `vite build`).
+
+:::tip Memoria en apps grandes
+El binario `ferris`/`ferris-appd` en **debug** ocupa bastante código; para un
+servidor de desarrollo de bajo consumo usa un binario **release** (en el repo,
+`make dev-release`). El host libera la instancia de las apps con handlers; el
+worker sigue siendo el dueño de la memoria del guest.
+:::
 
 ## Qué no recarga
 

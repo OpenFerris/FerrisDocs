@@ -9,15 +9,17 @@ del servicio `ferris` de `compose.yaml`, que monta el repositorio en
 `/workspace`. Si aún no tienes la imagen, empieza por
 [instalación](/getting-started/instalacion/).
 
-## 1. Compila la CLI una vez
+## 1. Compila el producto una vez
 
 ```bash
-docker compose run --rm ferris cargo build -p ferris-cli --release
+docker compose run --rm ferris make PROFILE=release build
 ```
 
-El artefacto queda en `/workspace/target/release/ferris`, visible también en el
-host. La CLI no se instala dentro de cada app: se invoca por ruta absoluta desde
-el directorio del bench. La primera compilación tarda varios minutos y usa el
+`make build` compila el Desk SPA, el binario `ferris` y `ferris-appd` (el worker
+de las apps aisladas en proceso). Los artefactos quedan bajo el `target/` del
+checkout (el Makefile imprime las rutas exactas), visibles también en el host.
+La CLI no se instala dentro de cada app: se invoca por ruta absoluta desde el
+directorio del bench. La primera compilación tarda varios minutos y usa el
 toolchain **1.100.0** de la imagen.
 
 ## 2. Inicializa el bench y crea la app
@@ -196,7 +198,7 @@ docker compose run --rm --workdir /workspace/bench \
 ```
 
 `doctor` valida toolchain, layout del bench o de la app, configuración, matriz de
-features, presupuestos WASM, stack del worker, base de datos (incluido el aviso
+features, política de recursos WASM, stack del worker, base de datos (incluido el aviso
 de SQLite multi-escritor), Redis, secretos, migraciones, target wasm y, dentro
 de una app, que `wit/ferris.wit` coincide con la versión del host. Un fallo
 crítico devuelve código distinto de cero, así que sirve en CI.

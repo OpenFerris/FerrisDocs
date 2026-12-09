@@ -286,30 +286,101 @@ kiosco = 8444
 
 ## Pool de instancias
 
-Una app puede servirse desde varias instancias. El tamaño se configura en
-`[wasm]`:
+El runtime **no expone el tamaño del pool**: no hay `[wasm] instances_per_app`
+ni `[wasm.app_instances]`. El store del host **no conserva instancias en reposo**: una app solo-metadata se
+proyecta y se libera; una app con handlers ejecuta en `ferris-appd` y el host
+suelta también su copia de metadata/UI en cuanto arranca el worker. La única
+excepción son los DocTypes/campos virtuales, que necesitan un proveedor vivo.
+El suelo automático de dos instancias para `doc_events` ya no se aplica, porque
+esos eventos los ejecuta el worker. Para más concurrencia se escala el proceso
+con réplicas, que siguen necesitando sesiones compartidas y un único
+scheduler. `site_config.json` ignora un
+`plugins.<app>.instances` heredado.
+
+## Aislamiento por proceso (automático)
+
+El host decide si una app necesita su propio proceso POSIX. **No hay que
+configurarlo**:
+
+- Una app que declara **handlers** — rutas, métodos, widgets, dashboards,
+  website, un listener TLS, o `hooks.json`/DocTypes virtuales en su mundo —
+  corre en `ferris-appd`. Los `assets/*` declarados son ficheros estáticos y no
+  arrancan un worker; solo un asset dinámico servido por `ui-asset` lo necesita.
+- Una app que solo declara **metadata o fixtures** — temas, carpetas,
+  workspaces, form views, config, locales, DocTypes normales, fixtures, informes,
+  print formats — se proyecta desde `describe()` y se libera: no arranca
+  `ferris-appd` y no conserva una instancia viva.
+
+El host conserva la base de datos, la red y los permisos: el worker carga el
+componente y atiende `describe`/`handle-request`, pero cada import (`data`,
+`http`, `config`, `cache`, `schema`, `scheduler`, `process`, `pki`, …) viaja por
+un socket Unix al `RealHostApi` del host con el usuario del request. El servidor
+registra los métodos en `/api/method/<name>` y monta las rutas declaradas con su
+auth (`none`/`session`/`capability`), reutilizando las capas de sesión, CSRF e
+identidad.
+
+`[wasm.apps.<app>]` ya no selecciona el modo; solo afina el supervisor de las
+apps que el host detecta como handler:
 
 ```toml
-[wasm]
-instances_per_app = 1          # por defecto
-max_instances_per_app = 32     # techo del operador
-
-[wasm.app_instances]
-facturacion = 4
+[wasm.apps.facturacion]
+# opcionales: nice, call_timeout_ms, cgroup_root
 ```
 
-`site_config.json` puede fijar `plugins.<app>.instances` para un sitio. Un `0` o
-un valor por encima del techo falla el arranque, nunca se recorta. La selección
-es *least-busy* con desempate round-robin, `describe()` corre una vez por app y
-el pool es por proceso: varias réplicas siguen necesitando sesiones compartidas
-y un único scheduler. El detalle está en
-[asincronía e hilos](/apps/async-y-hilos/#pool-de-instancias-por-app).
+- `nice` baja la prioridad del worker; el host conserva la suya.
+- `call_timeout_ms` es el watchdog de liveness: una llamada que no contesta
+  mata y reinicia solo esa app.
+- `cgroup_root` crea un cgroup v2 por app (`cpu.weight`, `memory.max`, …).
 
-Una app que declara `doc_events` o `patch` en `hooks.json` tiene un **mínimo de
-dos instancias**: un handler disparado por una escritura nacida en su propio
-guest vuelve a entrar en la app. El arranque sube el suelo automáticamente y no
-baja un override mayor. Si un handler reentrante no encuentra una instancia
-libre, la petición responde `503 plugin-busy` en vez de esperar al store ocupado.
+### Autorización y supervisor
+
+El worker recibe el usuario del request y llama al `RealHostApi` del host por
+RPC; sus DocTypes y metadatos se aplican a la base del host al arrancar. Las
+rutas declaradas se montan con su auth (`none`/`session`/`capability`) y las
+capas de sesión, CSRF e identidad son las del host, no las del worker. El
+supervisor es `ferris-appd`, resuelto junto al binario actual o por
+`FERRIS_APPD_BIN`; arranca un proceso por app con cola FIFO y reinicia solo
+esa app si falla o se cuelga.
+
+### Límites y superficies fuera de esta fase
+
+Las rutas `%stream` **WebSocket** de proceso están cubiertas: el host abre el
+stream, reenvía chunks a `handle-stream` y cierra con `handle-stream-event`; los
+datagramas también se tunelan. Los conectores salientes
+(`streams.connect/listen/send/close`, `udp_*`, `raw_*`, `dns_*`) se reenvían por
+RPC al `RealHostApi` del host, y el transporte del host entrega los chunks al
+worker de la app.
+
+La UI de una app de proceso no viaja por la copia del host: `ui-asset`,
+`ui-widget` y `handle-job` se piden por RPC al worker. Los `assets/*` que son
+ficheros se sirven estáticamente; los embebidos/dinámicos los devuelve el
+worker.
+
+Los hooks de proceso se instalan para los `DocType` que la app registra en su
+módulo. Una escritura `EmitEvents` hecha **por la propia app** no reentrega sus
+eventos de documento al worker: el worker está dentro de la llamada y el host
+omite el evento reentrante con un aviso, en vez de encolarlo detrás y bloquear
+ambos lados. Las escrituras que origina el host (Desk, API, otro worker) sí
+llegan al worker. La metadata/UI declarada (temas, workspaces, config) se proyecta antes de
+soltar la instancia; los assets, widgets y jobs se piden al worker por RPC.
+
+`ferris dev` arranca la app de proceso en su worker y mantiene el store solo
+como metadata/UI. Al cambiar el componente, el watcher reconstruye, recarga la
+metadata/UI y arranca un worker nuevo, sustituyendo la cola de la app sin
+reiniciar el host. Los métodos o rutas que solo declare el componente nuevo
+siguen necesitando un reinicio de `ferris dev`, porque la tabla del router se
+construye una vez al arrancar.
+
+### Requisitos operativos
+
+- `ferris-appd` debe resolverse (junto al ejecutable actual o mediante
+  `FERRIS_APPD_BIN`); si no, el arranque falla cuando hay apps con handlers.
+  `make build` compila ambos binarios.
+- `cgroup_root` debe existir y ser escribible; si no, se desactivan los
+  cgroups (aviso).
+- `ferris dev`, `ferris run` y `ferris serve` arrancan las apps con handlers en
+  su worker; no hay que cambiar de comando para desarrollo.
+- `ferris doctor` reporta estos requisitos junto al resto de checks.
 
 ## Arranque y diagnóstico
 

@@ -32,8 +32,10 @@ columnas; solo lo que no es columna queda en Rust.
 ## Rendimiento
 
 - **SQLite**: WAL, `synchronous=NORMAL`, `busy_timeout=30s`, `wal_autocheckpoint`
-  cada 1000 páginas, caché de 16 MiB y `mmap_size=256 MiB`. El pool se limita a
-  **una conexión**: SQLite serializa escritores y una segunda conexión solo
+  cada 1000 páginas, caché de 4 MiB por conexión y `mmap_size=0` (las lecturas
+  van por el page cache del sistema, sin mapear una DB grande dentro del RSS del
+  proceso). El pool se limita a **una conexión**: SQLite serializa escritores y
+  una segunda conexión solo
   provoca esperas de `database is locked`. El límite se aplica aunque
   `max_connections` diga otra cosa (`effective_max_connections`); un fichero, no
   `:memory:`, usa WAL.

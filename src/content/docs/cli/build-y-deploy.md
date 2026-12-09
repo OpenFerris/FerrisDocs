@@ -22,7 +22,10 @@ ferris build [--app NAME] [-p PROFILE] [-o OUT_DIR]
 | `-o`, `--out-dir <DIR>` | ninguno | Copia el componente y los assets del proyecto a ese directorio. |
 
 El scaffold de `ferris new` fija `[profile.dev] opt-level = 1`, así que un build
-`--profile dev` no compila el componente sin optimizar. `ferris build` no cambia
+`--profile dev` no compila el componente sin optimizar. `ferris build` también
+compila el perfil `dev` con `CARGO_PROFILE_DEV_DEBUG=0` (sin DWARF) salvo que
+`[wasm] backtraces = true`; un componente de desarrollo sin símbolos pesa mucho
+menos y el host/worker lo retienen entero. `ferris build` no cambia
 el perfil: usa el que pidas.
 
 El comando resuelve la app y ejecuta:

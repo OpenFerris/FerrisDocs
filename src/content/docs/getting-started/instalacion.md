@@ -166,6 +166,8 @@ del entorno (o de un `.env` local, que está en `.gitignore`):
 ```bash
 printf 'USER_ID=%s\nGROUP_ID=%s\n' "$(id -u)" "$(id -g)" > .env
 docker compose build
+# o, desde la raíz del repositorio, que lee el dueño del checkout:
+make image
 ```
 
 En Docker Desktop (macOS y Windows) la traducción de propietarios la hace el
@@ -174,7 +176,11 @@ propio Docker; los valores por defecto `1000` suelen ser correctos.
 :::caution[No mezcles usuarios]
 Si ejecutas un comando como `root` dentro del contenedor, `target/` y el
 repositorio quedan con ficheros que tu usuario del host no puede sobrescribir.
-Usa siempre el usuario por defecto de la imagen (`ferris`).
+En Podman/Distrobox rootless, `root` dentro del contenedor se mapea a un
+**subuid** (por ejemplo `100000`), no a tu usuario. Usa siempre el usuario por
+defecto de la imagen (`ferris`) o, en `rust_env`, `distrobox enter` /
+`podman exec -u 1000`. El Makefile de Ferris rechaza un UID/GID distinto del
+dueño del checkout.
 :::
 
 ## Sin Docker

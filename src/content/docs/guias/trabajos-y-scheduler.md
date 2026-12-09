@@ -220,19 +220,16 @@ acaba en dead-letter. No se descarta en silencio.
 
 ## Presupuesto por export
 
-Cada llamada al guest tiene un deadline de epoch, y el operador lo fija en
-`[wasm]`:
+El runtime es **unbounded**: no hay deadline de epoch por llamada ni presupuestos
+en `[wasm]`. Una app puede usar la CPU que necesite; el proceso es la unidad de
+fallo y el supervisor externo (systemd/k8s/cgroup) pone el techo real. La única
+clave de `[wasm]` es `backtraces` (diagnóstico): además de activar las trazas,
+hace que `ferris dev`/`ferris build --profile dev` conserven el DWARF del
+componente. Sin esa clave el build dev lo elimina. No hay perfil de
+presupuestos configurable.
 
-```toml
-[wasm]
-http_call_budget_ms = 10000
-job_call_budget_ms = 60000
-describe_budget_ms = 30000
-lifecycle_budget_ms = 60000
-max_job_call_budget_ms = 900000
-```
-
-Un `handle-job` corre como máximo `min(Job.timeout, job_call_budget_ms)`; el techo
+Un `handle-job` no se corta por un presupuesto del host; el `Job.timeout` sigue
+siendo el plazo de la cola. El techo
 del operador siempre manda. Un deadline agotado es el error tipado `timeout`
 (HTTP 504), no un trap genérico, y la política de reintentos del job decide qué
 pasa después. Cada valor tiene su `max_*`; pedir más que el techo falla el boot
@@ -298,7 +295,7 @@ intento 1 → falla → espera backoff → intento 2 → … → max_retries →
 
 | Límite | Valor |
 |---|---|
-| instancias concurrentes por app | `[wasm] instances_per_app` (default 1, techo 32); con `doc_events`/`patch`, mínimo 2 |
+| instancias concurrentes por app | una por app (dos con `doc_events`/`patch`); no configurable |
 | escritor SQLite | una conexión por proceso; API, worker y scheduler en el mismo `ferris serve` |
 | cola | Redis con fallback a la base de datos |
 | cron | expresión cron normalizada por el host |

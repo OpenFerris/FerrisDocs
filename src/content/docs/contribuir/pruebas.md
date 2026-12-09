@@ -11,6 +11,13 @@ comandos, las reglas de un test válido y las comprobaciones que no son parte de
 ## Comandos
 
 ```bash
+# Mismos gates a través del Makefile
+docker compose run --rm ferris make test   # suite completa, en serie
+docker compose run --rm ferris make check  # desk + verticales + crates pesadas
+docker compose run --rm ferris make lint   # fmt + clippy
+docker compose run --rm ferris make ci     # todos los gates, incluido el Desk
+docker compose run --rm ferris make smoke  # flujo de desarrollo completo
+
 # Suite completa: el gate
 docker compose run --rm ferris cargo test --workspace -j 2
 

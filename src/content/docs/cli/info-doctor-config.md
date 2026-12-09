@@ -16,7 +16,7 @@ lo dice, no se cae. Imprime siete secciones:
 | `Version` | Nombre y versión del paquete de la CLI. |
 | `Features` | Conjunto **compilado**, resumen de `[features]`, notas de contradicción y cada *mismatch*. |
 | `Runtime` | `worker_stack_mb` que usará el proceso y un aviso si está por debajo de 16 MiB. |
-| `WASM budgets` | Presupuestos de epoch (`valor/techo`) y el pool (`instances_per_app`). |
+| `WASM resources` | Política `unbounded` (sin cuotas de CPU/memoria) y el switch de backtraces. |
 | `Toolchain` | Salida de `rustc --version` y `cargo --version`, o el motivo por el que no se pudo. |
 | `Project` | `name`, `version` y `description` leídos de `Cargo.toml`; si no hay proyecto, lo dice. |
 | `Dependencies` | Primeras 20 líneas de `cargo tree --depth 1`. |
@@ -49,7 +49,7 @@ Ejecuta diecisiete comprobaciones, en este orden, y devuelve un informe con
 | `WIT version` | sí | `wit/ferris.wit` declara la misma `package ferris:framework@<version>` que enlaza el binario. |
 | `App catalogues` | no | Los `locales/*.toml` de cada app del catálogo parsean y cubren los locales declarados; un fallo solo degrada un idioma. |
 | `Feature matrix` | sí | Lo compilado frente a lo que pide la configuración. |
-| `WASM budgets` | sí | Los presupuestos de epoch `[wasm]`, sus techos y el pool de instancias. |
+| `WASM resources` | sí | La política de recursos (unbounded) y el switch de backtraces. |
 | `Runtime worker stack` | sí | `[runtime] worker_stack_mb` se puede convertir a bytes; por debajo del default de 16 MiB pasa con aviso, por debajo de 2 MiB falla. |
 | `SQLite single writer` | no | Avisa si worker y scheduler comparten SQLite y `database.max_connections` supera el cap de una conexión que el driver aplica. |
 | `Database configuration` | según el caso | SQLite: pasa siempre y es crítico solo si el fichero ya existe. Servidores: crítico si conecta; si no conecta, falla sin ser crítico. |

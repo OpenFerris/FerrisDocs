@@ -140,21 +140,11 @@ El target de Rust está fijado, pero el ecosistema p3 todavía cambia.
 
 ## Pool de instancias por app
 
-Una app no tiene por qué servirse desde una sola instancia. El operador fija el
-tamaño del pool:
-
-```toml
-[wasm]
-instances_per_app = 2          # valor por defecto: 1
-max_instances_per_app = 32     # techo del operador
-
-[wasm.app_instances]
-facturacion = 4                # override por app
-```
-
-En un sitio, `site_config.json` puede fijar `plugins.<app>.instances` y el CLI lo
-traduce al mismo override. Un valor `0`, o por encima del techo, **falla el
-boot**; no se recorta en silencio.
+El runtime **no expone el tamaño del pool**. El host sirve una instancia por app
+(dos si declara `doc_events`/`patch`, porque el hook reentra en la app) y elige
+*least-busy* con desempate round-robin. No hay `[wasm] instances_per_app`,
+`[wasm.app_instances]` ni `plugins.<app>.instances`: la configuración de
+recursos desaparece y la concurrencia se escala con réplicas del proceso.
 
 - La selección es *least-busy* con desempate round-robin.
 - `describe()` corre **una vez por app** y su respuesta se aplica a todas las

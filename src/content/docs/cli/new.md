@@ -189,6 +189,6 @@ ver [asincronía e hilos](/apps/async-y-hilos/).
   aparece en el primer uso.
 - No migra el esquema: eso es `ferris migrate`.
 - No instala dependencias del Desk ni lo compila: el bundle de la SPA es cosa de
-  `ferris dev` o de `sh ./build` (Bun + Vite).
+  `ferris dev` o de `make build` (Bun + Vite).
 - No añade el proyecto a un workspace existente; `[workspace]` lo mantiene
   aislado a propósito.
