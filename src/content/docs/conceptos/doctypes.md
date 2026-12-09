@@ -139,7 +139,7 @@ Un rol que no aparece no tiene ningún derecho: **deny por defecto**. Detalle en
 | `is_child_table` | Solo se embebe en un padre; sin naming rules. El tipo generado expone los accesores de `ChildDocument`. |
 | `is_tree` | Documento con jerarquía (nested set). |
 | `is_virtual` | Sin tabla; las filas las sirve un `VirtualDoctypeProvider`. |
-| `track_changes` | Registra cada escritura en `tab_version`. |
+| `track_changes` | Registra cada escritura en `tab_version`. Ausente equivale a `true`; `false` desactiva el historial salvo en DocTypes `is_submittable`, que siempre se auditan. Ver [Historial y retención](/operaciones/historial-y-retencion/). |
 | `allow_rename` | Sin este flag, `rename` devuelve `RenameNotAllowed`. |
 | `allow_delete` | Señal de UI; el borrado real lo decide el permiso `Delete`. |
 | `read_only` | El Desk no ofrece crear ni editar; el motor sigue sirviendo el documento. |
