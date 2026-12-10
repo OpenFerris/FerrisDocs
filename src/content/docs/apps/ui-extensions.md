@@ -191,8 +191,13 @@ tarjetas de dashboard, en cambio, montan el custom element; no consumen ese HTML
 
 `folder` agrupa iconos en la rejilla del Desk y `workspace` es una sección del
 sidebar. Sus `items` son filas planas con `id` y un `parent` opcional (el grupo
-debe aparecer antes); el host reconstruye el árbol. `icon` es un nombre de Lucide
-o un SVG inline que el Desk sanea, y en un enlace `doctype` gana sobre `href`.
+debe aparecer antes); el host reconstruye el árbol. `icon` es un **id de Lucide
+del catálogo completo** —no una lista cerrada, así que cualquier icono de
+<https://lucide.dev/icons> vale—, un SVG inline o una URL de imagen; el Desk
+resuelve el id directamente y sanea el SVG antes de montarlo. Las carpetas de la
+rejilla y los botones aceptan las tres formas, y el editor de carpetas tiene un
+campo «Icono personalizado» para pegar el id, el SVG o la URL. En un enlace
+`doctype` gana sobre `href`.
 
 ## Assets
 

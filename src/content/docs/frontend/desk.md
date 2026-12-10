@@ -74,6 +74,12 @@ dueña del resto de la barra.
   contienen workspaces, nunca otras carpetas, y el modo "organizar" es un modo
   real: al moverse con el teclado o con los botones ← / → se llega al mismo
   resultado que arrastrando.
+- **La carpeta Ferris** la declara el host (`ferris_folder()` en
+  `ferris_core::workspaces`) y agrupa toda la superficie del framework: System,
+  Data, Desk, File, Users, Build, GEO, Print, Email, Integrations y Website. Su
+  icono es el **logo de Ferris** en SVG inline (el mismo del sitio y del
+  favicon), no un nombre de Lucide. Un icono de carpeta o de workspace acepta un
+  id de Lucide, un `<svg>` en línea (que el Desk sanea) o una URL de imagen.
 - **Una página de workspace** (`/workspace/:name`) es dato, no esquema:
   `GET /api/workspace/{name}` devuelve flags, roles y un objeto `blocks` con las
   claves `links`, `shortcuts`, `charts`, `number_cards`, `quick_lists` y
@@ -107,6 +113,10 @@ tooltips salen de `SidebarMenuButton`.
   de no leídas es **una** señal que consumen el badge de la sidebar, el punto de
   la barra y el título de la pestaña, así que la preferencia de notificaciones de
   escritorio los apaga a la vez.
+- El saludo de bienvenida de un inicio de sesión (con `notify_on_login` activo)
+  es un **toast** efímero, no una notificación: no se escribe en el feed. El
+  servidor lo entrega una sola vez, en el cuerpo del login o en el sondeo de
+  sesión que sigue a un acceso por OAuth.
 
 ## Permisos como affordances
 
