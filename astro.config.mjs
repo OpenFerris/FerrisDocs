@@ -222,6 +222,7 @@ export default defineConfig({
                 { label: 'Producción', slug: 'operaciones/produccion' },
                 { label: 'Seguridad', slug: 'operaciones/seguridad' },
                 { label: 'Observabilidad', slug: 'operaciones/observabilidad' },
+                { label: 'Historial y retención', slug: 'operaciones/historial-y-retencion' },
                 { label: 'Backup y migraciones', slug: 'operaciones/backup-y-migraciones' },
               ],
             },
