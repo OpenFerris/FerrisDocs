@@ -83,7 +83,7 @@ In every case:
 5. you validate with `wasm-tools validate` and `wasm-tools component wit`;
 6. you leave the file in `plugins/<app>.wasm`.
 
-The `0.4.0` contract declares the nine exports **and** the 62 imported functions
+The `0.4.5` contract declares the nine exports **and** the 62 imported functions
 as `async func`: every call to the host is awaited. The `request` and `response`
 bodies are `stream<u8>`; outbound HTTP stays as `list<u8>`. It is not a language
 preference: the world fixes the lift and the types. See

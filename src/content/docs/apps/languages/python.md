@@ -93,7 +93,7 @@ binding exposes.
 A `result` is returned as `Ok(value)` or `Err(variant)`. In `doctype_event` and in
 the exports that return `result<_, error>`, success is `Ok(None)`.
 
-Since the `0.4.0` contract, the nine exports **and** the 62 imported functions are
+Since the `0.4.5` contract, the nine exports **and** the 62 imported functions are
 `async func`: declare the methods as `async def` and await every host call with
 `await`. The `request`/`response` bodies are `stream<u8>`; outbound HTTP stays as
 `list<u8>`.
@@ -138,7 +138,7 @@ wasm-tools validate app.wasm
 wasm-tools component wit app.wasm | head -20
 ```
 
-The `ferris:framework/*@0.4.0` imports and the nine exports must appear, declared
+The `ferris:framework/*@0.4.5` imports and the nine exports must appear, declared
 `async func`.
 
 The contract requires an asynchronous lift in the nine exports and in the 62

@@ -26,9 +26,9 @@ external_url = "https://erp.example.com"
 |---|---|---|---|
 | `host` | string | `"0.0.0.0"` | Bind address of the HTTP/HTTPS listener. |
 | `port` | u16 | `8000` | Listener port. |
-| `workers` | usize | available cores | Accepted in the configuration; today it does not set the Tokio threads. |
-| `request_timeout_secs` | u64 | `60` | Global request timeout; on expiry it responds `504`. |
-| `body_limit_mb` | usize | `50` | Maximum body size, in MiB. |
+| `workers` | usize | available cores | Worker threads of the server's Tokio runtime. `ferris serve` builds the runtime with this value. |
+| `request_timeout_secs` | u64 | `0` | Global request timeout, in seconds. `0` disables the layer; a positive value answers `504` on expiry. |
+| `body_limit_mb` | usize | `0` | Maximum request body, in MiB. `0` leaves the framework's own per-route ceiling in place. |
 | `roles` | array | `["all"]` | Roles the process starts. |
 | `enable_cors` | bool | `false` | Enables the CORS layer. |
 | `cors_origins` | array | `[]` | Explicit origin allowlist. |
@@ -37,9 +37,10 @@ external_url = "https://erp.example.com"
 | `[server.pki]` | table | undefined | Internal CA that signs device CSRs. |
 
 :::note
-`workers` is accepted in the configuration, but `ferris serve` creates the Tokio
-runtime with `new_multi_thread()` without `worker_threads`: the number of threads
-is decided by Tokio, not by this field.
+`request_timeout_secs` and `body_limit_mb` are only wired when they are greater
+than zero (`ferris-server/src/router/build.rs`); the default `0` means "no global
+timeout" and "no extra body cap", not "zero seconds" or "zero bytes". `workers`
+is applied: `ferris serve` passes it to the runtime builder.
 :::
 
 ## Roles

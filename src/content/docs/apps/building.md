@@ -4,15 +4,15 @@ description: Exact commands per toolchain to produce a component of the ferris-a
 ---
 
 The host only accepts a **WebAssembly component** whose world is
-`ferris:framework@0.4.0` / `ferris-app`. A core module, a native binary or a
-component of another world does not instantiate. In the `0.4.0` contract the 62
+`ferris:framework@0.4.5` / `ferris-app`. A core module, a native binary or a
+component of another world does not instantiate. In the `0.4.5` contract the 62
 imported functions and the nine exports are `async func`, and the bodies of the
 app's request and response are `stream<u8>`; outbound HTTP stays as `list<u8>`.
 
 A new app compiles for **`wasm32-wasip3`** (WASI preview 3). An app created before
-`0.4.0` that declares `wasm32-wasip2` in its `.cargo/config.toml` keeps compiling
+`0.4.5` that declares `wasm32-wasip2` in its `.cargo/config.toml` keeps compiling
 on that target: the app's declaration rules. The host links both the selective
-preview 2 and preview 3 surfaces at once, so a component of the `0.4.0` contract
+preview 2 and preview 3 surfaces at once, so a component of the `0.4.5` contract
 can come from either. The p3 surface of `wasmtime-wasi` 49 is experimental and
 incomplete; see [asynchrony and threads](/apps/async-y-hilos/).
 
@@ -175,7 +175,7 @@ wasm-tools component wit mi-app.wasm
 ```
 
 The first checks the component's structure. The second prints its world: it must
-list the `ferris:framework` imports with version `0.4.0` and the nine exports;
+list the `ferris:framework` imports with version `0.4.5` and the nine exports;
 both the nine exports and the 62 imported functions appear declared `async func`,
 and `request.body`/`response.body` as `stream<u8>`. The synthesised world may be
 called `root`; what is validated is not the world's name but the interfaces and
@@ -191,7 +191,7 @@ wasm-tools print mi-app.wasm | head -5
 Before publishing the file:
 
 - [ ] `wasm-tools validate` finishes without error.
-- [ ] `wasm-tools component wit` shows the `ferris:framework/*@0.4.0` imports and
+- [ ] `wasm-tools component wit` shows the `ferris:framework/*@0.4.5` imports and
       the contract's nine exports, all `async`; the 62 imported functions are also
       `async`.
 - [ ] `request.body` and `response.body` are `stream<u8>` in the component's WIT

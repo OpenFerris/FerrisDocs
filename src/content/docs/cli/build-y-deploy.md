@@ -60,7 +60,7 @@ already had; only the app's `customizations/*.json` are copied (or replaced).
 The package is exactly what `ferris site install-app mi-app --site <site>`
 copies.
 
-A new app produces a component of the `ferris:framework@0.4.0` contract for
+A new app produces a component of the `ferris:framework@0.4.5` contract for
 `wasm32-wasip3`; in that contract the nine exports and the 62 imported functions
 are `async func`, and the bodies of `request`/`response` are `stream<u8>`. The
 build converts none of that: if the component declares another contract, the

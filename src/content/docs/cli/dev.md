@@ -8,7 +8,7 @@ when its sources change. It must run in a **bench** or inside an app (with
 `Cargo.toml` and `wit/ferris.wit`); from the bench root you have to name the app
 with `--app`, unless `apps/` contains exactly one.
 
-The scaffold contract is `ferris:framework@0.4.0`: the nine exports and the 62
+The scaffold contract is `ferris:framework@0.4.5`: the nine exports and the 62
 imported functions are `async fn`, the bodies of `request`/`response` are
 `stream<u8>` and the default target is `wasm32-wasip3`. See
 [asynchrony and threads](/apps/async-y-hilos/).

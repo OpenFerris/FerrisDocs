@@ -114,5 +114,5 @@ works, but the pages show the "engine not built" screen instead of data.
 
 ## Versions
 
-Ferris `0.4.0`, SolidJS `2.0`, `@solidjs/router` `2`, Rust `1.100.0` and Bun
+Ferris `0.4.5`, SolidJS `2.0`, `@solidjs/router` `2`, Rust `1.100.0` and Bun
 `1.4.5`. The Rust edition is 2024.

@@ -40,7 +40,7 @@ at the same time. It can also be split by roles: an `api,web` process and anothe
 
 ## Before deploying
 
-1. **Pin the version.** Ferris `0.4.0` is pre-1.0: until `1.0.0` a minor release
+1. **Pin the version.** Ferris `0.4.5` is pre-1.0: until `1.0.0` a minor release
    can change the API or the WIT contract. Pin a tag or a commit; the policy is in
    [Versioning](/referencia/versionado/).
 2. **Choose the features.** `--features full` for everything, or a minimal build

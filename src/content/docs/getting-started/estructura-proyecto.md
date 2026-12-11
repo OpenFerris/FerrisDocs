@@ -87,7 +87,7 @@ framework wraps in a component; an app older than `0.4.0` that declares
 `src/lib.rs` implements the `ferris-app` world. The exports are `describe`,
 `handle_request`, `doctype_event`, `handle_stream`, `handle_stream_event`,
 `handle_datagram`, `handle_job`, `ui_asset` and `ui_widget`, all `async fn` since
-the `0.4.0` contract; the 62 imported functions are `async` too and the
+the `0.4.5` contract; the 62 imported functions are `async` too and the
 `request`/`response` bodies are `stream<u8>`. `describe()` declares capabilities
 and routes; DocTypes live in `doctypes/*.json`. There is no `main` and no direct
 database access.

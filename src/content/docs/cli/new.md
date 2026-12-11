@@ -22,7 +22,7 @@ ferris new <name> [--into DIR] [--standalone]
 `--into` is not the global `--dir`: `--dir` moves the CLI to an existing project,
 `--into` chooses where the new one is born.
 
-The contract it copies is `ferris:framework@0.4.0`: the nine exports and the 62
+The contract it copies is `ferris:framework@0.4.5`: the nine exports and the 62
 imported functions are `async func`, and the bodies of `request`/`response` are
 `stream<u8>`. The Rust scaffold enables `async-spawn` to write the response from
 a child task. See [asynchrony and threads](/apps/async-y-hilos/).
@@ -152,7 +152,7 @@ refuses.
 
 `ferris new` does not rewrite an existing app. An app created before `0.4.0`
 keeps its `target = "wasm32-wasip2"` and its synchronous signatures; to adopt the
-`0.4.0` contract you have to update the WIT, rebuild, adapt the nine exports to
+`0.4.5` contract you have to update the WIT, rebuild, adapt the nine exports to
 `async fn`, await the 62 imported functions and change the bodies to
 `stream<u8>`. The host does not change an app's target on its own.
 

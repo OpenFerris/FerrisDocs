@@ -110,7 +110,7 @@ it talks through effects to `/api`.
 
 **WIT**
 WebAssembly Interface Types: the static contract between the host and a plugin.
-Ferris publishes `ferris:framework@0.4.0` in `ferris-wasm/wit/ferris.wit`, with
+Ferris publishes `ferris:framework@0.4.5` in `ferris-wasm/wit/ferris.wit`, with
 sixteen interfaces: `types`, `data`, `http`, `streams`, `datagrams`, `dns`,
 `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events`,
 `descriptor-ui`, `descriptor-network` and `descriptor`. The `ferris-app` world

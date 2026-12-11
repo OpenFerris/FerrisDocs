@@ -4,13 +4,13 @@ description: "C, C++, C#, Zig and any toolchain of your own: what the component 
 ---
 
 The contract does not require a language. It requires a **component** of the
-`ferris:framework@0.4.0` / `ferris-app` world. If your toolchain produces one, it
+`ferris:framework@0.4.5` / `ferris-app` world. If your toolchain produces one, it
 works.
 
 A new app should target **WASI preview 3** (`wasm32-wasip3`), which is the target
-`ferris new` writes. A component **of the `0.4.0` contract** compiled for preview 2
+`ferris new` writes. A component **of the `0.4.5` contract** compiled for preview 2
 (`wasm32-wasip2`) still loads: the host links the two selective surfaces at once. A
-component compiled against an earlier contract does not link with a `0.4.0` host
+component compiled against an earlier contract does not link with a `0.4.5` host
 even if its target is valid: the bindings have to be regenerated and recompiled.
 The p3 of `wasmtime-wasi` 49 is experimental and incomplete; see
 [asynchrony and threads](/apps/async-y-hilos/).
@@ -155,7 +155,7 @@ wasm-tools component wit mi-app.wasm
 
 Acceptance criteria:
 
-- [ ] the component imports `ferris:framework/*@0.4.0` and exports the functions
+- [ ] the component imports `ferris:framework/*@0.4.5` and exports the functions
       of the `ferris-app` world;
 - [ ] the nine exports and the 62 imported functions are `async`;
 - [ ] `request.body` and `response.body` are `stream<u8>`;

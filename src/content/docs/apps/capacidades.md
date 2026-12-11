@@ -7,7 +7,7 @@ A **capability** is a permission on the app, not on a person. It decides whether
 the app can *call* an import. After that, the host also decides which rows the
 acting user sees. The two checks are independent and both mandatory.
 
-In the `0.4.0` contract every import is `async func`: the calls in the examples
+In the `0.4.5` contract every import is `async func`: the calls in the examples
 (`platform::grants()`, `platform::features()`, …) are awaited in the guest
 (`.await` in Rust).
 

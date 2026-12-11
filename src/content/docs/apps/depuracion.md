@@ -6,16 +6,18 @@ description: Hot reload, useful logs, the failures you will see when loading a c
 ## `ferris dev` and reload
 
 ```bash
-ferris dev --app mi-app          # app reload (default), from the bench root
-ferris dev --hot-reload app      # inside apps/mi-app/
-ferris dev --hot-reload front    # Desk only
-ferris dev --hot-reload both     # both
+ferris dev --app my-app   # from the bench root: builds this app and reloads it
+ferris dev --no-desk      # API + realtime only; no Desk build
 ```
 
-The `app` mode is meant for the Ferris scaffold: it recompiles the component and
-**replaces** the loaded instance, calling `describe()` again. If your app is in
-another language, run your own build and restart the host (`ferris serve`): the
-result is the same.
+`ferris dev` always watches the app it serves: it recompiles the component and
+**replaces** the loaded instance, calling `describe()` again. There is no
+`--hot-reload` flag — the watcher is the command's behaviour, and
+`--no-desk` (alias `api-only`) is the only mode switch. The Desk SPA is a Solid
+app served by Vite: for its own hot reload run `bun run dev` inside
+`ferris-desk-web` and point it at a server started with `ferris dev --no-desk`.
+If your app is written in another language, run your own build and restart the
+host (`ferris serve`): the result is the same.
 
 What a reload does **not** do:
 

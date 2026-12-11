@@ -18,7 +18,7 @@ own page under [languages](/apps/languages/).
 
 ## The contract in one sentence
 
-The `ferris:framework@0.4.0` package defines sixteen interfaces; the world
+The `ferris:framework@0.4.5` package defines sixteen interfaces; the world
 imports fourteen (`types`, `data`, `http`, `streams`, `datagrams`, `dns`,
 `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events` and
 `descriptor`) and exports nine **`async func`** functions. The 62 imported

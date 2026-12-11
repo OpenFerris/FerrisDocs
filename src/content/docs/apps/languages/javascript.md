@@ -173,7 +173,7 @@ wasm-tools validate dist/mi-app.wasm
 wasm-tools component wit dist/mi-app.wasm | head -20
 ```
 
-The `ferris:framework/*@0.4.0` imports and the nine exports must appear, declared
+The `ferris:framework/*@0.4.5` imports and the nine exports must appear, declared
 `async func`.
 
 The contract requires an asynchronous lift in the nine exports and in the 62

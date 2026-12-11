@@ -7,7 +7,7 @@ The contract is a WIT file with a package version and a world. Everything else â
 your language, your runtime, your project structure â€” is irrelevant.
 
 ```wit
-package ferris:framework@0.4.0;
+package ferris:framework@0.4.5;
 
 world ferris-app {
     use types.{error, request, response, stream-event};
@@ -452,7 +452,7 @@ explained in [capabilities](/apps/capacidades/).
 ## Compatibility
 
 - **Same package version.** The host links the interfaces of
-  `ferris:framework@0.4.0`. A component compiled against an incompatible package
+  `ferris:framework@0.4.5`. A component compiled against an incompatible package
   does not instantiate: the import and export names do not match. While Ferris is
   on `0.x`, each minor is treated as a distinct contract and the component is
   recompiled.
@@ -473,7 +473,7 @@ explained in [capabilities](/apps/capacidades/).
 wasm-tools component wit mi-app.wasm
 ```
 
-It must list the `ferris:framework` imports with version `0.4.0`, the nine exports
+It must list the `ferris:framework` imports with version `0.4.5`, the nine exports
 and the 62 imported functions, all with `async` signatures. If another package
 appears or exports are missing, the component is not a Ferris app even if it
 compiles.

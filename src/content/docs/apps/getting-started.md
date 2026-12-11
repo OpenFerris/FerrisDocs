@@ -19,7 +19,7 @@ wasm-tools component wit mi-app.wasm
 ```
 
 The second command prints the component's world. It must list the
-`ferris:framework/*@0.4.0` imports and the nine exports; the nine exports and
+`ferris:framework/*@0.4.5` imports and the nine exports; the nine exports and
 the 62 imported functions are `async func`. If not, the binary is not the one the
 host expects.
 
@@ -35,7 +35,7 @@ mi-app/
 
 The file is the source of truth for the contract. Do not adapt it, do not trim it
 and do not change its `package`: the host links exactly the
-`ferris:framework@0.4.0` interfaces.
+`ferris:framework@0.4.5` interfaces.
 
 :::caution[Do not invent the WIT]
 A paraphrased contract produces a component that compiles and does not
@@ -183,7 +183,7 @@ wasm-tools component wit mi-app.wasm
 
 Acceptance criteria:
 
-- it validates without errors and the output imports `ferris:framework/*@0.4.0`
+- it validates without errors and the output imports `ferris:framework/*@0.4.5`
   (the synthesised world may be called `root`; the interfaces are what matters);
 - the nine `async` exports are present (`describe`, `handle-request`,
   `doctype-event`, `handle-stream`, `handle-stream-event`, `handle-datagram`,

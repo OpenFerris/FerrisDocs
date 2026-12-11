@@ -8,7 +8,7 @@ app, and `/api/resource/<doctype>` over HTTP. Both authorise **as the acting
 user**: the app's capability decides whether it can call, and the host then
 decides which rows that user sees. The two checks are independent.
 
-The examples show the WIT name and the arguments of each call. In the `0.4.0`
+The examples show the WIT name and the arguments of each call. In the `0.4.5`
 contract every imported function is `async func`: in a guest they are awaited
 (`.await` in Rust).
 

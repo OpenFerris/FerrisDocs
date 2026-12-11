@@ -89,7 +89,7 @@ move an existing app.
 
 - an app created before `0.4.0` that declares `wasm32-wasip2` still builds there;
   the host links the preview 2 and preview 3 surfaces at the same time. To load it
-  into a `0.4.0` host it has to be rebuilt against the `0.4.0` contract (new WIT,
+  into a `0.4.5` host it has to be rebuilt against the `0.4.5` contract (new WIT,
   `async` exports and imports and `stream<u8>` bodies): the target does not
   change, the contract does;
 - without a declaration, the CLI uses a single component target from
@@ -99,7 +99,7 @@ move an existing app.
   compiles the component with minimal optimisation.
 
 The p3 surface of `wasmtime-wasi` 49 is experimental and incomplete. In the
-`0.4.0` contract the nine exports and the 62 imported functions are `async func`;
+`0.4.5` contract the nine exports and the 62 imported functions are `async func`;
 the bodies of `request`/`response` are `stream<u8>` and outbound HTTP stays at
 `list<u8>`. The detail is in [asynchrony and threads](/apps/async-y-hilos/).
 

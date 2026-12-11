@@ -49,93 +49,72 @@ For a change without touching code, the Desk has the customization editor
 customization is exported to `<world>/customizations/` (in a bench,
 `apps/<app>/customizations/`) and `ferris migrate` reapplies it on a new database.
 
-## 2. A custom field control
+## 2. A control the Desk does not have
 
-Each `fieldtype` has its branch in `render_form_field`
-(`components/views/form/field_renderer.rs`). The pattern is: an explicit branch
-that names a real component from `field_types`, plus the shared chrome (label,
-error, description).
+The Solid Desk renders every field from its `fieldtype` in the metadata; there is
+no per-field branch in a view you edit. A control that the catalogue does not
+paint is one of these three things, in increasing order of cost:
 
-```rust
-// components/views/form/field_renderer.rs
-"Rating" => view! {
-    <RatingField id=id.clone() value=f.value read_only=read_only />
-}.into_any(),
-```
+1. **An existing type with different options.** A `Select` with a `Rating`-looking
+   list, a `Data` field with a `description`, an `Int` with `min_value`. Most
+   "custom controls" are metadata, not code.
+2. **A declared `form.view`** for that DocType (section 5): the app replaces the
+   form **body** and paints whatever control it needs, while the host keeps the
+   chrome, the save and the permissions.
+3. **A new field type in the framework.** A `fieldtype` is a contract: it lives in
+   `ferris_schema::fieldtype::FIELDTYPES`, in the wire contract the Desk consumes
+   and in the Desk renderer, with the TypeScript bindings generated from the Rust
+   type. That is a change to Ferris, not an app extension.
 
-Adding a new type is three steps:
-
-1. the component in `components/views/form/field_types.rs`;
-2. the branch in `render_form_field` (not a generic `_`: each type is named);
-3. its case in `validate_form` if it needs a rule of its own.
-
-The final `_` exists only for a fieldtype the Desk does not know (a newer one
-declared by a plugin): it falls back to a text input instead of breaking. It
-should never be reached in the normal case.
+An app that needs to react to the form without replacing it uses its own
+JavaScript over the stable DOM hooks of the `form.view` gap
+([UI extensions](/apps/ui-extensions/)); it does not patch a Desk component.
 
 ## 3. A validation
 
-Two levels, and it pays to know which one you are touching.
+Three layers, and only one of them enforces anything.
 
-**In the metadata** (no code): `required`, `min_value`/`max_value`,
-`max_length`, `precision` and `depends_on`. `validate_form` already applies them.
+**Metadata (no code).** `required`, `min_value`/`max_value`, `max_length`,
+`precision`, `options` and the conditional rules (`depends_on`,
+`mandatory_depends_on`, `read_only_depends_on`). The engine validates on save and
+the Desk paints the same rules, so the two agree. See
+[metadata rules](/referencia/reglas/).
 
-**On the client** (a form rule, not a data rule): add the case to `validate_form`.
-It receives `&[FormField]`, writes to `f.error` and returns `bool`.
+**Server (authoritative).** A document event `Script` (Rhai) or a `Server Script`
+runs on the server, inside the write, and can refuse it; that is where a rule
+that must hold for every caller belongs
+([scripts](/guias/scripts/), [controllers](/conceptos/controladores/)). The
+client is never the enforcement point: a `POST` that skips the form still reaches
+the same document event.
 
-```rust
-// views/services/form_service/layout.rs, inside the validate_form loop
-if f.fieldname == "fecha_fin" {
-    let inicio = fields
-        .iter()
-        .find(|c| c.fieldname == "fecha_inicio")
-        .map(|c| c.value.get_untracked())
-        .unwrap_or_default();
-    let fin = f.value.get_untracked();
-    // ISO dates sort the same as time, so comparing them as text works.
-    if !fin.is_empty() && !inicio.is_empty() && fin < inicio {
-        f.error.set(Some("La fecha de fin no puede ser anterior al inicio".into()));
-        ok = false;
-    }
-}
-```
-
-Two warnings about that rule: UI validation is **not** business validation (the
-engine validates again on the server, so a rule that lives only here is bypassed
-with a direct `POST`), and an invisible field cannot block saving (`validate_form`
-skips the ones `condition::is_visible` rejects, and a malformed expression
-**shows** the field).
+**Client Script (UX only).** A `Client Script` (section 6) can highlight, prefill
+or warn in the form, but it is JavaScript in the browser: treat it as
+presentation, never as a rule.
 
 ## 4. A button or an action
 
-The form header buttons are not placed in the view: they are published in the
-shared top bar.
+A button that acts on a document is **metadata**, not a callback in a view: a
+`DocType Action` row appears in the document, collection or global position its
+`context` names, and the server authorizes the request it triggers
+([actions](/conceptos/actions-links-customize/#doctype-action)).
 
-```rust
-use crate::components::desk::top_bar::{
-    ButtonSpec, TopBarAction, use_top_bar_actions,
-};
-use crate::components::ui::button::ButtonVariant;
-
-let actions = use_top_bar_actions();
-actions.set(vec![TopBarAction::Button(ButtonSpec {
-    label: "Cerrar tarea".into(),
-    aria_label: None,
-    icon: Some("Check"),
-    variant: ButtonVariant::Outline,
-    disabled: false,
-    on_click: Callback::new(move |_| cerrar_tarea()),
-})]);
+```json
+{
+  "doctype": "DocType Action",
+  "name": "Task-close",
+  "ref_doctype": "Task",
+  "action_name": "close-task",
+  "label": "Close task",
+  "action_type": "Server Action",
+  "context": "Document",
+  "method": "task.close"
+}
 ```
 
-The `Callback` is created in the **component body**, not inside the effect that
-publishes the list: values created in an effect belong to its arena and are
-disposed on the next run, leaving the button pointing at something dead.
-
-For an action that is part of the app rather than the document life cycle, declare
-it as a `DocType Action` row: it appears as a document, collection or global
-action depending on its `context`
-([actions](/conceptos/actions-links-customize/#doctype-action)).
+For a control that belongs to a bespoke view rather than to the document life
+cycle, paint it inside the app's `form.view` and have it call a published method
+or an app route; the host's top bar is the Desk's own surface and an app does not
+publish into it.
 
 ## 5. A fully custom form
 
@@ -224,30 +203,19 @@ would be another app on the same API. See [email](/guias/email/).
 
 ## 8. Complete example
 
-A `Task` DocType with an editable priority and a custom header action:
+A `Task` DocType with an editable priority and a close action, without code:
 
 ```rust
-// 1. metadata: priority (see above) — 2. list: .in_list_view() on priority
-// 3. form header
-let actions = use_top_bar_actions();
-let cerrado = Signal::derive(move || docstatus.get() == 2);
-Effect::new(move |_| {
-    actions.set(vec![
-        TopBarAction::Button(ButtonSpec {
-            label: "Reabrir".into(),
-            aria_label: None,
-            icon: Some("RotateCcw"),
-            variant: ButtonVariant::Outline,
-            disabled: !cerrado.get(),
-            on_click: reabrir,
-        }),
-    ]);
-});
+// 1. metadata: `prioridad` (section 1) with `.in_list_view()`
+// 2. a `DocType Action` row (section 4) named `Task-close`
 ```
 
-Save the change with `Ctrl+S` or the life-cycle button: `save_action` validates,
-builds the payload and leaves the result in `last_write`, which the bar turns into
-a toast.
+The action is a document, so the Desk offers it in the form menu, and the method
+it names is what the server authorizes and runs. The form itself still comes from
+the metadata: fields, defaults, mandatory flags and conditions.
+
+Save with `Ctrl+S` or the life-cycle button; the bar turns the result into a
+toast.
 
 ## Manual check
 

@@ -10,12 +10,12 @@ Ferris uses **a single version number**. Both workspaces declare it in their
 ```toml
 # FerrisCore/Cargo.toml and FerrisFramework/Cargo.toml
 [workspace.package]
-version = "0.4.0"
+version = "0.4.5"
 ```
 
 ```wit
 // ferris-wasm/wit/ferris.wit
-package ferris:framework@0.4.0;
+package ferris:framework@0.4.5;
 ```
 
 The two copies of the contract (`ferris-wasm/wit/ferris.wit` and
@@ -60,7 +60,7 @@ binary and the WIT contract of that tag are the real contract of your installati
 
 :::note[Why the WIT uses the same version as Cargo]
 A component is linked by the full interface name, which includes the
-version (`ferris:framework/data@0.4.0`). If the WIT package and the binary
+version (`ferris:framework/data@0.4.5`). If the WIT package and the binary
 declared different numbers, host and guest would be speaking about different
 contracts even though the source code was the same. A single figure removes that
 class of error.
