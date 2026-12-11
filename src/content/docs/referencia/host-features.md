@@ -1,72 +1,72 @@
 ---
-title: Features del host
-description: Qué significa cada feature de Cargo, cuáles vienen por defecto, cómo se publican al runtime y cómo detectar un desajuste.
+title: Host features
+description: What each Cargo feature means, which ones are on by default, how they are published to the runtime and how to detect a mismatch.
 ---
 
-Un subsistema de Ferris es una **feature de Cargo**, no un interruptor de
-configuración. Si el binario no la compiló, ninguna configuración la añade: la
-respuesta a "¿por qué no hay `print`?" es el comando de build, no `ferris.toml`.
+A Ferris subsystem is a **Cargo feature**, not a configuration switch. If the
+binary did not compile it, no configuration adds it: the answer to "why is there no
+`print`?" is the build command, not `ferris.toml`.
 
-## Nombres y defaults
+## Names and defaults
 
-`ferris-server` y `ferris-cli` exponen el mismo conjunto, con los mismos nombres.
+`ferris-server` and `ferris-cli` expose the same set, with the same names.
 
-| Feature | Añade | Por defecto |
+| Feature | Adds | By default |
 |---|---|---|
-| `api` | Rutas `/api/*`; es la base, no se apaga | siempre |
-| `web` | Desk SPA (estático; implica `cms`) | sí |
-| `cms` | Sitio público/CMS de `ferris-website`, sin Desk | sí |
-| `realtime` | Rol socket.io y eventos | sí |
-| `jobs` | Worker y cola durable | sí |
-| `scheduler` | Rol de cron | sí |
-| `email` | Hub de correo, cuentas y worker | sí |
-| `files` | `/files`, `/api/files`, DocType `File` | sí |
-| `print` | DocTypes y rutas de impresión | sí |
-| `report` | DocTypes y rutas de informes | sí |
-| `integrations` | DocTypes y hooks de OAuth/webhook | sí |
-| `wasm` | Host wasmtime, `/plugins`, métodos de app | sí |
-| `full` | Todas las anteriores | — |
+| `api` | `/api/*` routes; it is the base, it is never turned off | always |
+| `web` | Desk SPA (static; implies `cms`) | yes |
+| `cms` | Public site/CMS from `ferris-website`, without the Desk | yes |
+| `realtime` | socket.io role and events | yes |
+| `jobs` | Worker and durable queue | yes |
+| `scheduler` | Cron role | yes |
+| `email` | Mail hub, accounts and worker | yes |
+| `files` | `/files`, `/api/files`, `File` DocType | yes |
+| `print` | Print DocTypes and routes | yes |
+| `report` | Report DocTypes and routes | yes |
+| `integrations` | OAuth/webhook DocTypes and hooks | yes |
+| `wasm` | wasmtime host, `/plugins`, app methods | yes |
+| `full` | All of the above | — |
 
-Estas son las únicas features de **Cargo**. Además, `[features]` tiene dos
-interruptores de ejecución que no compilan nada distinto:
+These are the only **Cargo** features. In addition, `[features]` has two
+runtime switches that do not compile anything different:
 
-| Flag | Ruta o efecto | Feature Cargo |
+| Flag | Route or effect | Cargo feature |
 |---|---|---|
-| `search` | `GET /api/search` y el método `search.query`; apagado responde `404` | no existe; el código vive en `ferris-api` |
-| `webhooks` | Despacho de webhooks de integraciones | no existe; el código vive en `ferris-integrations` |
+| `search` | `GET /api/search` and the `search.query` method; off responds `404` | does not exist; the code lives in `ferris-api` |
+| `webhooks` | Dispatch of integration webhooks | does not exist; the code lives in `ferris-integrations` |
 
-`search = false` y `webhooks = false` son autoritativos en runtime. Al revés no
-aplica: no hay un `--features search` que añadir a un build; el flag solo
-enciende o apaga un código que ya está enlazado.
+`search = false` and `webhooks = false` are authoritative at runtime. The reverse does not
+apply: there is no `--features search` to add to a build; the flag only
+turns on or off code that is already linked.
 
-Los builds documentados:
+The documented builds:
 
 ```bash
-# Por defecto: todos los verticales
+# Default: all verticals
 cargo build -p ferris-cli --release
 
-# Mínimo: API + Desk
+# Minimal: API + Desk
 cargo build -p ferris-cli --release --no-default-features --features api,web
 
-# Todo
+# Everything
 cargo build -p ferris-cli --release --features full
 ```
 
-## El gate de configuración
+## The configuration gate
 
-`[features]` es un interruptor de ejecución, no un compilador:
+`[features]` is a runtime switch, not a compiler:
 
 ```toml
 [features]
-print = true    # gate: permite el subsistema SI se compiló
+print = true    # gate: allows the subsystem IF it was compiled
 ```
 
-- `[features] x = false` es autoritativo: quita el rol/rutas aunque estén
-  compilados.
-- `[features] x = true` **nunca añade** lo que el binario no tiene, y sobre un
-  binario sin esa feature es un error de arranque, nunca un skip silencioso.
+- `[features] x = false` is authoritative: it removes the role/routes even if they are
+  compiled.
+- `[features] x = true` **never adds** what the binary does not have, and on a
+  binary without that feature it is a boot error, never a silent skip.
 
-El mensaje es explícito y nombra el comando:
+The message is explicit and names the command:
 
 ```text
 invalid config value for [features]: `print` is enabled, but this `ferris`
@@ -75,87 +75,87 @@ binary was built without it; rebuild ferris with `--features print`
 `cargo build -p ferris-cli --features print`
 ```
 
-## Cómo llega la decisión al runtime
+## How the decision reaches the runtime
 
-`cfg!(feature = …)` solo existe en tiempo de compilación; dos consumidores lo
-necesitan en tiempo de ejecución:
+`cfg!(feature = …)` only exists at compile time; two consumers need it at
+runtime:
 
-1. **Los guests WIT** llaman a `platform::features()` y esconden sus afinidades
-   (panel de impresión, realtime) en vez de llamar a una importación que
-   respondería `unsupported`.
-2. **`ferris doctor`** imprime el conjunto compilado junto al configurado y falla
-   si se contradicen.
+1. **WIT guests** call `platform::features()` and hide their affinities
+   (print panel, realtime) instead of calling an import that
+   would answer `unsupported`.
+2. **`ferris doctor`** prints the compiled set next to the configured one and fails
+   if they contradict each other.
 
-La fuente única es `ferris_core::host_features`:
+The single source is `ferris_core::host_features`:
 
-- `ferris-server` la rellena al arrancar con `HostFeatures::new([...])` a partir
-  de sus `cfg!` y la instala en un `OnceLock`.
-- `install` es *first install wins*: un segundo intento devuelve `false` (un
-  segundo boot en el proceso es un error de programación, no un pánico).
-- `is_enabled(name)` responde `false` si nada se instaló: "no consta compilado"
-  es la lectura segura.
-- `ferris-cli/src/features.rs` lee ese conjunto, no sus propios `cfg!`, y es
-  dueño del texto y de la comprobación de desajustes.
+- `ferris-server` fills it at boot with `HostFeatures::new([...])` from
+  its own `cfg!`s and installs it in a `OnceLock`.
+- `install` is *first install wins*: a second attempt returns `false` (a
+  second boot in the process is a programming error, not a panic).
+- `is_enabled(name)` responds `false` if nothing was installed: "not known to be
+  compiled" is the safe reading.
+- `ferris-cli/src/features.rs` reads that set, not its own `cfg!`s, and owns
+  the wording and the mismatch check.
 
-`ferris-server::server::validate_compiled_features` vuelve a validar la config
-fusionada en el arranque, así que `serve`, `run`, `dev` y `doctor` no pueden
-discrepar.
+`ferris-server::server::validate_compiled_features` validates the merged config
+again at boot, so `serve`, `run`, `dev` and `doctor` cannot
+disagree.
 
-## Matriz mínima y completa
+## Minimal and full matrix
 
-| Build | Configuración necesaria |
+| Build | Configuration needed |
 |---|---|
-| `--features full` | Cualquiera; todos los gates pueden estar en `true` |
-| Por defecto | Cualquiera |
+| `--features full` | Any; all the gates can be `true` |
+| Default | Any |
 | `--no-default-features --features api,web` | `[features] realtime/jobs/scheduler/email/files/print/report/integrations/wasm = false` |
 
-Un build mínimo **no** se arregla relajando la comprobación: el scaffold activa
-los verticales, y el operador debe apagar los que no compiló.
+A minimal build is **not** fixed by relaxing the check: the scaffold enables
+the verticals, and the operator must turn off the ones it did not compile.
 
-:::danger[Los roles no son features]
-`[server] roles` es del servidor, no del CLI. `ferris serve --api` selecciona
-rutas dentro de lo compilado; no compila nada. Un rol cuyo subsistema no se
-compiló (o que `[features]` apagó) **no arranca**: se registra un warning y el
-resto de roles sigue. Lo que sí falla el arranque es un `[features]` que pide algo
-ausente.
+:::danger[Roles are not features]
+`[server] roles` belongs to the server, not the CLI. `ferris serve --api` selects
+routes within what was compiled; it compiles nothing. A role whose subsystem was not
+compiled (or that `[features]` turned off) **does not start**: a warning is logged and the
+rest of the roles continue. What does fail boot is a `[features]` that asks for something
+absent.
 :::
 
-## Qué observa un cliente
+## What a client observes
 
-Una feature de Cargo apagada o un flag de `[features]` desactivado **elimina la
-ruta**: `/api/search` sin `search`, `/api/print/*` sin `print` y `/api/report/*`
-sin `report` responden `404`. Un `404` aquí significa "el operador lo apagó" (o
-el binario no lo compiló), no "no hay resultados".
+A Cargo feature turned off or a `[features]` flag disabled **removes the
+route**: `/api/search` without `search`, `/api/print/*` without `print` and `/api/report/*`
+without `report` respond `404`. A `404` here means "the operator turned it off" (or
+the binary did not compile it), not "no results".
 
-## Comprobar
+## Checking
 
 ```bash
-# El conjunto por defecto compila
+# The default set compiles
 cargo check --all-targets
 
-# Si tocaste ferris-cli/server/wasm
+# If you touched ferris-cli/server/wasm
 cargo check-cli
 
-# Matriz mínima y completa del CLI
+# Minimal and full CLI matrix
 cargo check -p ferris-cli --no-default-features --features api
 cargo check -p ferris-cli --features full
 
-# En un proyecto: matriz compilada vs configurada (crítico)
+# In a project: compiled vs configured matrix (critical)
 ferris doctor
 
-# Informe del conjunto compilado
+# Report of the compiled set
 ferris info
-ferris config show    # el conjunto va a stderr; stdout sigue siendo JSON
+ferris config show    # the set goes to stderr; stdout stays JSON
 ```
 
-`ferris info` y `ferris config show` imprimen **interruptores**, nunca una
-credencial, una clave ni una ruta de certificado.
+`ferris info` and `ferris config show` print **switches**, never a
+credential, a key or a certificate path.
 
-## La mitad WIT
+## The WIT half
 
-El contrato declara capacidades y rutas, no features de Cargo: WIT es estático.
-Lo que cambia en tiempo de ejecución es la respuesta. Un guest debe preguntar
-primero qué compiló el host:
+The contract declares capabilities and routes, not Cargo features: WIT is static.
+What changes at runtime is the answer. A guest must first ask
+what the host compiled:
 
 ```rust
 let features = platform::features()?;
@@ -164,5 +164,5 @@ if !features.iter().any(|f| f == "print") {
 }
 ```
 
-`platform::features()` no es un permiso: para eso está
-`platform::grants()`.
+`platform::features()` is not a permission: that is what
+`platform::grants()` is for.

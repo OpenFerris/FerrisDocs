@@ -1,38 +1,38 @@
 ---
-title: Reglas de metadata
-description: El lenguaje de depends_on, mandatory_depends_on, read_only_depends_on y collapsible_depends_on, con la política fail-open del Desk y fail-closed del motor.
+title: Metadata rules
+description: The depends_on, mandatory_depends_on, read_only_depends_on and collapsible_depends_on language, with the Desk's fail-open policy and the engine's fail-closed one.
 ---
 
-Una condición de metadata (`depends_on`, `mandatory_depends_on`,
-`read_only_depends_on`, `collapsible_depends_on`, `next_condition` de un tour) es
-un subconjunto pequeño de JavaScript, evaluado en Rust. No hay `eval`, ni
-`new Function`, ni un intérprete de JavaScript: una persona que escribe metadata
-no escribe código ejecutable.
+A metadata condition (`depends_on`, `mandatory_depends_on`,
+`read_only_depends_on`, `collapsible_depends_on`, a tour's `next_condition`) is
+a small subset of JavaScript, evaluated in Rust. There is no `eval`, no
+`new Function`, no JavaScript interpreter: a person writing metadata
+does not write executable code.
 
-La gramática vive en `ferris-schema::rules` y la comparten el Desk y el motor. Hay
-**una gramática y dos políticas**: el Desk falla abierto, el servidor falla
-cerrado.
+The grammar lives in `ferris-schema::rules` and is shared by the Desk and the engine. There is
+**one grammar and two policies**: the Desk fails open, the server fails
+closed.
 
-## Qué acepta
+## What it accepts
 
-- referencias a campos del documento: `estado`, o `doc.estado`;
-- `parent.<campo>` en una fila de tabla hija cuyo contexto trae el documento
-  padre;
-- `__islocal` (el documento no tiene fila guardada) y `__unsaved` (es nuevo o
-  tiene cambios sin guardar), sueltos o como `doc.__islocal`;
-- literales de texto (`'abierta'`, `"abierta"`), número, `true`/`false`/`null`
-  (y `True`/`False`/`None` de Python);
-- listas (`('a', 'b')`, `['a', 'b']`) y pertenencia (`in`, `not in`);
-- `==`/`===`, `!=`/`!==`, `>`, `<`, `>=`, `<=`, `&&`, `||`, `!` (y `and`, `or`,
-  `not`), paréntesis y un menos unario;
-- acceso a miembros sobre un valor resuelto: `.length` en listas y texto, y
-  `.includes(x)` en listas y texto — `doc.items.length`,
+- references to document fields: `estado`, or `doc.estado`;
+- `parent.<field>` in a child table row whose context brings the parent
+  document;
+- `__islocal` (the document has no stored row) and `__unsaved` (it is new or
+  has unsaved changes), standalone or as `doc.__islocal`;
+- text literals (`'abierta'`, `"abierta"`), number, `true`/`false`/`null`
+  (and Python's `True`/`False`/`None`);
+- lists (`('a', 'b')`, `['a', 'b']`) and membership (`in`, `not in`);
+- `==`/`===`, `!=`/`!==`, `>`, `<`, `>=`, `<=`, `&&`, `||`, `!` (and `and`, `or`,
+  `not`), parentheses and a unary minus;
+- member access on a resolved value: `.length` on lists and text, and
+  `.includes(x)` on lists and text — `doc.items.length`,
   `doc.estado.includes("abierta")`;
-- un prefijo `eval:` opcional.
+- an optional `eval:` prefix.
 
-Los puntos **son** acceso a miembro: un nombre de campo no puede contenerlos. Un
-campo desconocido se resuelve como texto vacío (falsy), igual que un valor
-`undefined` en JavaScript; una expresión vacía es `true`.
+Dots **are** member access: a field name cannot contain them. An
+unknown field resolves as an empty string (falsy), just like an
+`undefined` value in JavaScript; an empty expression is `true`.
 
 ```text
 estado == "abierta" && doc.prioridad === "Alta"
@@ -42,79 +42,79 @@ __islocal || estado != "cerrada"
 parent.pais == "ES"
 ```
 
-## Qué rechaza
+## What it rejects
 
-Cualquier otra construcción es un error tipado, **nunca un `false` silencioso**:
+Any other construction is a typed error, **never a silent `false`**:
 
-- un miembro que no sea `.length` o `.includes(...)`;
-- `doc.campo.otro` o `parent` sin campo;
-- aritmética (`a + b`), llamadas a funciones y métodos arbitrarios;
-- `__islocal`, `__unsaved` o `parent.x` cuando el contexto no aporta ese dato.
+- a member other than `.length` or `.includes(...)`;
+- `doc.field.other` or `parent` without a field;
+- arithmetic (`a + b`), function calls and arbitrary methods;
+- `__islocal`, `__unsaved` or `parent.x` when the context does not provide that datum.
 
-El mensaje nombra la posición en la expresión original, para encontrar la errata.
+The message names the position in the original expression, to find the typo.
 
-## Las dos políticas
+## The two policies
 
-| Contexto | Si la expresión no se entiende |
+| Context | If the expression is not understood |
 |---|---|
-| Desk (visibilidad, obligatoriedad aparente) | **fail-open**: el campo se muestra |
-| Motor (validación al escribir) | **fail-closed**: `validation-failed` |
+| Desk (visibility, apparent mandatory) | **fail-open**: the field is shown |
+| Engine (validation on write) | **fail-closed**: `validation-failed` |
 
-El Desk no puede ocultar un control que el usuario necesita para guardar el
-formulario por una errata en la metadata. El servidor no puede desactivar una
-regla `mandatory_depends_on` o `read_only_depends_on` porque la expresión esté
-mal: eso convertiría un typo en una brecha de validación. Por eso el motor
-rechaza la escritura con un mensaje que nombra el campo y la expresión.
+The Desk cannot hide a control the user needs to save the
+form because of a typo in the metadata. The server cannot disable a
+`mandatory_depends_on` or `read_only_depends_on` rule because the expression is
+wrong: that would turn a typo into a validation gap. That is why the engine
+rejects the write with a message that names the field and the expression.
 
-`depends_on` es visibilidad y **no** se consulta al escribir por REST: una
-escritura directa no se salta `reqd` ni `mandatory_depends_on`, pero no se le
-exige que el campo estuviera visible.
+`depends_on` is visibility and is **not** consulted on write over REST: a
+direct write does not skip `reqd` or `mandatory_depends_on`, but it is not
+required that the field was visible.
 
-### `parent.` en el servidor
+### `parent.` on the server
 
-El motor valida el documento padre completo, no cada fila hija por separado, así
-que su contexto no tiene un documento padre al que ligar `parent.<campo>`. Una
-condición de servidor que use `parent.` es `Unsupported` y falla la escritura. El
-Desk, que sí edita la fila con su padre a la vista, la evalúa. Para una regla de
-escritura, usa un campo del propio documento o un `Server Script`.
+The engine validates the whole parent document, not each child row separately, so
+its context has no parent document to bind `parent.<field>` to. A server
+condition that uses `parent.` is `Unsupported` and fails the write. The
+Desk, which does edit the row with its parent in view, evaluates it. For a write
+rule, use a field of the document itself or a `Server Script`.
 
-### `__islocal` y `__unsaved`
+### `__islocal` and `__unsaved`
 
-El Desk los aporta cuando conoce el estado del formulario. El motor **no** aporta
-el flag de cambios sin guardar de un formulario, así que una condición de
-servidor que dependa de `__unsaved` es un error tipado. `__islocal` se puede
-expresar en el servidor con la presencia de la fila; si la condición es de
-escritura, prefiere una comprobación de campos.
+The Desk provides them when it knows the form state. The engine **does not** provide
+the unsaved-changes flag of a form, so a server condition that depends on
+`__unsaved` is a typed error. `__islocal` can be
+expressed on the server with the presence of the row; if the condition is for
+writing, prefer a field check.
 
-## Dónde se evalúa
+## Where it is evaluated
 
-| Lugar | Qué consume |
+| Place | What it consumes |
 |---|---|
-| Formulario del Desk | `depends_on`, `read_only_depends_on`, `collapsible_depends_on`, `mandatory_depends_on` (pintado), `next_condition` de un tour |
-| Motor de documentos | `mandatory_depends_on`, `read_only_depends_on` al escribir |
-| `Form Tour` | `next_condition` con `evaluate_strict`: un tour no avanza si la condición no se entiende |
+| Desk form | `depends_on`, `read_only_depends_on`, `collapsible_depends_on`, `mandatory_depends_on` (painting), a tour's `next_condition` |
+| Document engine | `mandatory_depends_on`, `read_only_depends_on` on write |
+| `Form Tour` | `next_condition` with `evaluate_strict`: a tour does not advance if the condition is not understood |
 
-La condición no cambia la forma del DocType ni sus permisos: el servidor sigue
-reautorizando cada escritura y el Desk solo pinta `ViewState`.
+The condition does not change the DocType shape or its permissions: the server keeps
+reauthorizing every write and the Desk only paints `ViewState`.
 
-Una acción (`requires`, `visible_if`, `enabled_if`) usa la misma gramática con
-hechos propios —`roles`, `custom_permissions`, `can_write`, `selection_count`,
-`page`, …— y la misma política: el Desk falla abierto al pintar y el servidor
-falla cerrado (`403` para `requires`, `409` para las otras dos). La lista de
-hechos está en
-[Actions, Links y Customize](/conceptos/actions-links-customize/#reglas-y-autoridad).
+An action (`requires`, `visible_if`, `enabled_if`) uses the same grammar with
+its own facts —`roles`, `custom_permissions`, `can_write`, `selection_count`,
+`page`, …— and the same policy: the Desk fails open when painting and the server
+fails closed (`403` for `requires`, `409` for the other two). The list of
+facts is in
+[Actions, Links and Customize](/conceptos/actions-links-customize/#reglas-y-autoridad).
 
-## Probar una regla
+## Testing a rule
 
 ```bash
-# el servidor la valida al guardar; un error nombra campo y expresión
+# the server validates it on save; an error names the field and the expression
 curl -s -b cookies.txt -X POST http://localhost:8000/api/resource/Tarea \
   -H 'Content-Type: application/json' \
   -d '{"estado":"abierta"}'
 ```
 
-Si el Desk muestra un campo que debería estar oculto, revisa la expresión en el
-formulario del DocType (o en la fila `Custom Field`/`Property Setter`). Si el
-servidor rechaza una escritura que el Desk permitió, la regla usa `parent.` o
-`__unsaved` en un contexto que no los tiene, o tiene una errata. El mensaje de
-`validation-failed` incluye la expresión y la posición.
+If the Desk shows a field that should be hidden, check the expression in the
+DocType form (or in the `Custom Field`/`Property Setter` row). If the
+server rejects a write the Desk allowed, the rule uses `parent.` or
+`__unsaved` in a context that does not have them, or it has a typo. The
+`validation-failed` message includes the expression and the position.

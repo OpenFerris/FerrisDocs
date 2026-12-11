@@ -1,86 +1,86 @@
 ---
-title: Referencia
-description: "Índice de las tablas de referencia de Ferris: DocTypes incluidos, fieldtypes, errores, features del host y variables de entorno."
+title: Reference
+description: "Index of the Ferris reference tables: included DocTypes, fieldtypes, errors, host features and environment variables."
 ---
 
-Estas páginas son catálogos, no tutoriales. Cada una responde a una pregunta
-concreta con datos tomados del código, y enlaza a la guía que explica el porqué.
+These pages are catalogues, not tutorials. Each one answers a specific question
+with data taken from the code, and links to the guide that explains the why.
 
-## Tablas
+## Tables
 
-| Página | Responde a |
+| Page | Answers |
 |---|---|
-| [DocTypes incluidos](/referencia/doctypes-incluidos/) | ¿Qué DocTypes trae el framework y para qué sirve cada uno? |
-| [Fieldtypes](/referencia/fieldtypes/) | ¿Qué tipos de campo existen, cómo viajan y cuáles son extra de Ferris? |
-| [Errores](/referencia/errores/) | ¿Qué taxonomía de errores hay y a qué dominio pertenece cada uno? |
-| [Features del host](/referencia/host-features/) | ¿Qué subsistemas compiló este binario y cómo se comprueba? |
-| [Variables de entorno](/referencia/variables-entorno/) | ¿Qué variables lee el proceso y qué defaults tienen? |
-| [Glosario](/referencia/glosario/) | ¿Qué significa DocType, Single, World, Capability…? |
+| [Included DocTypes](/referencia/doctypes-incluidos/) | Which DocTypes does the framework bring and what is each one for? |
+| [Fieldtypes](/referencia/fieldtypes/) | Which field types exist, how do they travel and which are Ferris extras? |
+| [Errors](/referencia/errores/) | Which error taxonomy exists and which domain does each one belong to? |
+| [Host features](/referencia/host-features/) | Which subsystems did this binary compile and how is that checked? |
+| [Environment variables](/referencia/variables-entorno/) | Which variables does the process read and what defaults do they have? |
+| [Glossary](/referencia/glosario/) | What do DocType, Single, World, Capability… mean? |
 
-## Datos de esta versión
+## Data for this version
 
-| Dato | Valor |
+| Datum | Value |
 |---|---|
-| Versión de Ferris | la de `[workspace.package] version` en `FerrisCore/Cargo.toml` y `FerrisFramework/Cargo.toml`, copiada a `FerrisDocs/project.json` |
+| Ferris version | the one from `[workspace.package] version` in `FerrisCore/Cargo.toml` and `FerrisFramework/Cargo.toml`, copied to `FerrisDocs/project.json` |
 | Toolchain | Rust `1.100.0` |
-| Contrato de plugins | el mismo número, `ferris:framework@<versión>` |
-| Crates del workspace | 25 |
-| Fieldtypes canónicos | 47 |
-| Interfaces WIT | `types`, `data`, `http`, `streams`, `datagrams`, `dns`, `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events`, `descriptor-ui`, `descriptor-network`, `descriptor` |
+| Plugin contract | the same number, `ferris:framework@<versión>` |
+| Workspace crates | 25 |
+| Canonical fieldtypes | 47 |
+| WIT interfaces | `types`, `data`, `http`, `streams`, `datagrams`, `dns`, `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events`, `descriptor-ui`, `descriptor-network`, `descriptor` |
 
-La versión no se repite aquí: `astro.config.mjs` la lee de `project.json` (el
-dato que el release sincroniza con los dos `Cargo.toml` y el WIT) y la inyecta
-en el pie y en el selector.
+The version is not repeated here: `astro.config.mjs` reads it from `project.json` (the
+datum the release syncs with the two `Cargo.toml` files and the WIT) and injects it
+in the footer and in the selector.
 
-## Convención de versiones
+## Versioning convention
 
-Las tablas describen la versión actual del repositorio (pre-1.0). La versión
-de Cargo y la del paquete WIT son **la misma cifra**, y el significado de cada
-salto (patch, minor, major) está en [Versionado](/referencia/versionado/).
-Cuando una tabla y el código discrepen, el código es la verdad y la tabla es el
+The tables describe the current version of the repository (pre-1.0). The Cargo version
+and the WIT package version are **the same figure**, and the meaning of each
+jump (patch, minor, major) is in [Versioning](/referencia/versionado/).
+When a table and the code disagree, the code is the truth and the table is the
 bug.
 
-## Cómo leer una referencia
+## How to read a reference
 
-- Un nombre en `backticks` es literal: el de un DocType, un campo, una variable o
-  una ruta. Si no coincide con el código, el código gana.
-- Las tablas de esta sección no repiten los tutoriales. Para el flujo completo,
-  usa [primeros pasos](/getting-started/) o [API HTTP](/api/).
-- Los catálogos agrupan por dominio; no listan todos los campos de cada DocType.
-  Para eso, la fuente es
-  `GET /api/doctype/meta/{doctype}` en una instancia viva, o los ficheros
-  `ferris-*/src/doctypes*` del repositorio.
+- A name in `backticks` is literal: the name of a DocType, a field, a variable or
+  a route. If it does not match the code, the code wins.
+- The tables in this section do not repeat the tutorials. For the full flow,
+  use [getting started](/getting-started/) or [HTTP API](/api/).
+- The catalogues group by domain; they do not list every field of every DocType.
+  For that, the source is
+  `GET /api/doctype/meta/{doctype}` on a live instance, or the
+  `ferris-*/src/doctypes*` files of the repository.
 
-## Qué NO vas a encontrar aquí
+## What you will NOT find here
 
-| Esperas | Dónde está en realidad |
+| You expect | Where it actually is |
 |---|---|
-| Un listado de todos los campos de un DocType | `GET /api/doctype/meta/{doctype}` |
-| El catálogo de rutas HTTP | [API HTTP](/api/) y `ferris-api/src/router/routes.rs` |
-| La lista de comandos del CLI | [CLI](/cli/) |
-| La tabla de claves de `ferris.toml` | [configuración](/configuracion/) |
-| El contrato WIT completo | [el contrato WIT](/apps/wit/) y `ferris-wasm/wit/ferris.wit` |
+| A listing of every field of a DocType | `GET /api/doctype/meta/{doctype}` |
+| The HTTP route catalogue | [HTTP API](/api/) and `ferris-api/src/router/routes.rs` |
+| The list of CLI commands | [CLI](/cli/) |
+| The table of `ferris.toml` keys | [configuration](/configuracion/) |
+| The full WIT contract | [the WIT contract](/apps/wit/) and `ferris-wasm/wit/ferris.wit` |
 
-## Cómo se mantiene
+## How it is maintained
 
-Cada tabla se deriva de un fichero concreto, y esa es la prueba de que no es
-inventada:
+Each table is derived from a specific file, and that is the proof that it is not
+invented:
 
-| Tabla | Fuente |
+| Table | Source |
 |---|---|
-| DocTypes incluidos | `DoctypeMeta::new` en `ferris-*/src/doctypes*` |
+| Included DocTypes | `DoctypeMeta::new` in `ferris-*/src/doctypes*` |
 | Fieldtypes | `ferris-schema/src/fieldtype.rs` (`FIELDTYPES`) |
-| Reglas de metadata | `ferris-schema/src/rules.rs` |
-| Errores | `ferris-core/src/error.rs` |
-| Features | tablas `[features]` de `ferris-server` y `ferris-cli` |
-| Variables de entorno | `std::env::var` en `ferris-core`, `ferris-cli`, `ferris-auth`, `ferris-server` |
-| Glosario | tipos y conceptos que el código nombra |
+| Metadata rules | `ferris-schema/src/rules.rs` |
+| Errors | `ferris-core/src/error.rs` |
+| Features | `[features]` tables of `ferris-server` and `ferris-cli` |
+| Environment variables | `std::env::var` in `ferris-core`, `ferris-cli`, `ferris-auth`, `ferris-server` |
+| Glossary | types and concepts the code names |
 
-Si cambias uno de esos ficheros, actualiza su tabla en el mismo cambio: una
-referencia desactualizada es peor que no tenerla, porque parece autorizada.
+If you change one of those files, update its table in the same change: a
+stale reference is worse than none, because it looks authoritative.
 
-:::tip[La referencia se queda corta por diseño]
-Un catálogo exhaustivo de campos envejece en cada commit. Los nombres y las
-categorías sí son estables; los detalles se consultan en el metadato del propio
-servidor.
+:::tip[The reference stays short by design]
+An exhaustive field catalogue ages with every commit. The names and the
+categories are stable; the details are looked up in the server's own
+metadata.
 :::

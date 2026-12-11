@@ -1,14 +1,14 @@
 ---
-title: Errores
-description: Taxonomía de errores de ferris-core por dominio, variantes que importan y cómo llegan a HTTP.
+title: Errors
+description: ferris-core error taxonomy by domain, variants that matter and how they reach HTTP.
 ---
 
-Todo error del framework es un `ferris_core::Error`: un enum con una variante por
-dominio y un `thiserror` por dominio. `Result<T>` es `Result<T, Error>`. Las
-crates de librería devuelven este tipo; `anyhow` queda para los binarios y la
-orquestación (CLI, servidor, host wasmtime, `ssr.rs`).
+Every framework error is a `ferris_core::Error`: an enum with one variant per
+domain and one `thiserror` per domain. `Result<T>` is `Result<T, Error>`. Library
+crates return this type; `anyhow` is left for the binaries and
+orchestration (CLI, server, wasmtime host, `ssr.rs`).
 
-## El enum superior
+## The top-level enum
 
 ```rust
 pub enum Error {
@@ -32,141 +32,141 @@ pub enum Error {
 }
 ```
 
-Cada variante tiene `#[from]`, así que un `?` sobre el error de dominio lo
-convierte sin ceremonia.
+Each variant has `#[from]`, so a `?` on the domain error converts it
+without ceremony.
 
-Dos conversiones externas, clasificadas **una sola vez**:
+Two external conversions, classified **once**:
 
 - `serde_json::Error` → `SerializationError::Json`.
-- `std::io::Error` → `FileError::NotFound` si es `NotFound`, y
-  `FileError::Storage` en cualquier otro caso. La clase se conserva para que el
-  llamador pueda ramificar sin parsear el mensaje.
+- `std::io::Error` → `FileError::NotFound` if it is `NotFound`, and
+  `FileError::Storage` in any other case. The class is preserved so the
+  caller can branch without parsing the message.
 
 ## Config
 
-| Variante | Cuándo |
+| Variant | When |
 |---|---|
-| `Missing(String)` | Falta una clave obligatoria o una variable de entorno |
-| `Invalid { key, msg }` | El valor existe y no es válido (una feature sin su binario, un rol imposible) |
-| `NotFound(String)` | No existe el directorio de configuración |
-| `Parse(figment::Error)` | El TOML/YAML fusionado no describe una configuración válida |
+| `Missing(String)` | A required key or environment variable is missing |
+| `Invalid { key, msg }` | The value exists and is not valid (a feature without its binary, an impossible role) |
+| `NotFound(String)` | The configuration directory does not exist |
+| `Parse(figment::Error)` | The merged TOML/YAML does not describe a valid configuration |
 
 ## Database
 
-| Variante | Cuándo |
+| Variant | When |
 |---|---|
-| `Connection`, `Query`, `Transaction`, `Migration` | Fallo del driver, ya clasificado en `ferris-db/src/error.rs` |
-| `Constraint(String)` | Violación de constraint (única, FK) |
-| `PoolExhausted` | No hay conexión disponible |
-| `NotFound` | Una consulta que exigía una fila no devolvió ninguna |
+| `Connection`, `Query`, `Transaction`, `Migration` | Driver failure, already classified in `ferris-db/src/error.rs` |
+| `Constraint(String)` | Constraint violation (unique, FK) |
+| `PoolExhausted` | No connection available |
+| `NotFound` | A query that required a row returned none |
 
-`ferris-db` es el **único** punto que traduce errores del driver a estas
-variantes. Un llamador reacciona a `Constraint`, no a un texto.
+`ferris-db` is the **only** point that translates driver errors into these
+variants. A caller reacts to `Constraint`, not to a text.
 
-## Auth y Authz
+## Auth and Authz
 
-| Variante | Cuándo |
+| Variant | When |
 |---|---|
-| `AuthError::InvalidCredentials` | Usuario o contraseña incorrectos |
-| `AuthError::TokenInvalid` | Credencial de sesión o clave de API mal formada |
-| `AuthError::AccountDisabled` | La cuenta existe y está deshabilitada |
-| `AuthError::MfaRequired` | La cuenta debe completar el segundo factor |
-| `AuthError::RateLimited` | Demasiados intentos |
-| `AuthError::TooManySessions(u32)` | Se alcanzó el tope de sesiones concurrentes |
-| `AuthError::OAuthStateMismatch` / `OAuthCodeExchange` | Fallo del flujo OAuth |
-| `AuthzError::PermissionDenied { action, resource }` | El caso normal de un `403` |
-| `AuthzError::InsufficientRole { required, actual }` | Falta un rol concreto |
-| `AuthzError::TenantAccessDenied` | Acceso cruzado entre tenants |
-| `AuthzError::InvalidPolicy(String)` | Un documento de política no parsea |
+| `AuthError::InvalidCredentials` | Incorrect user or password |
+| `AuthError::TokenInvalid` | Malformed session credential or API key |
+| `AuthError::AccountDisabled` | The account exists and is disabled |
+| `AuthError::MfaRequired` | The account must complete the second factor |
+| `AuthError::RateLimited` | Too many attempts |
+| `AuthError::TooManySessions(u32)` | The concurrent session cap was reached |
+| `AuthError::OAuthStateMismatch` / `OAuthCodeExchange` | OAuth flow failure |
+| `AuthzError::PermissionDenied { action, resource }` | The normal case of a `403` |
+| `AuthzError::InsufficientRole { required, actual }` | A specific role is missing |
+| `AuthzError::TenantAccessDenied` | Cross-tenant access |
+| `AuthzError::InvalidPolicy(String)` | A policy document does not parse |
 
 ## Validation
 
-| Variante | Cuándo |
+| Variant | When |
 |---|---|
-| `Field { field, message }` | Un campo concreto no cumple |
-| `Required(String)` | Falta un campo obligatorio |
-| `InvalidValue { field, message }` | Valor fuera de rango, formato o `options` |
-| `Constraint(String)` | Regla de negocio incumplida |
-| `LinkNotFound { doctype, field, target, value }` | Un `Link`/`Dynamic Link`/`Table MultiSelect` nombra una fila inexistente; la API responde `422` |
-| `Invalid(String)` | Entrada mal formada sin campo asociado |
+| `Field { field, message }` | A specific field does not comply |
+| `Required(String)` | A required field is missing |
+| `InvalidValue { field, message }` | Value out of range, format or `options` |
+| `Constraint(String)` | Business rule violated |
+| `LinkNotFound { doctype, field, target, value }` | A `Link`/`Dynamic Link`/`Table MultiSelect` names a nonexistent row; the API responds `422` |
+| `Invalid(String)` | Malformed input with no associated field |
 
 ## Document
 
-Es el dominio más rico, porque cubre escritura, naming, tablas hijas y singles.
+It is the richest domain, because it covers writing, naming, child tables and singles.
 
-| Variante | Cuándo |
+| Variant | When |
 |---|---|
-| `NotFound { doctype, name }` | No existe el documento |
-| `AlreadyExists { doctype, name }` | La clave ya está ocupada |
-| `Submitted` / `Cancelled` | **Reservadas, no emitidas**: el motor usa `ValidationError::Invalid` con el mensaje real y la API responde `400` |
-| `NamingSeriesExhausted(String)` | La serie llegó a su máximo |
-| `NameRequired { doctype }` | Naming `prompt` sin nombre |
-| `NamingFieldEmpty` / `NamingFieldUndeclared` | Naming `field` mal declarado |
-| `NamingScriptUndeclared` | Naming `script` sin proveedor |
-| `NamingSeriesMissing` | Campo de serie vacío |
-| `RenameNotAllowed { doctype }` | `allow_rename` apagado |
-| `VirtualDoctypeProviderMissing` / `VirtualFieldProviderMissing` | Falta el proveedor de un DocType/campo virtual |
-| `VirtualFieldReadOnly { doctype, field }` | Intento de escribir un campo virtual |
-| `LinkValidation { field, target }` | **Reservada**: el motor comprueba la existencia con `ValidationError::LinkNotFound` (422), no con esta variante |
-| `ChildTable(String)` | Error dentro de una tabla hija |
-| `SingleNotCreatable` / `SingleNotDeletable` | `POST`/`DELETE` sobre un Single (HTTP `405`) |
-| `NotSingle { doctype }` | Se usó la ruta de Single con un DocType normal |
+| `NotFound { doctype, name }` | The document does not exist |
+| `AlreadyExists { doctype, name }` | The key is already taken |
+| `Submitted` / `Cancelled` | **Reserved, not emitted**: the engine uses `ValidationError::Invalid` with the real message and the API responds `400` |
+| `NamingSeriesExhausted(String)` | The series reached its maximum |
+| `NameRequired { doctype }` | `prompt` naming with no name |
+| `NamingFieldEmpty` / `NamingFieldUndeclared` | `field` naming badly declared |
+| `NamingScriptUndeclared` | `script` naming with no provider |
+| `NamingSeriesMissing` | Empty series field |
+| `RenameNotAllowed { doctype }` | `allow_rename` turned off |
+| `VirtualDoctypeProviderMissing` / `VirtualFieldProviderMissing` | The provider of a virtual DocType/field is missing |
+| `VirtualFieldReadOnly { doctype, field }` | Attempt to write a virtual field |
+| `LinkValidation { field, target }` | **Reserved**: the engine checks existence with `ValidationError::LinkNotFound` (422), not with this variant |
+| `ChildTable(String)` | Error inside a child table |
+| `SingleNotCreatable` / `SingleNotDeletable` | `POST`/`DELETE` on a Single (HTTP `405`) |
+| `NotSingle { doctype }` | The Single route was used with a normal DocType |
 
 ## Schema
 
-| Variante | Cuándo |
+| Variant | When |
 |---|---|
-| `DocTypeNotFound(String)` | Nombre desconocido (`404` en la API) |
-| `FieldNotFound { doctype, field }` | El campo no está declarado |
-| `InvalidFieldType(String)` | `fieldtype` fuera de la lista canónica |
-| `CircularReference(String)` | Dependencia circular entre DocTypes |
-| `DuplicateField { doctype, field }` | Campo repetido |
-| `ReservedDocType(String)` | Un plugin intenta declarar un DocType del framework |
-| `DocTypeOwnedBy { name, owner }` | Otro app ya lo declara |
-| `DocTypeTableCollision { … }` | Dos DocTypes comparten tabla física |
+| `DocTypeNotFound(String)` | Unknown name (`404` in the API) |
+| `FieldNotFound { doctype, field }` | The field is not declared |
+| `InvalidFieldType(String)` | `fieldtype` outside the canonical list |
+| `CircularReference(String)` | Circular dependency between DocTypes |
+| `DuplicateField { doctype, field }` | Repeated field |
+| `ReservedDocType(String)` | A plugin tries to declare a framework DocType |
+| `DocTypeOwnedBy { name, owner }` | Another app already declares it |
+| `DocTypeTableCollision { … }` | Two DocTypes share a physical table |
 
 ## Migration
 
-`Failed { version, msg }`, `AlreadyApplied`, `NotFound`, `ChecksumMismatch` y
-`DowngradeNotSupported`. Una migración con checksum distinto no se reaplica en
-silencio: falla, salvo `--force`, que la degrada a warning.
+`Failed { version, msg }`, `AlreadyApplied`, `NotFound`, `ChecksumMismatch` and
+`DowngradeNotSupported`. A migration with a different checksum is not reapplied
+silently: it fails, except for `--force`, which downgrades it to a warning.
 
 ## Job, Realtime, Email, File, Search, Workflow
 
-| Dominio | Variantes que importan |
+| Domain | Variants that matter |
 |---|---|
-| `Job` | `NotFound`, `Failed`, `Timeout` (HTTP `504`), `Busy` (HTTP `503`, reintentable), `MaxRetriesExceeded`, `DependencyFailed`, `QueueNotFound`, `Connection` |
+| `Job` | `NotFound`, `Failed`, `Timeout` (HTTP `504`), `Busy` (HTTP `503`, retryable), `MaxRetriesExceeded`, `DependencyFailed`, `QueueNotFound`, `Connection` |
 | `Realtime` | `Connection`, `RoomNotFound`, `Subscription`, `Serialization`, `Delivery` |
 | `Email` | `Smtp`, `NotFound`, `Template`, `Attachment` |
 | `File` | `NotFound`, `Upload`, `Storage`, `InvalidType`, `TooLarge { size, limit }` |
 | `Search` | `IndexNotFound`, `SearchFailed`, `IndexingFailed`, `Unsupported` |
 | `Workflow` | `NotFound`, `InvalidTransition { from, to, action }`, `ConditionNotMet`, `RequiredField`, `ApprovalRequired`, `AlreadyExists` |
 
-`SearchError::Unsupported` existe para que un backend no implementado falle en
-vez de degradar en silencio.
+`SearchError::Unsupported` exists so that an unimplemented backend fails
+instead of degrading silently.
 
 ## Secret
 
-| Variante | Cuándo |
+| Variant | When |
 |---|---|
-| `KeyMissing` | No hay clave configurada (`FERRIS_SECRETS__KEY` o `[secrets] key`) |
-| `KeyInvalid(String)` | La clave no es válida |
-| `RevealNotPermitted` | El contexto no puede revelar el valor |
-| `NotSecretField { doctype, field }` | Se pidió revelar un campo que no es `Secret` |
-| `NotRecoverable { … }` | El valor se guardó sin cifrado o en otro formato |
-| `UnknownKeyId { key_id, … }` | Se cifró con una clave retirada |
-| `AuthenticationFailed { … }` | El ciphertext no autentica (clave incorrecta o manipulación) |
+| `KeyMissing` | No key configured (`FERRIS_SECRETS__KEY` or `[secrets] key`) |
+| `KeyInvalid(String)` | The key is not valid |
+| `RevealNotPermitted` | The context cannot reveal the value |
+| `NotSecretField { doctype, field }` | A reveal was requested for a field that is not `Secret` |
+| `NotRecoverable { … }` | The value was stored without encryption or in another format |
+| `UnknownKeyId { key_id, … }` | It was encrypted with a retired key |
+| `AuthenticationFailed { … }` | The ciphertext does not authenticate (wrong key or tampering) |
 
-## De error a HTTP
+## From error to HTTP
 
-El mapeo vive en un solo sitio y se detalla en
-[errores y permisos](/api/errores-y-permisos/). Resumen: `NotFound` → `404`,
-validación → `400`, conflicto → `409`, auth → `401`, authz → `403`, single →
-`405`, recurso ocupado (`JobError::Busy`) → `503`, timeout de job → `504`, resto
-→ `500` con mensaje redactado.
+The mapping lives in a single place and is detailed in
+[errors and permissions](/api/errores-y-permisos/). Summary: `NotFound` → `404`,
+validation → `400`, conflict → `409`, auth → `401`, authz → `403`, single →
+`405`, busy resource (`JobError::Busy`) → `503`, job timeout → `504`, the rest
+→ `500` with a redacted message.
 
-:::note[Los logs ven más que el cliente]
-Un `5xx` registra el error completo con `tracing::error!`; la respuesta dice solo
-`internal error`. Depurar un `500` se hace en el log, nunca adivinando por el
-cuerpo.
+:::note[The logs see more than the client]
+A `5xx` logs the full error with `tracing::error!`; the response says only
+`internal error`. Debugging a `500` is done in the log, never by guessing from the
+body.
 :::

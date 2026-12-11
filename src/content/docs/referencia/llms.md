@@ -1,63 +1,63 @@
 ---
-title: Documentación para LLMs
-description: Índice llms.txt, versión completa y Markdown crudo de cada página para agentes y modelos.
+title: Documentation for LLMs
+description: llms.txt index, full version and raw Markdown of each page for agents and models.
 ---
 
-El sitio publica tres vistas pensadas para agentes y modelos de lenguaje. No
-requieren autenticación y se generan en el build junto al HTML.
+The site publishes three views meant for agents and language models. They do not
+require authentication and are generated at build time alongside the HTML.
 
-| Ruta | Contenido | `Content-Type` |
+| Route | Content | `Content-Type` |
 |---|---|---|
-| `/llms.txt` | índice de páginas con título, descripción y enlace al Markdown | `text/plain` |
-| `/llms-full.txt` | todas las páginas concatenadas, con un comentario `<!-- page: slug -->` por página | `text/plain` |
-| `/<slug>.md` | Markdown crudo de una página | `text/markdown` |
+| `/llms.txt` | index of pages with title, description and link to the Markdown | `text/plain` |
+| `/llms-full.txt` | all pages concatenated, with a `<!-- page: slug -->` comment per page | `text/plain` |
+| `/<slug>.md` | raw Markdown of one page | `text/markdown` |
 
-## Índice
+## Index
 
 ```bash
 curl -s http://localhost:4321/llms.txt | head -40
 ```
 
-El formato sigue la convención de `llms.txt`: un `# Ferris`, una cita con el
-resumen y secciones con una lista de enlaces. Si el sitio tiene `site`
-configurado, los enlaces son absolutos; si no, son rutas del mismo host.
+The format follows the `llms.txt` convention: a `# Ferris`, a quote with the
+summary and sections with a list of links. If the site has `site`
+configured, the links are absolute; if not, they are same-host paths.
 
-## Página individual
+## Individual page
 
 ```bash
 curl -s http://localhost:4321/apps/wit.md | head -40
 curl -s http://localhost:4321/getting-started/instalacion.md
 ```
 
-El cuerpo es el Markdown fuente (sin frontmatter), precedido por el `title` y la
-`description` de la página. Es la forma recomendada para que un agente lea solo
-lo que necesita en vez de descargar el sitio entero.
+The body is the source Markdown (without frontmatter), preceded by the page's `title` and
+`description`. It is the recommended way for an agent to read only
+what it needs instead of downloading the whole site.
 
-## Contexto completo
+## Full context
 
 ```bash
 curl -s http://localhost:4321/llms-full.txt > ferris-docs.md
 ```
 
-Úsalo cuando el agente necesite el corpus completo. Para un contexto acotado,
-prefiere `/llms.txt` y luego las páginas `.md` relevantes: el índice incluye la
-descripción de cada página, que suele bastar para elegir.
+Use it when the agent needs the full corpus. For bounded context,
+prefer `/llms.txt` and then the relevant `.md` pages: the index includes the
+description of each page, which is usually enough to choose.
 
-## Convenciones
+## Conventions
 
-- Las rutas son las mismas que las del sitio, sin `.html`: `/conceptos/naming.md`
-  corresponde a `/conceptos/naming/`.
-- El índice raíz se sirve como `/index.md`.
-- El Markdown no incluye componentes de UI ni HTML renderizado; es el texto que
-  escribió el autor.
-- La documentación de apps (`/apps/…`) es independiente del framework: un agente
-  que solo implementa un componente no necesita leer `/arquitectura/`.
-- El índice y el corpus completo excluyen las copias archivadas (`/0.2/…`).
-  Para una versión concreta, pide su `.md` directamente
+- The routes are the same as the site's, without `.html`: `/conceptos/naming.md`
+  corresponds to `/conceptos/naming/`.
+- The root index is served as `/index.md`.
+- The Markdown includes no UI components or rendered HTML; it is the text the
+  author wrote.
+- The app documentation (`/apps/…`) is independent of the framework: an agent
+  that only implements a component does not need to read `/arquitectura/`.
+- The index and the full corpus exclude the archived copies (`/0.2/…`).
+  For a specific version, request its `.md` directly
   (`/0.2/apps/wit.md`).
 
-## Añadir una página
+## Adding a page
 
-Cualquier página nueva bajo `src/content/docs` aparece automáticamente en los
-tres endpoints: no hay una lista que mantener. Solo hay que enlazarla en el
-sidebar para que también sea navegable por humanos.
+Any new page under `src/content/docs` appears automatically in the
+three endpoints: there is no list to maintain. It only has to be linked in the
+sidebar for it to be navigable by humans as well.

@@ -1,14 +1,14 @@
 ---
-title: Constructor de DocTypes (API)
-description: Crear y editar DocTypes en runtime desde el Desk o una integración, con columnas y tablas hijas reales.
+title: DocType builder (API)
+description: Create and edit DocTypes at runtime from the Desk or an integration, with real columns and child tables.
 ---
 
-Ferris puede crear un `DocType` sin recompilar. La API de administración
-registra la metadata, crea la tabla con las columnas reales de cada campo
-(incluidas las tablas hijas) y guarda la fila en `tabDocType` con
+Ferris can create a `DocType` without recompiling. The administration API
+registers the metadata, creates the table with the real columns of each field
+(child tables included) and stores the row in `tabDocType` with
 `custom = true`.
 
-## Crear
+## Create
 
 ```http
 POST /api/doctype
@@ -25,48 +25,48 @@ Content-Type: application/json
 }
 ```
 
-Responde `201` con la metadata efectiva. Solo un `System Manager` puede
-llamarla; cualquier otro rol recibe `403`.
+It responds `201` with the effective metadata. Only a `System Manager` can
+call it; any other role receives `403`.
 
-Antes de crear la tabla se valida:
+Before creating the table it validates:
 
-- el nombre produce una tabla válida (`document_table`: letras, dígitos, `_`;
-  los espacios se eliminan);
-- no es un nombre del framework (`User`, `Role`, `DocType`, `Session`, …) ni
-  empieza por `_`;
-- los campos no se repiten y su `fieldtype` existe;
-- un campo `Table` nombra en `options` un `DocType` ya registrado;
-- un `DocType` hijo (`is_child_table: true`) no declara `parent`, `parenttype`,
-  `parentfield` ni `idx`.
+- the name produces a valid table (`document_table`: letters, digits, `_`;
+  spaces are removed);
+- it is not a framework name (`User`, `Role`, `DocType`, `Session`, …) nor
+  does it start with `_`;
+- the fields do not repeat and their `fieldtype` exists;
+- a `Table` field names an already registered `DocType` in `options`;
+- a child `DocType` (`is_child_table: true`) does not declare `parent`, `parenttype`,
+  `parentfield` or `idx`.
 
-## Editar
+## Edit
 
 ```http
 PUT /api/doctype/Customer
 ```
 
-Solo se pueden editar los `DocType` con `custom = true`: los declarados en
-código se sobrescribirían en el siguiente arranque y se rechazan.
+Only `DocType`s with `custom = true` can be edited: the ones declared in
+code would be overwritten on the next boot and are rejected.
 
-Añadir un campo añade una columna **nullable** (`ALTER TABLE ... ADD COLUMN`).
-Quitar un campo deja de servirlo pero **no borra la columna ni sus datos**, para
-que un error de edición no destruya filas. No hay endpoint de borrado.
+Adding a field adds a **nullable** column (`ALTER TABLE ... ADD COLUMN`).
+Removing a field stops serving it but **does not drop the column or its data**, so
+that an editing mistake does not destroy rows. There is no delete endpoint.
 
-## Qué se materializa
+## What is materialized
 
-- Columnas reales para `Data`, `Select`, `Link`, `Int`, `Float`,
+- Real columns for `Data`, `Select`, `Link`, `Int`, `Float`,
   `Currency`, `Percent`, `Check`, `Date`, `Datetime`, `Text`, `JSON`, etc.
-- Tablas hijas reales para cada campo `Table`, con `parent`, `parenttype`,
-  `parentfield` e `idx`.
-- La fila de metadata en `tabDocType`, que el siguiente arranque vuelve a leer.
+- Real child tables for each `Table` field, with `parent`, `parenttype`,
+  `parentfield` and `idx`.
+- The metadata row in `tabDocType`, which the next boot reads again.
 
-Los tipos son nativos: `Date`/`Datetime` son `DATE`/`TIMESTAMP` o `DATETIME`
-(`TEXT` en SQLite), `Currency`/`Percent` son `NUMERIC(21,9)` o `DECIMAL(21,9)`
-(`NUMERIC` en SQLite), `Check` es `BOOLEAN` y `Float` es
-`DOUBLE PRECISION`/`DOUBLE`/`REAL`. La lista del Desk todavía evalúa en Rust los filtros que no son de
-columna.
+The types are native: `Date`/`Datetime` are `DATE`/`TIMESTAMP` or `DATETIME`
+(`TEXT` in SQLite), `Currency`/`Percent` are `NUMERIC(21,9)` or `DECIMAL(21,9)`
+(`NUMERIC` in SQLite), `Check` is `BOOLEAN` and `Float` is
+`DOUBLE PRECISION`/`DOUBLE`/`REAL`. The Desk list still evaluates the filters that are not
+column filters in Rust.
 
-## Ejemplo con tabla hija
+## Example with a child table
 
 ```json
 POST /api/doctype        → { "name": "Customer Address", "is_child_table": true,
@@ -83,5 +83,5 @@ POST /api/doctype        → { "name": "Customer",
                              ] }
 ```
 
-Crea primero el hijo: el padre lo resuelve al construir la tabla. Las filas del
-hijo se escriben y se leen en la misma transacción que el padre.
+Create the child first: the parent resolves it while building the table. The child
+rows are written and read in the same transaction as the parent.
