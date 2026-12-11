@@ -1,13 +1,13 @@
 ---
-title: Estructura del proyecto
-description: El layout de bench con apps/ y sites/, el de una app --standalone, qué escribe ferris build y dónde acaba la app y empieza el framework.
+title: Project structure
+description: The bench layout with apps/ and sites/, the layout of a --standalone app, what ferris build writes and where the app ends and the framework begins.
 ---
 
-Un proyecto Ferris es un **bench**: un directorio que contiene una o varias apps,
-sus sitios de despliegue y una única configuración. `ferris new <name>` construye
-ese layout; `--standalone` conserva el antiguo de una app autocontenida.
+A Ferris project is a **bench**: a directory that contains one or more apps, their
+deployment sites and a single configuration. `ferris new <name>` builds that
+layout; `--standalone` keeps the old one of a self-contained app.
 
-## El bench
+## The bench
 
 ```text
 bench/
@@ -20,35 +20,35 @@ bench/
 │       ├── .cargo/
 │       │   └── config.toml  # target = "wasm32-wasip3"
 │       ├── .gitignore
-│       ├── Cargo.toml       # crate cdylib, solo wit-bindgen
+│       ├── Cargo.toml       # cdylib crate, wit-bindgen only
 │       ├── README.md
 │       ├── rust-toolchain.toml
 │       ├── src/
 │       │   └── lib.rs       # describe + exports WIT
 │       └── wit/
-│           └── ferris.wit   # copia del contrato del host
-├── logs/                    # destino de logs de supervisor/systemd
-├── Procfile                 # comandos web/worker/scheduler documentados
-└── sites/                   # nace vacío
+│           └── ferris.wit   # copy of the host contract
+├── logs/                    # log target of supervisor/systemd
+├── Procfile                 # documented web/worker/scheduler commands
+└── sites/                   # starts empty
 ```
 
-`ferris init` crea `logs/` y un `Procfile` con tres líneas (`web`, `worker`,
-`scheduler`) para que un supervisor externo sepa qué ejecutar. **No** hay gestor
-de procesos propio: Ferris no arranca ni vigila esos procesos. Tampoco hay
-`env/` ni virtualenv: el binario es Rust y no necesita Python; las dependencias
-del host son el propio `ferris` y los servicios externos (PostgreSQL/MySQL y,
-opcionalmente, Redis).
+`ferris init` creates `logs/` and a `Procfile` with three lines (`web`, `worker`,
+`scheduler`) so that an external supervisor knows what to run. There is **no**
+process manager of its own: Ferris does not start or watch those processes.
+There is no `env/` or virtualenv either: the binary is Rust and does not need
+Python; the host dependencies are `ferris` itself and the external services
+(PostgreSQL/MySQL and, optionally, Redis).
 
-El repositorio git es **uno**, en la raíz. Un `.git` anidado en `apps/billing/`
-escondería la app del historial del bench y dejaría `sites/` fuera de control de
-versiones.
+There is **one** git repository, at the root. A nested `.git` in `apps/billing/`
+would hide the app from the bench history and leave `sites/` out of version
+control.
 
-`config/ferris.toml` es la configuración de todo el bench: la leen `ferris
-build`, `dev`, `app` y `site` desde cualquier subdirectorio de `apps/`, porque el
-loader sube por el árbol hasta encontrarla. Una app del bench **no** lleva
-`config/` propio.
+`config/ferris.toml` is the configuration of the whole bench: `ferris build`,
+`dev`, `app` and `site` read it from any subdirectory of `apps/`, because the
+loader walks up the tree until it finds it. An app in the bench does **not** have
+its own `config/`.
 
-El `.gitignore` del bench ignora los artefactos y, sobre todo, `sites/`:
+The bench `.gitignore` ignores the artifacts and, above all, `sites/`:
 
 ```text
 /target
@@ -71,43 +71,43 @@ El `.gitignore` del bench ignora los artefactos y, sobre todo, `sites/`:
 /apps/*/world/secrets/
 ```
 
-Un `site_config.json` lleva la contraseña de la base y la instancia de una app
-lleva ficheros y secretos: nada de eso pertenece al repositorio.
+A `site_config.json` carries the database password and an app instance carries
+files and secrets: none of that belongs in the repository.
 
-### La app
+### The app
 
-`Cargo.toml` declara `crate-type = ["cdylib"]`, `wit-bindgen` con la feature
-`async-spawn` y un `[workspace]` vacío para que la crate sea independiente.
-`.cargo/config.toml`
-fija `wasm32-wasip3`, así que un `cargo build` normal produce el módulo core que
-el framework envuelve en un componente; una app anterior a `0.4.0` que declare
-`wasm32-wasip2` sigue compilando ahí. El `rust-toolchain.toml` del scaffold fija
-**1.100.0** y los targets `wasm32-wasip3` y `wasm32-wasip2`.
+`Cargo.toml` declares `crate-type = ["cdylib"]`, `wit-bindgen` with the
+`async-spawn` feature and an empty `[workspace]` so that the crate is
+independent. `.cargo/config.toml`
+sets `wasm32-wasip3`, so a normal `cargo build` produces the core module that the
+framework wraps in a component; an app older than `0.4.0` that declares
+`wasm32-wasip2` keeps compiling there. The scaffold `rust-toolchain.toml` pins
+**1.100.0** and the `wasm32-wasip3` and `wasm32-wasip2` targets.
 
-`src/lib.rs` implementa el mundo `ferris-app`. Los exports son `describe`,
+`src/lib.rs` implements the `ferris-app` world. The exports are `describe`,
 `handle_request`, `doctype_event`, `handle_stream`, `handle_stream_event`,
-`handle_datagram`, `handle_job`, `ui_asset` y `ui_widget`, todos `async fn` desde
-el contrato `0.4.0`; las 62 funciones importadas también son `async` y los
-cuerpos de `request`/`response` son `stream<u8>`. `describe()` declara
-capacidades y rutas; los DocTypes viven en `doctypes/*.json`. No hay `main` ni
-acceso directo a la base de datos.
+`handle_datagram`, `handle_job`, `ui_asset` and `ui_widget`, all `async fn` since
+the `0.4.0` contract; the 62 imported functions are `async` too and the
+`request`/`response` bodies are `stream<u8>`. `describe()` declares capabilities
+and routes; DocTypes live in `doctypes/*.json`. There is no `main` and no direct
+database access.
 
-`wit/ferris.wit` es una copia byte a byte del contrato del host. No la edites a
-mano: si el contrato cambia, vuelve a copiarla. `ferris doctor` compara la
-`package ferris:framework@<version>` de la copia con la que enlaza el binario y
-falla si no coinciden.
+`wit/ferris.wit` is a byte-for-byte copy of the host contract. Do not edit it by
+hand: if the contract changes, copy it again. `ferris doctor` compares the copy's
+`package ferris:framework@<version>` with the one the binary links and fails if
+they do not match.
 
-## Lo que escribe `ferris build`
+## What `ferris build` writes
 
-El build produce dos artefactos con propósitos distintos:
+The build produces two artifacts with different purposes:
 
 ```text
 apps/billing/
 ├── plugins/
-│   └── billing.wasm     # componente de desarrollo
-├── billing.wasm         # paquete de catálogo: el componente
-├── plugin.toml          # manifest + [config] por defecto
-├── world/               # PLANTILLA que se copia a un sitio
+│   └── billing.wasm     # development component
+├── billing.wasm         # catalogue package: the component
+├── plugin.toml          # manifest + default [config]
+├── world/               # TEMPLATE that is copied to a site
 │   ├── customizations/
 │   ├── data/
 │   ├── files/
@@ -120,33 +120,33 @@ apps/billing/
 │   ├── actions/
 │   ├── server_scripts/
 │   └── client_scripts/
-└── assets/              # assets de UI, si la app los tiene
+└── assets/              # UI assets, if the app has them
 ```
 
-- `plugins/billing.wasm` es el artefacto plano del build (el que usa un
-  `--standalone`); `ferris dev` compila y carga directamente desde
-  `target/wasm32-wasip3/debug/` (o `target/wasm32-wasip2/debug/` en una app
-  legacy), sin pasar por él.
-- `billing.wasm` + `plugin.toml` + `world/` forman el paquete que
-  `ferris site install-app` copia. `plugin.toml` y `world/` existentes **no** se
-  sobrescriben: el manifest guarda la versión y el operador puede haberlos
-  ajustado.
-- `world/customizations/` se rellena copiando `apps/billing/customizations/*.json`
-  si existen. `data/`, `files/` y `secrets/` del template se crean vacíos.
+- `plugins/billing.wasm` is the flat build artifact (the one a `--standalone`
+  uses); `ferris dev` compiles and loads directly from
+  `target/wasm32-wasip3/debug/` (or `target/wasm32-wasip2/debug/` in a legacy
+  app), without going through it.
+- `billing.wasm` + `plugin.toml` + `world/` form the package that
+  `ferris site install-app` copies. Existing `plugin.toml` and `world/` are
+  **not** overwritten: the manifest stores the version and the operator may have
+  adjusted them.
+- `world/customizations/` is filled by copying `apps/billing/customizations/*.json`
+  if they exist. The template's `data/`, `files/` and `secrets/` are created
+  empty.
 
-## El mundo en desarrollo
+## The world in development
 
-`[apps] wasm_dir = "apps"` hace que el catálogo sea `apps/`. El **mundo** de una
-app es `<wasm_dir>/<app>`, así que en el bench es el propio directorio
-`apps/billing/`:
+`[apps] wasm_dir = "apps"` makes the catalogue `apps/`. The **world** of an app is
+`<wasm_dir>/<app>`, so in the bench it is the `apps/billing/` directory itself:
 
 ```text
 apps/billing/
-├── customizations/      # Custom Field / Property Setter exportados
+├── customizations/      # exported Custom Field / Property Setter
 ├── data/
 ├── files/
-├── secrets/             # nunca se sirve por HTTP
-├── doctypes/            # metadata durable de la app
+├── secrets/             # never served over HTTP
+├── doctypes/            # durable app metadata
 ├── fixtures/
 ├── hooks.json
 ├── reports/
@@ -156,78 +156,78 @@ apps/billing/
 └── client_scripts/
 ```
 
-Se monta en `/world` dentro del sandbox y es lo único que el guest puede
-escribir. Su layout y sus reglas están en
-[Mundo, rutas y métodos](/apps/mundo-y-rutas/).
+It is mounted at `/world` inside the sandbox and it is the only thing the guest
+can write. Its layout and its rules are in
+[World, routes and methods](/apps/mundo-y-rutas/).
 
-Un sitio no usa este directorio: al instalar la app, la plantilla `world/` se
-copia a `sites/<site>/plugins/<app>/`, que pasa a ser el mundo del sitio. Ver
-[Sitios](/configuracion/sites/).
+A site does not use this directory: when the app is installed, the `world/`
+template is copied to `sites/<site>/plugins/<app>/`, which becomes the site's
+world. See [Sites](/configuracion/sites/).
 
-## El layout `--standalone`
+## The `--standalone` layout
 
-`ferris new --standalone billing` conserva el proyecto autocontenido:
+`ferris new --standalone billing` keeps the self-contained project:
 
 ```text
 billing/
 ├── .git/
-├── config/ferris.toml   # configuración propia
+├── config/ferris.toml   # its own configuration
 ├── plugins/             # [apps] wasm_dir
 ├── src/
 └── wit/
 ```
 
-La configuración usa `wasm_dir = "plugins"`, el componente se escribe en
-`plugins/billing.wasm` y el mundo en `plugins/billing/`. `ferris build` deja
-además el paquete de catálogo en la raíz de la app (`billing.wasm`,
-`plugin.toml`, `world/` y `assets/`), pero el host solo publica `plugins/`: no
-hay `apps/` ni `sites/`. `ferris dev` se ejecuta dentro de `billing/` y
-`ferris serve --all` publica `plugins/`. Es el layout para una app aislada, no
-para un bench con varios sitios.
+The configuration uses `wasm_dir = "plugins"`, the component is written to
+`plugins/billing.wasm` and the world to `plugins/billing/`. `ferris build` also
+leaves the catalogue package at the app root (`billing.wasm`, `plugin.toml`,
+`world/` and `assets/`), but the host only publishes `plugins/`: there is no
+`apps/` or `sites/`. `ferris dev` runs inside `billing/` and `ferris serve --all`
+publishes `plugins/`. It is the layout for an isolated app, not for a bench with
+several sites.
 
-## Framework y app: quién hace qué
+## Framework and app: who does what
 
-| Responsabilidad | Framework | App |
+| Responsibility | Framework | App |
 |---|---|---|
-| Base de datos, pool, SQL | sí | no |
-| Validación, permisos, naming, hooks | sí | declara reglas |
-| Sockets, TLS, HTTP saliente | sí | pide política |
-| Scheduler, jobs, notificaciones | sí | los invoca |
-| DocTypes | los del framework | los suyos, en `doctypes/*.json` |
-| Frontend | Desk Solid (`ferris-desk-web`) | assets y widgets opcionales |
+| Database, pool, SQL | yes | no |
+| Validation, permissions, naming, hooks | yes | declares rules |
+| Sockets, TLS, outbound HTTP | yes | requests policy |
+| Scheduler, jobs, notifications | yes | invokes them |
+| DocTypes | the framework's | its own, in `doctypes/*.json` |
+| Frontend | Solid Desk (`ferris-desk-web`) | optional assets and widgets |
 
-La app es **compute puro**: pide servicios por las importaciones WIT y el host
-los ejecuta. Eso es lo que permite correrla en un sandbox con capacidades
-explícitas.
+The app is **pure compute**: it requests services through the WIT imports and the
+host executes them. That is what makes it possible to run it in a sandbox with
+explicit capabilities.
 
-## Los dos workspaces del framework
+## The framework's two workspaces
 
-Ferris son **25 crates repartidos en dos repositorios**:
+Ferris is **25 crates split across two repositories**:
 
-| Repositorio | Crates | Contenido |
+| Repository | Crates | Content |
 |---|---|---|
 | **FerrisCore** | 9 | `ferris-core`, `ferris-macro`, `ferris-db`, `ferris-schema`, `ferris-document`, `ferris-api`, `ferris-auth`, `ferris-web-shared`, `ferris-web-ui` |
 | **FerrisFramework** | 16 | `ferris-desk-core`, `ferris-desk-ports`, `ferris-desk-wasm`, `ferris-website`, `ferris-realtime`, `ferris-jobs`, `ferris-scheduler`, `ferris-files`, `ferris-email`, `ferris-print`, `ferris-report`, `ferris-script`, `ferris-integrations`, `ferris-wasm`, `ferris-server`, `ferris-cli` |
 
-`ferris-web-shared` y `ferris-web-ui` son contrato compartido en Core (tipos de
-vista y clases del catálogo), no una interfaz del producto: la UI del Desk es la
-SPA Solid de `ferris-desk-web`, que no es miembro del workspace de Cargo.
+`ferris-web-shared` and `ferris-web-ui` are shared contract in Core (view types
+and catalogue classes), not a product interface: the Desk UI is the Solid SPA of
+`ferris-desk-web`, which is not a member of the Cargo workspace.
 
-Framework depende de Core por rutas `../../FerrisCore/ferris-*`; los dos
-repositorios deben estar hermanos.
+The framework depends on Core through `../../FerrisCore/ferris-*` paths; the two
+repositories must be siblings.
 
-En Framework, `default-members` incluye seis crates (`ferris-desk-core`,
+In the framework, `default-members` includes six crates (`ferris-desk-core`,
 `ferris-desk-ports`, `ferris-realtime`, `ferris-jobs`, `ferris-scheduler`,
-`ferris-integrations`). Los verticales pesados, wasm, server y CLI se compilan
-con `cargo check-cli`.
+`ferris-integrations`). The heavy verticals, wasm, server and CLI are compiled
+with `cargo check-cli`.
 
-:::tip[No mezcles los dos árboles]
-Un proyecto `ferris new` no es miembro del workspace del framework y no debe
-serlo. Si necesitas compartir código, publica una crate o cópialo; meter el
-proyecto en el workspace del framework rompe el pin de toolchain y la caché.
+:::tip[Do not mix the two trees]
+A `ferris new` project is not a member of the framework workspace and must not
+be. If you need to share code, publish a crate or copy it; putting the project
+into the framework workspace breaks the toolchain pin and the cache.
 :::
 
-## Siguiente paso
+## Next step
 
-Con la estructura clara, declara datos:
-[tu primer DocType](/getting-started/primer-doctype/).
+With the structure clear, declare data:
+[your first DocType](/getting-started/primer-doctype/).

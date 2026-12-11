@@ -1,21 +1,21 @@
 ---
-title: Tu primer DocType
-description: Declara un DocType, regístralo, migra, haz CRUD por la API y ábrelo en el Desk con permisos mínimos.
+title: Your first DocType
+description: Declare a DocType, register it, migrate, do CRUD through the API and open it in the Desk with minimal permissions.
 ---
 
-Un **DocType** es la unidad de modelado de Ferris: un nombre, un módulo, una
-lista de campos, permisos y un puñado de flags (`is_submittable`, `is_single`,
-`is_child_table`, …). El motor de documentos y el Desk trabajan sobre esa
-declaración; no hay formularios ni SQL escritos a mano.
+A **DocType** is the modeling unit of Ferris: a name, a module, a list of fields,
+permissions and a handful of flags (`is_submittable`, `is_single`,
+`is_child_table`, …). The document engine and the Desk work on that declaration;
+there are no hand-written forms or SQL.
 
-Hay dos caminos para declararlo:
+There are two ways to declare it:
 
-1. **Metadatos en Rust** con `DoctypeMeta`/`FieldMeta` (o el macro
-   `#[doctype]`), para código de una crate nativa.
-2. **Archivos de una app WASM**, `plugins/<app>/doctypes/*.json`, para el
-   proyecto que crea `ferris new`.
+1. **Metadata in Rust** with `DoctypeMeta`/`FieldMeta` (or the `#[doctype]`
+   macro), for the code of a native crate.
+2. **Files of a WASM app**, `plugins/<app>/doctypes/*.json`, for the project that
+   `ferris new` creates.
 
-## Camino 1: metadatos en Rust
+## Path 1: metadata in Rust
 
 ```rust
 use ferris_schema::builders::RolePermission;
@@ -52,7 +52,7 @@ pub fn task_meta() -> DoctypeMeta {
 }
 ```
 
-Registrarlo es idempotente y seguro en cada arranque o recarga:
+Registering it is idempotent and safe on every boot or reload:
 
 ```rust
 pub fn register() {
@@ -60,20 +60,20 @@ pub fn register() {
 }
 ```
 
-Sobrescribe la misma clave si ya existe. La tabla física no se crea aquí: el
-motor la materializa la primera vez que se toca el DocType.
+It overwrites the same key if it already exists. The physical table is not
+created here: the engine materializes it the first time the DocType is touched.
 
-:::note[Macro `#[doctype]`]
-Puedes anotar un struct con `#[doctype(name = "Task", module = "Projects", …)]`
-y `#[field(...)]` por campo. El macro emite la misma `DoctypeMeta` y valida el
-fieldtype al compilar: `type = "Dat"` no compila.
+:::note[`#[doctype]` macro]
+You can annotate a struct with `#[doctype(name = "Task", module = "Projects", …)]`
+and `#[field(...)]` per field. The macro emits the same `DoctypeMeta` and
+validates the fieldtype at compile time: `type = "Dat"` does not compile.
 :::
 
-## Camino 2: metadata de una app
+## Path 2: metadata of an app
 
-`ferris new` no declara DocTypes en `describe()`: escribe
-`plugins/<app>/doctypes/Task.json` y deja que el host lo lea y lo aplique. El
-archivo es el JSON completo de `DoctypeMeta`:
+`ferris new` does not declare DocTypes in `describe()`: it writes
+`plugins/<app>/doctypes/Task.json` and lets the host read it and apply it. The
+file is the complete `DoctypeMeta` JSON:
 
 ```json
 {
@@ -92,30 +92,30 @@ archivo es el JSON completo de `DoctypeMeta`:
 }
 ```
 
-La carpeta se aplica con `ferris migrate`, `ferris app install` o `ferris site
-install-app`; `serve` la valida al arrancar y `ferris dev` la reaplica en cada
-recarga. El nombre del archivo es informativo: manda el `name`. Un `fieldtype`
-desconocido, un DocType duplicado o reservado, o un JSON inválido aborta el
-bundle completo antes de registrar nada.
+The folder is applied with `ferris migrate`, `ferris app install` or `ferris site
+install-app`; `serve` validates it at boot and `ferris dev` reapplies it on every
+reload. The file name is informative: the `name` is what counts. An unknown
+`fieldtype`, a duplicate or reserved DocType, or invalid JSON aborts the whole
+bundle before registering anything.
 
-`impl Default` de `DoctypeMeta` deja los `allow_*` cerrados y el naming en
-`TASK.#####` salvo `is_single`. Para controlar permisos, naming o flags añade los
-campos correspondientes al JSON; el formato completo está en
-[apps en disco](/configuracion/apps/#metadata-en-archivos).
+`DoctypeMeta`'s `impl Default` leaves the `allow_*` flags closed and the naming
+at `TASK.#####` except for `is_single`. To control permissions, naming or flags,
+add the corresponding fields to the JSON; the complete format is in
+[apps on disk](/configuracion/apps/#metadata-en-archivos).
 
-## Migrar
+## Migrate
 
 ```bash
 ferris migrate
 ```
 
-Aplica migraciones de esquema y personalizaciones exportadas de cada app. Un
-DocType nuevo no necesita una migración escrita a mano —su tabla se crea de forma
-perezosa en el primer acceso— pero migrar deja listo el resto del esquema.
+It applies schema migrations and the customizations exported by each app. A new
+DocType does not need a hand-written migration —its table is created lazily on
+first access— but migrating leaves the rest of the schema ready.
 
-## CRUD por la API
+## CRUD through the API
 
-Abre sesión y guarda cookie y token CSRF:
+Log in and save the cookie and the CSRF token:
 
 ```bash
 curl -s -c cookies.txt -D headers.txt -X POST \
@@ -126,7 +126,7 @@ curl -s -c cookies.txt -D headers.txt -X POST \
 CSRF=$(awk 'tolower($1)=="x-csrf-token:"{print $2}' headers.txt | tr -d '\r')
 ```
 
-Crear:
+Create:
 
 ```bash
 curl -s -b cookies.txt -X POST http://localhost:8000/api/resource/Task \
@@ -134,7 +134,7 @@ curl -s -b cookies.txt -X POST http://localhost:8000/api/resource/Task \
   -d '{"subject":"Revisar el README","status":"Open","due_date":"2026-12-01"}'
 ```
 
-Leer y listar:
+Read and list:
 
 ```bash
 curl -s -b cookies.txt http://localhost:8000/api/resource/Task/TASK.00001
@@ -146,7 +146,7 @@ curl -s -b cookies.txt -X POST \
   -d '{"limit_page_length":20,"order_by":"modified desc"}'
 ```
 
-Actualizar y borrar:
+Update and delete:
 
 ```bash
 curl -s -b cookies.txt -X PUT \
@@ -160,38 +160,38 @@ curl -s -o /dev/null -w '%{http_code}\n' -b cookies.txt -X DELETE \
   -H "X-CSRF-Token: $CSRF"
 ```
 
-Un `POST` responde `201` con el documento creado; el `DELETE` responde `204`.
-Los detalles de filtros y paginación están en [recursos](/api/recursos/).
+A `POST` answers `201` with the created document; the `DELETE` answers `204`. The
+details of filters and pagination are in [resources](/api/recursos/).
 
-## Verlo en el Desk
+## See it in the Desk
 
-La lista vive en `/desk/{module}/{doctype}` y el documento un segmento más
-abajo:
+The list lives at `/desk/{module}/{doctype}` and the document one segment below:
 
 - `http://localhost:8000/desk/Projects/Task`
 - `http://localhost:8000/desk/Projects/Task/TASK.00001`
 
-Si el módulo no aparece en el grid, revisa que el DocType esté registrado y que
-tengas `Read`; el Desk solo ofrece lo que el metadato y los permisos permiten.
+If the module does not appear in the grid, check that the DocType is registered
+and that you have `Read`; the Desk only offers what the metadata and the
+permissions allow.
 
-## Permisos mínimos
+## Minimal permissions
 
-Sin ninguna regla declarada, la política base solo concede a `System Manager`
-(`Policy::default_document_permissions`): **un DocType sin permisos no es
-público**, es invisible para el resto de roles.
+With no rule declared, the base policy only grants `System Manager`
+(`Policy::default_document_permissions`): **a DocType without permissions is not
+public**, it is invisible to the rest of the roles.
 
-- En metadatos Rust, añade `.permission(RolePermission::new(...))` por rol.
-- En una app WASM, el JSON de `doctypes/*.json` acepta la lista `permissions`; el
-  constructor del Desk (`PUT /api/doctype/permissions/{doctype}/manage` o
-  `/api/authz/role-permissions`) escribe filas `DocPerm` y reinstala la política
-  sin reiniciar.
-- `if_owner()` restringe a los documentos cuyo `owner` es el llamador.
-- `permlevel(n)` protege campos concretos; nivel 0 es el documento.
+- In Rust metadata, add `.permission(RolePermission::new(...))` per role.
+- In a WASM app, the `doctypes/*.json` JSON accepts the `permissions` list; the
+  Desk builder (`PUT /api/doctype/permissions/{doctype}/manage` or
+  `/api/authz/role-permissions`) writes `DocPerm` rows and reinstalls the policy
+  without a restart.
+- `if_owner()` restricts to the documents whose `owner` is the caller.
+- `permlevel(n)` protects specific fields; level 0 is the document.
 
-:::caution[Comprueba con un usuario real]
-Un `admin@local` con `System Manager` puede hacer todo y no demuestra nada. Prueba
-con una cuenta del rol que declaraste; un `403` significa que falta la regla.
+:::caution[Check with a real user]
+An `admin@local` with `System Manager` can do everything and proves nothing. Test
+with an account of the role you declared; a `403` means the rule is missing.
 :::
 
-Siguiente: [permisos](/conceptos/permisos/) y
-[errores y permisos de la API](/api/errores-y-permisos/).
+Next: [permissions](/conceptos/permisos/) and
+[API errors and permissions](/api/errores-y-permisos/).
