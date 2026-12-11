@@ -1,41 +1,40 @@
 ---
-title: Sitio público
-description: Web Page y Web Form como HTML, JavaScript y CSS crudos, el nonce de la CSP, el POST de un formulario, robots.txt y sitemap.xml, y lo que el CMS no incluye.
+title: Public site
+description: Web Page and Web Form as raw HTML, JavaScript and CSS, the CSP nonce, a form POST, robots.txt and sitemap.xml, and what the CMS does not include.
 ---
 
-El sitio público de Ferris no se construye con bloques: `Web Page` y `Web Form`
-guardan **código**. `html`, `javascript` y `css` son la página, se sirven tal
-como los escribió un `System Manager` y el editor es el formulario genérico del
-DocType. No hay constructor visual, ni lista de campos, ni preview de borrador.
-El detalle de paridad está en
-[Paridad con Frappe](/referencia/paridad-frappe/).
+Ferris's public site is not built from blocks: `Web Page` and `Web Form` store
+**code**. `html`, `javascript` and `css` are the page, they are served exactly as a
+`System Manager` wrote them and the editor is the DocType's generic form. There is
+no visual builder, no field list and no draft preview. The parity detail is in
+[Parity with Frappe](/referencia/paridad-frappe/).
 
-| DocType | Qué añade al HTML |
+| DocType | What it adds to the HTML |
 |---|---|
-| `Web Page` | una página en su `route` |
-| `Web Form` | una página **y** un `POST` en esa misma ruta que crea un documento |
+| `Web Page` | a page at its `route` |
+| `Web Form` | a page **and** a `POST` at that same route that creates a document |
 
 ## Web Page
 
-| Campo | Uso |
+| Field | Use |
 |---|---|
-| `title` | título del documento; si falta, se usa la ruta |
-| `route` | URL pública, obligatoria y única |
-| `content_type` | `HTML` o `Markdown` |
-| `html` | documento completo servido como página |
-| `main_section` | cuerpo legacy, solo si `html` está vacío |
-| `published` | sin marcar, la ruta es un `404` |
-| `published_on` | fecha de publicación declarada; hoy no cambia el render |
-| `template` | campo declarado; hoy ningún render lo lee |
-| `meta_description` | meta `description` del camino legacy |
-| `meta_image` | campo declarado; el chrome usa el `meta_image` de `Website Settings`, no este |
-| `javascript`, `css` | código inyectado en el documento |
+| `title` | document title; if missing, the route is used |
+| `route` | public URL, mandatory and unique |
+| `content_type` | `HTML` or `Markdown` |
+| `html` | complete document served as the page |
+| `main_section` | legacy body, only if `html` is empty |
+| `published` | if unchecked, the route is a `404` |
+| `published_on` | declared publication date; today it does not change the render |
+| `template` | declared field; today no render reads it |
+| `meta_description` | `description` meta of the legacy path |
+| `meta_image` | declared field; the chrome uses `Website Settings`' `meta_image`, not this one |
+| `javascript`, `css` | code injected into the document |
 
-Si `html` no está vacío, la página es **cruda**: no pasa por una allowlist ni
-por el chrome de `Website Settings`. El `css` se inyecta antes de `</head>` o de
-`<body>` y el `javascript` se añade antes de `</body>` como
-`<script nonce="…">`. Si `html` ya contiene `<html>`, se respeta su estructura;
-si no, se envuelve en un documento mínimo con `<!doctype html>`.
+If `html` is not empty, the page is **raw**: it does not go through an allowlist
+or through the `Website Settings` chrome. The `css` is injected before `</head>`
+or `<body>` and the `javascript` is added before `</body>` as
+`<script nonce="…">`. If `html` already contains `<html>`, its structure is
+respected; if not, it is wrapped in a minimal document with `<!doctype html>`.
 
 ```html
 <!doctype html>
@@ -54,42 +53,42 @@ si no, se envuelve en un documento mínimo con `<!doctype html>`.
 </html>
 ```
 
-### El camino legacy de `main_section`
+### The legacy `main_section` path
 
-Un `Web Page` sin `html` conserva el comportamiento anterior: si
-`content_type = "Markdown"`, el `main_section` se renderiza; si no, se pasa por
-la allowlist compartida de HTML. En ambos casos se aplica el chrome de
-`Website Settings` (`title_prefix`, `head_html`, `footer_html`, favicon,
-`meta_image` y analítica como meta validada). El `head_html` de los ajustes sí
-se sanea: es la diferencia entre una página nueva, que es código de
-administrador, y un fragmento legacy.
+A `Web Page` without `html` keeps the previous behaviour: if
+`content_type = "Markdown"`, `main_section` is rendered; if not, it goes through
+the shared HTML allowlist. In both cases the `Website Settings` chrome is applied
+(`title_prefix`, `head_html`, `footer_html`, favicon, `meta_image` and analytics as
+a validated meta). The settings' `head_html` is sanitized: that is the difference
+between a new page, which is administrator code, and a legacy fragment.
 
-### Rutas
+### Routes
 
-La ruta se normaliza a minúsculas, con `/` inicial y sin `/` final (salvo la
-raíz). Solo se sirve una fila `published`; un borrador y una ruta inexistente
-responden el mismo `404`, así que no se puede sondear un borrador. Los prefijos
-reservados del Desk y las rutas con extensión en el último segmento no llegan a
-la base de datos.
+The route is normalized to lowercase, with a leading `/` and no trailing `/`
+(except the root). Only a `published` row is served; a draft and a nonexistent
+route return the same `404`, so a draft cannot be probed. The Desk's reserved
+prefixes and routes with an extension in the last segment do not reach the
+database.
 
 ## Web Form
 
-| Campo | Uso |
+| Field | Use |
 |---|---|
-| `title` | título del documento |
-| `route` | URL pública y destino del `POST` |
-| `doc_type` | DocType que crea el envío, obligatorio |
-| `published` | sin marcar, la ruta es un `404` |
-| `login_required` | exige sesión aunque `allow_guest` esté marcado |
-| `allow_guest` | opt-in explícito para envíos anónimos |
-| `html`, `javascript`, `css` | la página y su código |
+| `title` | document title |
+| `route` | public URL and target of the `POST` |
+| `doc_type` | DocType the submission creates, mandatory |
+| `published` | if unchecked, the route is a `404` |
+| `login_required` | requires a session even if `allow_guest` is checked |
+| `allow_guest` | explicit opt-in for anonymous submissions |
+| `html`, `javascript`, `css` | the page and its code |
 
-El `GET` de la ruta devuelve el documento crudo, igual que un `Web Page`. El
-`POST` de la misma ruta es un **único handler de alta**: no genera campos, no
-valida el HTML y no devuelve HTML. La página decide qué mostrar. Un `Web Form`
-sin `html` es una página vacía, no un formulario inventado desde metadata.
+The route's `GET` returns the raw document, just like a `Web Page`. The `POST` at
+the same route is a **single creation handler**: it does not generate fields, it
+does not validate the HTML and it does not return HTML. The page decides what to
+show. A `Web Form` without `html` is an empty page, not a form invented from
+metadata.
 
-### El `POST`
+### The `POST`
 
 ```http
 POST /contacto
@@ -98,59 +97,59 @@ Content-Type: application/json
 { "email": "ana@example.com", "first_name": "Ana" }
 ```
 
-La respuesta es:
+The response is:
 
 ```json
 { "ok": true, "name": "CONTACTO-0001" }
 ```
 
-Reglas del cuerpo:
+Body rules:
 
-- debe ser un **objeto** JSON o un `application/x-www-form-urlencoded`;
-- el JSON está topado a **256 KiB**;
-- las columnas del motor (`name`, `docstatus`, `owner`, `creation`, `modified`,
-  `modified_by`, `amended_from`, `workflow_state`, `idx`, …) se **rechazan**, no
-  se ignoran;
-- los nombres de campo deben existir en el DocType destino; el motor vuelve a
-  validar y escribir el documento.
+- it must be a JSON **object** or an `application/x-www-form-urlencoded`;
+- the JSON is capped at **256 KiB**;
+- the engine's columns (`name`, `docstatus`, `owner`, `creation`, `modified`,
+  `modified_by`, `amended_from`, `workflow_state`, `idx`, …) are **rejected**, not
+  ignored;
+- the field names must exist in the destination DocType; the engine validates
+  again and writes the document.
 
-Un `Content-Type` que no sea JSON ni form-urlencoded es un `400`. En un envío
-form-urlencoded, el campo `_csrf` se consume como prueba anti-CSRF y no forma
-parte del documento.
+A `Content-Type` that is neither JSON nor form-urlencoded is a `400`. In a
+form-urlencoded submission, the `_csrf` field is consumed as an anti-CSRF proof and
+is not part of the document.
 
-El orden de las puertas importa: resolver la ruta (`404`), limitar (`429`), leer
-el cuerpo (`400`), comprobar CSRF (`403`), autorizar (`401`) y, por último,
-validar y escribir con el motor.
+The order of the gates matters: resolve the route (`404`), rate-limit (`429`), read
+the body (`400`), check CSRF (`403`), authorize (`401`) and, finally, validate and
+write with the engine.
 
-### Invitados y CSRF
+### Guests and CSRF
 
-Un invitado solo puede escribir si se cumplen **las tres** condiciones:
+A guest can only write if **all three** conditions are met:
 
-1. la fila tiene `allow_guest`;
-2. `login_required` está desmarcado;
-3. el destino es `Lead` o `Contact`.
+1. the row has `allow_guest`;
+2. `login_required` is unchecked;
+3. the destination is `Lead` or `Contact`.
 
-La lista de destinos públicos es una segunda puerta deliberada: `allow_guest`
-no convierte cualquier tabla en un endpoint anónimo. `Lead` y `Contact` deben
-existir en la instalación; la lista los permite, no los crea.
+The public destination list is a deliberate second gate: `allow_guest` does not
+turn any table into an anonymous endpoint. `Lead` and `Contact` must exist in the
+installation; the list allows them, it does not create them.
 
-Un llamante con sesión pasa por `DocStore` como ese usuario, así que el motor
-aplica los permisos del DocType destino. En ambos casos:
+A caller with a session goes through `DocStore` as that user, so the engine applies
+the destination DocType's permissions. In both cases:
 
-- **con cookie de sesión** hace falta el token CSRF de esa sesión, en la
-  cabecera `X-CSRF-Token` o, en un envío form-urlencoded, en el campo `_csrf`;
-- **sin cookie** no hay credencial ambiente que robar, pero si el navegador
-  envía `Origin`, debe coincidir con `Host`.
+- **with a session cookie** the CSRF token of that session is required, in the
+  `X-CSRF-Token` header or, in a form-urlencoded submission, in the `_csrf` field;
+- **without a cookie** there is no ambient credential to steal, but if the browser
+  sends `Origin`, it must match `Host`.
 
-El límite es de **10 envíos por 120 s**, con una cubeta por IP y otra por
-sesión. La IP sale del peer TCP; las cabeceras de proxy no se usan para
-inventarla, así que detrás de un proxy todos los clientes comparten la cubeta de
-IP salvo que el proxy termine en una capa que dé `ConnectInfo` real.
+The limit is **10 submissions per 120 s**, with one bucket per IP and another per
+session. The IP comes from the TCP peer; proxy headers are not used to invent it,
+so behind a proxy all clients share the IP bucket unless the proxy ends in a layer
+that provides a real `ConnectInfo`.
 
-### Un formulario con `fetch`
+### A form with `fetch`
 
-La página puede llevar el JavaScript en el campo `javascript` o en un
-`<script>` dentro de `html`; en los dos casos el servidor le estampa el nonce.
+The page can carry the JavaScript in the `javascript` field or in a `<script>`
+inside `html`; in both cases the server stamps the nonce on it.
 
 ```html
 <form id="contacto">
@@ -168,7 +167,7 @@ const estado = document.getElementById("estado");
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
 
-  // Un invitado no tiene token; una sesión abierta sí lo necesita.
+  // A guest has no token; an open session does need one.
   let csrf = null;
   const session = await fetch("/api/auth/session", {
     credentials: "same-origin",
@@ -199,73 +198,73 @@ form.addEventListener("submit", async (event) => {
 });
 ```
 
-No uses `eval` ni `new Function`: la CSP no lo permite. Tampoco escribas un
-`onclick="…"`; los manejadores inline siguen bloqueados. El código va en
-`<script>` o en el campo `javascript`.
+Do not use `eval` or `new Function`: the CSP does not allow it. Do not write an
+`onclick="…"` either; inline handlers remain blocked. The code goes in `<script>`
+or in the `javascript` field.
 
-## CSP, nonce y confianza
+## CSP, nonce and trust
 
-`html`, `javascript` y `css` son **código de administrador**, no dato de
-llamante. Se sirven sin sanear a propósito y la CSP no se relaja:
+`html`, `javascript` and `css` are **administrator code**, not caller data. They
+are served unsanitized on purpose and the CSP is not relaxed:
 
-- el nonce se acuña por respuesta y se estampa en **todos** los `<script>` que
-  no traigan uno;
-- `script-src` mantiene `'self'`, `'nonce-…'`, `'wasm-unsafe-eval'` y `blob:`;
-- no hay `unsafe-eval` de JavaScript;
-- un `<script>` sin nonce no se ejecuta y un `onclick="…"` sigue bloqueado;
-- `connect-src` sigue en `'self'`.
+- the nonce is minted per response and stamped on **all** `<script>` tags that do
+  not already bring one;
+- `script-src` keeps `'self'`, `'nonce-…'`, `'wasm-unsafe-eval'` and `blob:`;
+- there is no JavaScript `unsafe-eval`;
+- a `<script>` without a nonce does not run and an `onclick="…"` remains blocked;
+- `connect-src` stays at `'self'`.
 
-La única barrera es esa política, y por eso la autoría es de `System Manager`.
-Un `Web Page` crudo no pasa por la allowlist del camino legacy: la diferencia es
-una decisión de confianza, no un olvido.
+The only barrier is that policy, and that is why authoring belongs to
+`System Manager`. A raw `Web Page` does not go through the legacy path's allowlist:
+the difference is a trust decision, not an oversight.
 
-## `robots.txt` y `sitemap.xml`
+## `robots.txt` and `sitemap.xml`
 
 ```http
 GET /robots.txt
 GET /sitemap.xml
 ```
 
-`robots.txt` sale de `Website Settings`:
+`robots.txt` comes from `Website Settings`:
 
-| Situación | Respuesta |
+| Situation | Response |
 |---|---|
-| `enable_google_indexing` desmarcado | `User-agent: *` + `Disallow: /` |
-| `robots_txt` con texto | ese texto, tal cual |
-| sin texto | `Disallow: /api/`, `Disallow: /desk/` y la línea `Sitemap:` |
+| `enable_google_indexing` unchecked | `User-agent: *` + `Disallow: /` |
+| `robots_txt` with text | that text, as is |
+| no text | `Disallow: /api/`, `Disallow: /desk/` and the `Sitemap:` line |
 
-`sitemap.xml` lista las rutas **publicadas** de `Web Page` y `Web Form`, con una
-`<loc>` absoluta. La base es `[server] external_url` si está configurada; si no,
-el `Host` de la petición sobre `http`. Por eso un proxy que termina TLS y no fija
-`external_url` anuncia URLs `http://`.
+`sitemap.xml` lists the **published** routes of `Web Page` and `Web Form`, with an
+absolute `<loc>`. The base is `[server] external_url` if configured; if not, the
+request's `Host` over `http`. That is why a proxy that terminates TLS and does not
+set `external_url` advertises `http://` URLs.
 
-Ambas respuestas llevan `Cache-Control: public, max-age=300`; un borrador no
-entra en el sitemap ni se sirve en su ruta.
+Both responses carry `Cache-Control: public, max-age=300`; a draft does not enter
+the sitemap and is not served at its route.
 
-## Lo que no hay
+## What is not there
 
-- Constructor visual de páginas o formularios, ni `Web Form Field`.
-- Render de campos desde metadata; el HTML es la interfaz.
-- Subida de adjuntos en el portal.
-- Formularios multi-paso o portal autenticado.
-- Preview de un borrador; publicar es el único camino.
-- Editor visual de HTML, blog persistente ni `/api/website/*`.
+- A visual page or form builder, or `Web Form Field`.
+- Rendering fields from metadata; the HTML is the interface.
+- Attachment upload in the portal.
+- Multi-step forms or an authenticated portal.
+- A draft preview; publishing is the only path.
+- A visual HTML editor, a persistent blog or `/api/website/*`.
 
-Un formulario con adjuntos, varias fases o un área privada es una **app WASM** o
-una página propia que llama a `/api`; no un constructor del core. Si el envío
-necesita lógica de servidor, combínalo con un
-[Server Script](/guias/scripts/) que valide o complete el documento creado.
+A form with attachments, several stages or a private area is a **WASM app** or a
+page of its own that calls `/api`; not a core builder. If the submission needs
+server logic, combine it with a [Server Script](/guias/scripts/) that validates or
+completes the created document.
 
 ## Checklist
 
-- [ ] `published` está marcado y la ruta no choca con otra fila.
-- [ ] `html`, `css` y `javascript` son código del sitio; no hay `onclick` ni
+- [ ] `published` is checked and the route does not clash with another row.
+- [ ] `html`, `css` and `javascript` are the site's code; there is no `onclick` or
       `eval`.
-- [ ] Los `<script>` funcionan con el nonce de la respuesta.
-- [ ] En un `Web Form`, `doc_type` existe y sus campos son los del cuerpo.
-- [ ] El envío anónimo cumple `allow_guest`, `login_required` y el destino
-      `Lead`/`Contact`.
-- [ ] Con sesión se envía `X-CSRF-Token` (o `_csrf`).
-- [ ] El cuerpo no incluye columnas del motor.
-- [ ] `robots.txt` y `sitemap.xml` reflejan lo que quieres indexar.
-- [ ] El envío se probó como invitado y como usuario con sesión.
+- [ ] The `<script>` tags work with the response nonce.
+- [ ] In a `Web Form`, `doc_type` exists and its fields are the body's.
+- [ ] The anonymous submission satisfies `allow_guest`, `login_required` and the
+      `Lead`/`Contact` destination.
+- [ ] With a session, `X-CSRF-Token` (or `_csrf`) is sent.
+- [ ] The body does not include engine columns.
+- [ ] `robots.txt` and `sitemap.xml` reflect what you want indexed.
+- [ ] The submission was tested as a guest and as a user with a session.

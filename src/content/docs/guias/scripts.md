@@ -1,29 +1,28 @@
 ---
 title: Scripts
-description: Client Script en el navegador, Server Script y Script Report en Rhai — cuándo usar cada uno, API, eventos, consultas, validación, límites, permisos y errores.
+description: Client Script in the browser, Server Script and Script Report in Rhai — when to use each, API, events, queries, validation, limits, permissions and errors.
 ---
 
-Ferris reparte la personalización ejecutable en tres piezas y decide el lenguaje
-por el sitio donde corre: **JavaScript solo en el navegador, Rhai solo en el
-servidor**. No hay intérprete de Python ni de JavaScript de servidor, y
-`Custom Report` se lista pero no se ejecuta. La matriz completa está en
-[Paridad con Frappe](/referencia/paridad-frappe/).
+Ferris splits executable customization into three pieces and picks the language by
+where it runs: **JavaScript only in the browser, Rhai only on the server**. There
+is no Python or server-side JavaScript interpreter, and `Custom Report` is listed
+but not executed. The full matrix is in
+[Parity with Frappe](/referencia/paridad-frappe/).
 
-| Pieza | Lenguaje | Dónde corre | Para qué |
+| Piece | Language | Where it runs | What for |
 |---|---|---|---|
-| `Client Script` | JavaScript | navegador, con la sesión del usuario | ajustar y validar el formulario antes de guardar |
-| `Server Script` | Rhai | servidor, hooks del motor y `/api/method` | reaccionar a eventos y publicar métodos |
-| `Script Report` | Rhai + SQL de solo lectura | servidor, en un hilo de bloqueo | informe con consulta y proyección propias |
+| `Client Script` | JavaScript | browser, with the user's session | adjust and validate the form before saving |
+| `Server Script` | Rhai | server, engine hooks and `/api/method` | react to events and publish methods |
+| `Script Report` | Rhai + read-only SQL | server, on a blocking thread | report with its own query and projection |
 
-Ninguna de las tres es un editor visual: la fila del DocType, editada en el
-formulario genérico, es la fuente. La autoría de las tres exige `System
-Manager`.
+None of the three is a visual editor: the DocType row, edited in the generic form,
+is the source. Authoring any of the three requires `System Manager`.
 
 ## Client Script
 
-Un `Client Script` es una fila con `dt` (`Link` a `DocType`), `enabled` y
-`script` (JavaScript). El servidor **no lo ejecuta**: lo publica y el Desk lo
-carga en el navegador.
+A `Client Script` is a row with `dt` (`Link` to `DocType`), `enabled` and `script`
+(JavaScript). The server **does not run it**: it publishes it and the Desk loads it
+in the browser.
 
 ```http
 GET /api/scripts/client/Tarea
@@ -37,100 +36,95 @@ GET /api/scripts/client/Tarea
 }
 ```
 
-La ruta es autenticada y devuelve solo las filas habilitadas con `script` no
-vacío para ese DocType, en orden de `name`. Un DocType no registrado es un
-`404`. El tope de lectura es de 500 filas.
+The route is authenticated and returns only the enabled rows with a non-empty
+`script` for that DocType, in `name` order. An unregistered DocType is a `404`. The
+read cap is 500 rows.
 
-### Cuándo se ejecuta
+### When it runs
 
-`FormPage` carga los scripts **una vez por apertura**, después de `form_open`,
-de los efectos y del prefill de `?field=value`. La fuente se envuelve como:
+`FormPage` loads the scripts **once per opening**, after `form_open`, after the
+effects and after the `?field=value` prefill. The source is wrapped as:
 
 ```js
 export default async function (ferris) {
-  // el script de la fila
+  // the row's script
 }
 ```
 
-y se importa como **módulo blob** con `import()`; la URL se revoca en
-`finally`. No se usa `eval` ni `new Function`: la CSP admite `blob:` para este
-caso y sigue sin `unsafe-eval` de JavaScript.
+and imported as a **blob module** with `import()`; the URL is revoked in `finally`.
+Neither `eval` nor `new Function` is used: the CSP allows `blob:` for this case and
+still has no JavaScript `unsafe-eval`.
 
-El cuerpo del script es su **`onload`**: corre una vez al abrir el formulario.
-Para reaccionar después, el script registra manejadores con `ferris.on`:
+The script body is its **`onload`**: it runs once when the form opens. To react
+afterwards, the script registers handlers with `ferris.on`:
 
-| Evento | Cuándo | Efecto de un `false` o un error |
+| Event | When | Effect of a `false` or an error |
 |---|---|---|
-| `validate` | al pulsar Guardar, antes de la petición | detiene el guardado y muestra el mensaje |
-| `before_save` | después de `validate`, antes de la petición | detiene el guardado y muestra el mensaje |
-| `after_save` | tras un guardado correcto, con el documento que devolvió el servidor | se registra en consola; no revierte nada |
-| `refresh` | al releer el documento (`ferris.refresh()`, recarga de la barra o refresco tras guardar) | se registra en consola |
+| `validate` | on pressing Save, before the request | stops the save and shows the message |
+| `before_save` | after `validate`, before the request | stops the save and shows the message |
+| `after_save` | after a successful save, with the document the server returned | logged to the console; reverts nothing |
+| `refresh` | when re-reading the document (`ferris.refresh()`, bar reload or refresh after saving) | logged to the console |
 
-Los manejadores corren en orden de registro. Un `validate` o `before_save`
-que devuelve `false`, que llama a `ferris.abort("mensaje")` o que lanza un error
-impide la petición y pinta el mensaje en un toast; los manejadores posteriores
-de ese evento no corren. Un error en `after_save` o `refresh` se captura y se
-registra, porque ya no hay escritura que detener. Un script que falla al
-importarse o al ejecutarse se registra con su `name` y se salta; el documento
-sigue siendo usable y sus manejadores parciales se dan de baja.
+Handlers run in registration order. A `validate` or `before_save` that returns
+`false`, calls `ferris.abort("message")` or throws an error prevents the request
+and paints the message in a toast; later handlers for that event do not run. An
+error in `after_save` or `refresh` is caught and logged, because there is no write
+left to stop. A script that fails to import or run is logged with its `name` and
+skipped; the document is still usable and its partial handlers are unsubscribed.
 
-Cada apertura tiene su propio registro de manejadores. Si la ruta cambia
-durante la carga, la ejecución o un guardado, el registro anterior se descarta:
-un script de la pantalla anterior no escribe ni bloquea la siguiente. `onload`
-y los eventos son código del navegador, no una API de servidor: el servidor
-sigue validando y autorizando cada escritura.
+Each opening has its own handler registry. If the route changes during loading,
+running or a save, the previous registry is discarded: a script from the previous
+screen does not write to or block the next one. `onload` and the events are browser
+code, not a server API: the server keeps validating and authorizing every write.
 
-### Eventos de campo y fila
+### Field and row events
 
-Además del ciclo de guardado, el núcleo del formulario emite hechos de campo y de
-tabla hija. El script se suscribe a ellos:
+Besides the save life cycle, the form core emits field and child-table
+happenings. The script subscribes to them:
 
-| Miembro | Cuándo |
+| Member | When |
 |---|---|
-| `on_field_change(field, handler)` | el campo tomó un valor confirmado |
-| `on_row_add(table, handler)` | se añadió una fila |
-| `on_row_remove(table, handler)` | se quitó una fila |
-| `on_row_change(table, handler)` | cambió una celda |
+| `on_field_change(field, handler)` | the field took a confirmed value |
+| `on_row_add(table, handler)` | a row was added |
+| `on_row_remove(table, handler)` | a row was removed |
+| `on_row_change(table, handler)` | a cell changed |
 
-Solo se entregan cambios reales; un handler corre como máximo una vez por pasada
-causal (un `set_value` dentro de `on_field_change` no puede provocar un bucle) y
-un throw se registra sin tumbar el formulario. `refresh_field(field)` vuelve a
-proyectar un campo desde el núcleo sin releer el documento, y
-`set_field_property(field, props)` cambia `label`, `read_only` o `hidden` **solo
-en la vista**; el servidor revalida cada escritura con la metadata guardada, así
-que no es un permiso.
+Only real changes are delivered; a handler runs at most once per causal pass (a
+`set_value` inside `on_field_change` cannot cause a loop) and a throw is logged
+without bringing the form down. `refresh_field(field)` re-projects a field from the
+core without re-reading the document, and `set_field_property(field, props)`
+changes `label`, `read_only` or `hidden` **in the view only**; the server
+revalidates every write with the stored metadata, so it is not a permission.
 
-Un comportamiento que dependa de la base de datos o de otros documentos sigue
-perteneciendo a `Server Script`; una operación reutilizable, a un método de app
-WASM.
+Behaviour that depends on the database or on other documents still belongs to
+`Server Script`; a reusable operation, to a WASM app method.
 
-### La API `ferris`
+### The `ferris` API
 
-| Miembro | Qué hace |
+| Member | What it does |
 |---|---|
-| `doc` | instantánea de solo lectura del documento almacenado |
-| `get_value(field)` | texto del campo, o el flag booleano de un `Check`; un campo inexistente devuelve vacío |
-| `set_value(field, value)` | escribe por los comandos del core del formulario; un campo desconocido avisa y no escribe |
-| `refresh()` | relee el documento con la recarga del formulario; dispara `refresh` |
-| `refresh_field(field)` | re-proyecta un campo desde el núcleo, sin releer el servidor |
-| `set_field_property(field, props)` | cambia `label`, `read_only` o `hidden` en la vista (lista blanca) |
-| `on_field_change(field, handler)` | suscribe a un cambio de campo; devuelve la función para desuscribirse |
-| `on_row_add/remove/change(table, handler)` | suscribe a un cambio de fila de tabla hija |
-| `call(method, params)` | `POST /api/method/{method}`; devuelve `null` si falla |
-| `on(event, handler)` | suscribe a `validate`, `before_save`, `after_save` o `refresh`; devuelve la función para desuscribirse |
-| `off(event, handler)` | quita un manejador registrado |
-| `abort(message)` | lanza y detiene el guardado desde `validate`/`before_save`; el texto llega al usuario |
-| `notify(level, message)` | toast del Desk: `info`, `success`, `warning` o `error` |
-| `log(message)` | consola del navegador, etiquetada con el nombre del script |
+| `doc` | read-only snapshot of the stored document |
+| `get_value(field)` | field text, or the boolean flag of a `Check`; a nonexistent field returns empty |
+| `set_value(field, value)` | writes through the form core commands; an unknown field warns and does not write |
+| `refresh()` | re-reads the document with the form reload; triggers `refresh` |
+| `refresh_field(field)` | re-projects a field from the core, without re-reading the server |
+| `set_field_property(field, props)` | changes `label`, `read_only` or `hidden` in the view (allow-list) |
+| `on_field_change(field, handler)` | subscribes to a field change; returns the function to unsubscribe |
+| `on_row_add/remove/change(table, handler)` | subscribes to a child-table row change |
+| `call(method, params)` | `POST /api/method/{method}`; returns `null` on failure |
+| `on(event, handler)` | subscribes to `validate`, `before_save`, `after_save` or `refresh`; returns the function to unsubscribe |
+| `off(event, handler)` | removes a registered handler |
+| `abort(message)` | throws and stops the save from `validate`/`before_save`; the text reaches the user |
+| `notify(level, message)` | Desk toast: `info`, `success`, `warning` or `error` |
+| `log(message)` | browser console, tagged with the script name |
 
-El script se ejecuta como función `async`, así que puede usar `await` en el
-nivel superior. Los manejadores reciben el documento del momento del evento
-(la respuesta del guardado en `after_save`, la lectura nueva en `refresh`); para
-el valor actual de un campo se usa `get_value`. Las escrituras pasan por el
-reducer del formulario: no mutar `doc` directamente.
+The script runs as an `async` function, so it can use `await` at the top level.
+Handlers receive the document as of the event (the save response in `after_save`,
+the new read in `refresh`); for a field's current value use `get_value`. Writes go
+through the form reducer: do not mutate `doc` directly.
 
 ```js
-// Client Script sobre el DocType Tarea
+// Client Script on the Tarea DocType
 const prioridad = ferris.get_value("prioridad");
 const responsable = ferris.get_value("responsable");
 
@@ -147,7 +141,7 @@ if (resumen) {
 ```
 
 ```js
-// El mismo Client Script, ahora con el ciclo de guardado.
+// The same Client Script, now with the save life cycle.
 ferris.on("validate", () => {
   if (
     ferris.get_value("prioridad") === "Alta" &&
@@ -158,7 +152,7 @@ ferris.on("validate", () => {
 });
 
 ferris.on("before_save", (doc) => {
-  // Devolver false también detiene el guardado, sin mensaje propio.
+  // Returning false also stops the save, without a message of its own.
   if (doc.docstatus === 1) {
     return false;
   }
@@ -179,57 +173,57 @@ ferris.on_field_change("prioridad", () => {
 });
 ```
 
-:::caution[No es un sandbox]
-`Client Script` es código del sitio en la sesión del usuario, y el navegador no
-puede impedir que llame a `fetch` directamente. La API `ferris` es la vía
-soportada y la única que mantiene las escrituras dentro del formulario. Sus
-llamadas a `/api/resource` o `/api/method` se autorizan como cualquier petición
-de esa sesión; esconder un botón no sustituye al permiso del servidor.
+:::caution[It is not a sandbox]
+`Client Script` is site code in the user's session, and the browser cannot stop it
+from calling `fetch` directly. The `ferris` API is the supported path and the only
+one that keeps writes inside the form. Its calls to `/api/resource` or
+`/api/method` are authorized like any request from that session; hiding a button
+does not replace the server's permission.
 :::
 
 ## Server Script
 
-Un `Server Script` declara `script_name` (obligatorio), `script_type`
-(`DocType Event` o `API`), `event_type`, `reference_doctype`, `enabled` y
-`script` con opciones `Rhai`. `event_type` y `reference_doctype` se ignoran en
-una fila `API`.
+A `Server Script` declares `script_name` (mandatory), `script_type`
+(`DocType Event` or `API`), `event_type`, `reference_doctype`, `enabled` and
+`script` with `Rhai` options. `event_type` and `reference_doctype` are ignored in
+an `API` row.
 
-### Eventos del documento
+### Document events
 
-| `event_type` | Punto del motor | Cuándo |
+| `event_type` | Engine point | When |
 |---|---|---|
-| `Before Insert` | `BeforeInsert` | alta, después de `BeforeValidate` y antes de la validación de esquema |
-| `After Insert` | `AfterInsert` | alta ya escrita |
-| `Before Save` | `BeforeSave` + `BeforeInsert` | edición; también rodea el alta |
-| `After Save` | `AfterSave` + `AfterInsert` | edición; también rodea el alta |
-| `Before Submit` | `BeforeSubmit` | antes del submit |
-| `After Submit` | `OnSubmit` | submit aplicado |
-| `Before Cancel` | `BeforeCancel` | antes de cancelar |
-| `After Cancel` | `OnCancel` | cancelación aplicada |
-| `Before Delete` | `BeforeDelete` | antes de borrar |
-| `After Delete` | `OnTrash` | después de borrar; el motor emite después `AfterDelete` para hooks Rust/WASM |
+| `Before Insert` | `BeforeInsert` | creation, after `BeforeValidate` and before schema validation |
+| `After Insert` | `AfterInsert` | creation already written |
+| `Before Save` | `BeforeSave` + `BeforeInsert` | edit; also wraps creation |
+| `After Save` | `AfterSave` + `AfterInsert` | edit; also wraps creation |
+| `Before Submit` | `BeforeSubmit` | before submit |
+| `After Submit` | `OnSubmit` | submit applied |
+| `Before Cancel` | `BeforeCancel` | before cancelling |
+| `After Cancel` | `OnCancel` | cancellation applied |
+| `Before Delete` | `BeforeDelete` | before deleting |
+| `After Delete` | `OnTrash` | after deleting; the engine then emits `AfterDelete` for Rust/WASM hooks |
 
-Frappe trata `Before Save`/`After Save` como el envoltorio de **toda** escritura,
-incluido el alta. Este motor emite puntos de inserción distintos, así que el
-mismo script se instala además en `Before Insert`/`After Insert`. No corre dos
-veces en la misma escritura: son puntos distintos del mismo alta.
+Frappe treats `Before Save`/`After Save` as the wrapper of **every** write,
+including creation. This engine emits distinct insert points, so the same script is
+also installed in `Before Insert`/`After Insert`. It does not run twice on the same
+write: they are distinct points of the same creation.
 
-Varias filas del mismo `reference_doctype` y `event_type` corren en orden de
-`name`; la siguiente ve los campos que cambió la anterior. Un error detiene la
-escritura.
+Several rows with the same `reference_doctype` and `event_type` run in `name`
+order; the next one sees the fields the previous one changed. An error stops the
+write.
 
-### Rhai: lo mínimo que hay que saber
+### Rhai: the minimum you need to know
 
-- Las cadenas van con **comillas dobles**: `"Abierta"`, no `'Abierta'`.
-- Un mapa se escribe `#{ clave: valor }` y un array `[1, 2, 3]`.
-- Los comentarios son `//` o `/* … */`.
-- `doc` es un mapa con los campos del documento. También hay
-  `get_value(field)`, `set_value(field, value)`, `log(value)` y
+- Strings use **double quotes**: `"Abierta"`, not `'Abierta'`.
+- A map is written `#{ key: value }` and an array `[1, 2, 3]`.
+- Comments are `//` or `/* … */`.
+- `doc` is a map with the document's fields. There are also
+  `get_value(field)`, `set_value(field, value)`, `log(value)` and
   `abort(message)`.
-- La asignación directa (`doc.estado = "Cerrada"`) se acepta y se compara al
-  final; devolver un mapa también es un conjunto de cambios.
-- No existen `eval`, `import`, `export`, `Fn`, `call`, `curry`, `this`,
-  `is_def_fn`, `is_def_var`; `sleep` se rechaza.
+- Direct assignment (`doc.estado = "Cerrada"`) is accepted and compared at the
+  end; returning a map is also a set of changes.
+- There is no `eval`, `import`, `export`, `Fn`, `call`, `curry`, `this`,
+  `is_def_fn`, `is_def_var`; `sleep` is rejected.
 
 ```text
 // Server Script · DocType Event · Before Save · Tarea
@@ -242,17 +236,16 @@ if doc.estado == "Abierta" && doc.revisada == false {
     log("tarea marcada para revisión");
 }
 
-// También vale devolver el cambio:
+// Returning the change works too:
 // return #{ estado: "Pendiente" };
 ```
 
-### Métodos de API
+### API methods
 
-Una fila con `script_type = "API"` se registra como el método
-`script.<script_name>`. El script recibe `params` (el objeto de la petición) y
-devuelve el valor de su última expresión. No recibe documento, base de datos ni
-usuario; la autorización, el CSRF y los límites de `/api/method` son los del
-host.
+A row with `script_type = "API"` is registered as the method `script.<script_name>`.
+The script receives `params` (the request object) and returns the value of its last
+expression. It receives no document, database or user; authorization, CSRF and the
+limits of `/api/method` are the host's.
 
 ```text
 // Server Script · API · script_name = saludo
@@ -274,41 +267,40 @@ curl -s -b cookies.txt -X POST http://localhost:8000/api/method/script.saludo \
 { "saludo": "Hola, Ada" }
 ```
 
-El owner del método es `server-script:<documento>`, lo que distingue su origen
-en el catálogo de métodos. Un nombre desconocido responde `404`; no hay un
-registro de scripts aparte del catálogo de filas.
+The method's owner is `server-script:<document>`, which distinguishes its origin in
+the method catalogue. An unknown name responds `404`; there is no script registry
+apart from the row catalogue.
 
-### Catálogo y recarga
+### Catalogue and reload
 
-- Solo se cargan filas `enabled` con `script` no vacío.
-- La lectura usa contexto de sistema: el catálogo no depende del usuario que
-  disparó el evento.
-- Guardar o borrar una fila recarga el catálogo con un hook de prioridad alta.
-  La recarga es best-effort: un fallo de base deja la instantánea anterior y no
-  tumba el guardado.
-- El catálogo tiene un tope de 1 000 filas. Una fila inválida heredada se omite
-  con un `warn`; no se lleva por delante al resto.
-- Un DocType registrado después del arranque también recibe sus hooks al
-  recargar.
+- Only `enabled` rows with a non-empty `script` are loaded.
+- The read uses system context: the catalogue does not depend on the user who
+  triggered the event.
+- Saving or deleting a row reloads the catalogue with a high-priority hook. The
+  reload is best-effort: a database failure leaves the previous snapshot and does
+  not bring the save down.
+- The catalogue has a cap of 1 000 rows. An invalid inherited row is skipped with a
+  `warn`; it does not take the rest with it.
+- A DocType registered after boot also receives its hooks on reload.
 
 ## Script Report
 
-Un `Report` con `report_type = "Script Report"` lleva la fuente en `script`; su
-`ref_doctype` sigue siendo obligatorio. El script corre en `spawn_blocking`
-porque Rhai es síncrono, y ve:
+A `Report` with `report_type = "Script Report"` carries its source in `script`; its
+`ref_doctype` is still mandatory. The script runs in `spawn_blocking` because Rhai
+is synchronous, and it sees:
 
-- `params`, los filtros que envió el llamante;
-- `query(sql)`, que devuelve un array de mapas (una fila por mapa, con una clave
-  por columna);
-- `log(value)` y `abort(message)`.
+- `params`, the filters the caller sent;
+- `query(sql)`, which returns an array of maps (one row per map, with one key per
+  column);
+- `log(value)` and `abort(message)`.
 
-`query(sql)` construye un `QueryReport` sintético con el `ref_doctype` del
-informe y pasa por el mismo motor: **una sola sentencia `SELECT`/`WITH`**, solo
-lectura, tope de 10 000 filas, deadline de 30 s y permiso `Report` sobre el
-DocType de origen. El script no cambia el `ref_doctype` que autoriza la lectura
-ni abre otra conexión. El lexer de solo lectura no es un sandbox por tabla: una
-consulta que nombre otra tabla puede leerla, y por eso la fila `Report` es de
-administrador.
+`query(sql)` builds a synthetic `QueryReport` with the report's `ref_doctype` and
+goes through the same engine: **a single `SELECT`/`WITH` statement**, read-only, a
+cap of 10 000 rows, a 30 s deadline and `Report` permission on the origin DocType.
+The script does not change the `ref_doctype` that authorizes the read and does not
+open another connection. The read-only lexer is not a per-table sandbox: a query
+that names another table can read it, which is why the `Report` row belongs to an
+administrator.
 
 ```text
 // Report · Script Report · ref_doctype = Tarea
@@ -333,116 +325,116 @@ for fila in rows {
 }
 ```
 
-El resultado es `#{ columns: [...], rows: [...] }` o un array de filas. Una
-columna puede ser un nombre (`"estado"`) o un mapa con `fieldname`, `label` y
-`fieldtype`; sin `label`, se usa el nombre. Una fila puede ser un mapa (las
-columnas se leen por nombre) o un array posicional.
+The result is `#{ columns: [...], rows: [...] }` or an array of rows. A column can
+be a name (`"estado"`) or a map with `fieldname`, `label` and `fieldtype`; without
+`label`, the name is used. A row can be a map (the columns are read by name) or a
+positional array.
 
-Un `Script Report` **declara filtros** en el campo JSON `filters` de la fila
-`Report`; el servidor los valida al guardar y publica en `GET /api/report/{name}`.
-Los valores resueltos llegan al script en `params`. Un Query Report los deriva de
-sus `:placeholders`; un List Report no los declara aparte. El detalle está en
-[Informes e impresión](/guias/informes-e-impresion/#script-report).
+A `Script Report` **declares filters** in the `filters` JSON field of the `Report`
+row; the server validates them on save and publishes them in
+`GET /api/report/{name}`. The resolved values reach the script in `params`. A Query
+Report derives them from its `:placeholders`; a List Report does not declare them
+separately. The detail is in
+[Reports and printing](/guias/informes-e-impresion/#script-report).
 
-La ejecución y la exportación reutilizan el runner y `export_rows`, así que
-`GET /api/report/{name}/export?format=csv` produce el mismo CSV que un Query
-Report. Los detalles de los informes están en
-[Informes e impresión](/guias/informes-e-impresion/).
+Execution and export reuse the runner and `export_rows`, so
+`GET /api/report/{name}/export?format=csv` produces the same CSV as a Query Report.
+The report details are in
+[Reports and printing](/guias/informes-e-impresion/).
 
-## Validación al guardar
+## Validation on save
 
-`ferris-server/src/router/scripts/hook.rs` valida la sintaxis con el mismo
-parser y la misma lista de símbolos prohibidos que la ejecución, en
-`BeforeInsert` y `BeforeSave` de `Server Script` y de `Report`.
+`ferris-server/src/router/scripts/hook.rs` validates the syntax with the same
+parser and the same list of forbidden symbols as execution, in `BeforeInsert` and
+`BeforeSave` of `Server Script` and of `Report`.
 
-| Caso | Resultado |
+| Case | Result |
 |---|---|
-| error de sintaxis en `Server Script` | `400` en el guardado |
-| `Report` de tipo `Script Report` con error | `400` en el guardado |
-| fila deshabilitada | no se valida |
-| script vacío | campo requerido |
-| nombre de función no resuelto | no se detecta al guardar; es error de ejecución |
-| `Report` que no es `Script Report` | su `script` no se valida |
+| syntax error in `Server Script` | `400` on save |
+| `Report` of type `Script Report` with an error | `400` on save |
+| disabled row | not validated |
+| empty script | required field |
+| unresolved function name | not detected on save; it is a runtime error |
+| `Report` that is not a `Script Report` | its `script` is not validated |
 
-Validar al guardar convierte una errata en un `400` inmediato, no en el fallo de
-la siguiente escritura o del siguiente informe.
+Validating on save turns a typo into an immediate `400`, not into the failure of
+the next write or the next report.
 
-## Sandbox y límites
+## Sandbox and limits
 
-Cada ejecución crea un `rhai::Engine` nuevo. No hay imports, resolución de
-módulos, ficheros, proceso ni red. Los presupuestos son parte del motor:
+Each execution creates a new `rhai::Engine`. There are no imports, module
+resolution, files, process or network. The budgets are part of the engine:
 
-| Límite | Valor | Qué evita |
+| Limit | Value | What it prevents |
 |---|---:|---|
-| fuente | 256 KiB | una fila gigante |
-| operaciones | 1 000 000 | bucles infinitos baratos |
-| profundidad de llamada | 32 | recursión desbordante |
-| profundidad de expresión | 64 | árboles patológicos |
-| cadena | 1 MiB | `"x" * 100000000` |
-| array | 100 000 | acumuladores sin fin |
-| mapa | 10 000 | mapas sin fin |
-| reloj de pared | 2 s | bucles lentos en agregado |
-| logs por ejecución | 1 000 | un `log` en bucle |
+| source | 256 KiB | a giant row |
+| operations | 1 000 000 | cheap infinite loops |
+| call depth | 32 | overflowing recursion |
+| expression depth | 64 | pathological trees |
+| string | 1 MiB | `"x" * 100000000` |
+| array | 100 000 | endless accumulators |
+| map | 10 000 | endless maps |
+| wall clock | 2 s | slow loops in aggregate |
+| logs per execution | 1 000 | a `log` in a loop |
 
-Un timeout o un límite se mapea a `Error::Validation` (`400`). Un
-`abort(message)` también es un `400`. Un fallo del driver SQL se queda como
-error de base de datos, no como validación.
+A timeout or a limit maps to `Error::Validation` (`400`). An `abort(message)` is
+also a `400`. An SQL driver failure stays as a database error, not as validation.
 
-## Permisos y frontera de confianza
+## Permissions and trust boundary
 
-| Pieza | Autoría | Ejecución |
+| Piece | Authoring | Execution |
 |---|---|---|
-| `Client Script` | `System Manager` | sesión del usuario; sus llamadas se autorizan como cualquier petición |
-| `Server Script` de evento | `System Manager` | autoridad del hook sobre el documento que recibe; no recibe usuario ni comprueba permisos de campo |
-| `Server Script` de API | `System Manager` | pipeline normal de `/api/method`; el script no añade autorización |
-| `Script Report` | `System Manager` | identidad del llamante; `Report` sobre el `ref_doctype` se comprueba antes y `query(sql)` usa el mismo read guard |
+| `Client Script` | `System Manager` | the user's session; its calls are authorized like any request |
+| event `Server Script` | `System Manager` | the hook's authority over the document it receives; it receives no user and does not check field permissions |
+| API `Server Script` | `System Manager` | the normal `/api/method` pipeline; the script adds no authorization |
+| `Script Report` | `System Manager` | the caller's identity; `Report` on the `ref_doctype` is checked first and `query(sql)` uses the same read guard |
 
-Un `Server Script` de evento no puede leer nada que no esté en el documento que
-el motor le entrega. Un `Client Script` no es una frontera de seguridad: su
-única garantía es que el servidor vuelve a autorizar cada petición.
+An event `Server Script` cannot read anything that is not in the document the
+engine hands it. A `Client Script` is not a security boundary: its only guarantee
+is that the server reauthorizes every request.
 
-## Errores que verás
+## Errors you will see
 
-| Síntoma | Causa |
+| Symptom | Cause |
 |---|---|
-| `400` al guardar el script | sintaxis Rhai inválida |
-| `400` al ejecutar | `abort(...)`, límite, timeout o resultado inválido |
-| la escritura falla con el mensaje del script | un `Before*`/`After*` devolvió error; se detiene la escritura |
-| `404` en `/api/method/script.x` | la fila no está habilitada, se borró o no es de tipo `API` |
-| `404` en `/api/scripts/client/{doctype}` | el DocType no está registrado |
-| el script de cliente no hace nada | lanzó al importar o al ejecutar; mira la consola con su nombre |
-| el guardado no ocurre y sale un aviso | un `validate`/`before_save` devolvió `false`, llamó a `ferris.abort(...)` o lanzó |
-| `after_save` no actualiza el formulario | el servidor rechazó la escritura: el evento solo corre tras un guardado correcto |
-| una fila heredada se ignora | no compila; el catálogo la omite con un aviso |
+| `400` when saving the script | invalid Rhai syntax |
+| `400` when running | `abort(...)`, a limit, a timeout or an invalid result |
+| the write fails with the script's message | a `Before*`/`After*` returned an error; the write is stopped |
+| `404` on `/api/method/script.x` | the row is not enabled, was deleted or is not of type `API` |
+| `404` on `/api/scripts/client/{doctype}` | the DocType is not registered |
+| the client script does nothing | it threw on import or run; check the console using its name |
+| the save does not happen and a notice appears | a `validate`/`before_save` returned `false`, called `ferris.abort(...)` or threw |
+| `after_save` does not update the form | the server rejected the write: the event only runs after a successful save |
+| an inherited row is ignored | it does not compile; the catalogue skips it with a notice |
 
-## Qué usar en cada caso
+## What to use in each case
 
-1. **Cambiar el formulario al abrirlo y validarlo en el navegador** (avisos,
-   valores iniciales, un botón que llama a un método, un `validate` que bloquea
-   el guardado): `Client Script`.
-2. **Validar o mutar un documento en su ciclo de vida**: `Server Script` con
+1. **Change the form when it opens and validate it in the browser** (notices,
+   initial values, a button that calls a method, a `validate` that blocks saving):
+   `Client Script`.
+2. **Validate or mutate a document in its life cycle**: `Server Script` with
    `DocType Event`.
-3. **Publicar una operación pequeña como API**: `Server Script` con `API`; si
-   necesita estado, ficheros o una superficie mayor, un método de app WASM.
-4. **Combinar SQL y una proyección propia**: `Script Report`.
-5. **Un informe dinámico en JavaScript/Python**: no existe; se reescribe como
-   Script Report Rhai o como método de app WASM.
+3. **Publish a small operation as an API**: `Server Script` with `API`; if it needs
+   state, files or a larger surface, a WASM app method.
+4. **Combine SQL and a projection of your own**: `Script Report`.
+5. **A dynamic report in JavaScript/Python**: it does not exist; rewrite it as a
+   Rhai Script Report or as a WASM app method.
 
-El formulario y sus efectos se explican en [Formularios](/guias/formularios/).
+The form and its effects are explained in [Forms](/guias/formularios/).
 
 ## Checklist
 
-- [ ] La fila está `enabled` y el `script` no está vacío.
-- [ ] En `Server Script`, `script_type`, `event_type` y `reference_doctype`
-      describen el caso correcto.
-- [ ] Las cadenas Rhai usan comillas dobles y no se usan símbolos prohibidos.
-- [ ] El script de evento no asume un usuario ni permisos de campo.
-- [ ] El `Script Report` declara `ref_doctype` y devuelve `columns`/`rows`.
-- [ ] La SQL de `query(sql)` es una sola sentencia de solo lectura.
-- [ ] El `Client Script` no muta `doc`, no usa `eval` y da de baja sus
-      manejadores cuando ya no aplican.
-- [ ] Un `validate`/`before_save` que bloquea explica el motivo con
-      `ferris.abort("…")`; el servidor sigue siendo la autoridad.
-- [ ] El autor tiene `System Manager`.
-- [ ] El script se probó abriendo el formulario, guardando con y sin error,
-      ejecutando el método o lanzando el informe, no solo guardándolo.
+- [ ] The row is `enabled` and the `script` is not empty.
+- [ ] In `Server Script`, `script_type`, `event_type` and `reference_doctype`
+      describe the correct case.
+- [ ] Rhai strings use double quotes and no forbidden symbols are used.
+- [ ] The event script does not assume a user or field permissions.
+- [ ] The `Script Report` declares `ref_doctype` and returns `columns`/`rows`.
+- [ ] The SQL of `query(sql)` is a single read-only statement.
+- [ ] The `Client Script` does not mutate `doc`, does not use `eval` and
+      unsubscribes its handlers when they no longer apply.
+- [ ] A `validate`/`before_save` that blocks explains why with
+      `ferris.abort("…")`; the server is still the authority.
+- [ ] The author has `System Manager`.
+- [ ] The script was tested by opening the form, saving with and without an error,
+      running the method or launching the report, not just by saving it.

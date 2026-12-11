@@ -39,7 +39,7 @@ export default defineConfig({
       favicon: '/favicon.svg',
       defaultLocale: 'root',
       locales: {
-        root: { label: 'Español', lang: 'es' },
+        root: { label: 'English', lang: 'en' },
       },
       social: [{ icon: 'github', label: 'GitHub', href: repo }],
       editLink: {

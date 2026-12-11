@@ -1,103 +1,101 @@
 ---
-title: Operaciones
-description: Mapa de despliegue de Ferris y checklist mínima antes de poner una instalación en producción.
+title: Operations
+description: Ferris deployment map and the minimum checklist before putting an installation into production.
 ---
 
-Esta sección cubre el ciclo de vida de una instalación: cómo se despliega, qué
-hay que endurecer antes de abrirla, cómo se observa, cómo se protege y cómo se
-restaura. No describe el desarrollo local; para eso están
-[Instalación](/getting-started/instalacion/) y
-[ferris dev](/cli/dev/).
+This section covers the life cycle of an installation: how it is deployed, what
+has to be hardened before opening it, how it is observed, how it is protected and
+how it is restored. It does not describe local development; for that there are
+[Installation](/getting-started/instalacion/) and [ferris dev](/cli/dev/).
 
-## El mapa
+## The map
 
 ```text
                  ┌──────────────────────────────┐
-  navegador ───► │ reverse proxy (TLS, HTTP/2)   │
+  browser   ───► │ reverse proxy (TLS, HTTP/2)   │
                  └──────────────┬───────────────┘
                                 │  /  /api  /socket.io  /events
                  ┌──────────────▼───────────────┐
-                 │ proceso `ferris serve`        │
+                 │ process `ferris serve`        │
                  │  api + web + realtime         │
                  └───┬───────────┬───────────┬──┘
                      │           │           │
               ┌──────▼───┐ ┌─────▼────┐ ┌────▼─────┐
-              │PostgreSQL│ │  Redis   │ │ ficheros │
-              │/MySQL/   │ │(opcional)│ │ locales  │
-              │SQLite    │ └──────────┘ │ u objeto │
+              │PostgreSQL│ │  Redis   │ │  files   │
+              │/MySQL/   │ │(optional)│ │  local   │
+              │SQLite    │ └──────────┘ │  or S3   │
               └──────────┘              └──────────┘
 ```
 
-Ferris es un proceso único que puede servir API, Desk, realtime, colas y
-scheduler a la vez. También puede separarse por roles: un proceso `api,web` y
-otro `worker,scheduler` contra la misma base de datos.
+Ferris is a single process that can serve API, Desk, realtime, queues and scheduler
+at the same time. It can also be split by roles: an `api,web` process and another
+`worker,scheduler` against the same database.
 
-| Pieza | ¿Obligatoria? | Notas |
+| Piece | Mandatory? | Notes |
 |---|---|---|
-| Base de datos | Sí | SQLite, PostgreSQL o MySQL. |
-| Redis | No | Si falta, la cola cae a la base de datos. |
-| Ficheros | Sí, para adjuntos | Store local u objeto. |
-| Reverse proxy | Recomendado | TLS, compresión, límites y logs de borde. |
+| Database | Yes | SQLite, PostgreSQL or MySQL. |
+| Redis | No | If missing, the queue falls back to the database. |
+| Files | Yes, for attachments | Local or object store. |
+| Reverse proxy | Recommended | TLS, compression, limits and edge logs. |
 
-## Antes de desplegar
+## Before deploying
 
-1. **Fija la versión.** Ferris `0.4.0` es pre-1.0: hasta `1.0.0` una minor
-   puede cambiar la API o el contrato WIT. Fija un tag o un commit; la política
-   está en [Versionado](/referencia/versionado/).
-2. **Elige las features.** `--features full` para todo, o una build mínima con
-   `[features]` coherente. La configuración que pide algo no compilado no
-   arranca.
-3. **Decide el motor.** SQLite para una instalación pequeña y un solo proceso;
-   PostgreSQL o MySQL para concurrencia, backups en caliente y varias instancias.
-4. **Decide el almacén de sesiones.** `tab_session_store` vive en la misma base;
-   para varias réplicas, comparte la base y no un almacén en memoria.
-5. **Configura TLS.** En el proceso (`[server.tls]`) o en el proxy, con
-   `external_url` correcto.
-6. **Migra antes de servir.** `ferris migrate` es un paso de despliegue, no algo
-   que el arranque haga por ti.
-7. **Comprueba.** `ferris doctor` y `GET /health` antes de abrir el tráfico.
+1. **Pin the version.** Ferris `0.4.0` is pre-1.0: until `1.0.0` a minor release
+   can change the API or the WIT contract. Pin a tag or a commit; the policy is in
+   [Versioning](/referencia/versionado/).
+2. **Choose the features.** `--features full` for everything, or a minimal build
+   with a coherent `[features]`. A configuration that asks for something not
+   compiled does not boot.
+3. **Decide the engine.** SQLite for a small installation and a single process;
+   PostgreSQL or MySQL for concurrency, hot backups and several instances.
+4. **Decide the session store.** `tab_session_store` lives in the same database;
+   for several replicas, share the database and not an in-memory store.
+5. **Configure TLS.** In the process (`[server.tls]`) or in the proxy, with the
+   correct `external_url`.
+6. **Migrate before serving.** `ferris migrate` is a deployment step, not something
+   boot does for you.
+7. **Check.** `ferris doctor` and `GET /health` before opening traffic.
 
-## Checklist de producción
+## Production checklist
 
-- [ ] `[secrets] key` (o `FERRIS_SECRET_KEY`) configurada y respaldada aparte.
-- [ ] `[database] ssl_mode = "verify-full"` si la base no está en el mismo host.
-- [ ] `[server] external_url` con el origen público real.
-- [ ] TLS en el proceso o terminado en el proxy, y decidido dónde.
-- [ ] `enable_cors = false` salvo que otro origen lo necesite; entonces, lista
-      explícita sin `*`.
-- [ ] `body_limit_mb` y `request_timeout_secs` ajustados a la carga real.
-- [ ] Roles separados si el scheduler o los workers compiten con la API.
-- [ ] `ferris migrate` ejecutado y verificado con `--dry-run`.
-- [ ] Backup de base de datos, ficheros y `<wasm_dir>/<app>/` probado.
-- [ ] Clave de `[secrets]` guardada fuera del backup de la base.
-- [ ] `ferris doctor` sin checks críticos en rojo.
-- [ ] `/health` monitorizado y logs recolectados.
-- [ ] Límites de conexiones del pool por debajo del máximo del motor.
+- [ ] `[secrets] key` (or `FERRIS_SECRET_KEY`) configured and backed up separately.
+- [ ] `[database] ssl_mode = "verify-full"` if the database is not on the same host.
+- [ ] `[server] external_url` with the real public origin.
+- [ ] TLS in the process or terminated at the proxy, and decided where.
+- [ ] `enable_cors = false` unless another origin needs it; then, an explicit list
+      without `*`.
+- [ ] `body_limit_mb` and `request_timeout_secs` tuned to the real load.
+- [ ] Roles split if the scheduler or the workers compete with the API.
+- [ ] `ferris migrate` run and verified with `--dry-run`.
+- [ ] Backup of database, files and `<wasm_dir>/<app>/` tested.
+- [ ] `[secrets]` key stored outside the database backup.
+- [ ] `ferris doctor` with no critical checks in red.
+- [ ] `/health` monitored and logs collected.
+- [ ] Pool connection limits below the engine's maximum.
 
 ```bash
-ferris migrate --dry-run   # revisa lo pendiente
-ferris migrate             # aplica tablas y mundos de plugins
-ferris doctor              # checks críticos antes de abrir tráfico
+ferris migrate --dry-run   # review what is pending
+ferris migrate             # apply tables and plugin worlds
+ferris doctor              # critical checks before opening traffic
 ```
 
-## Qué no trae Ferris
+## What Ferris does not bring
 
-Para no buscar lo que no existe:
+So you do not go looking for what does not exist:
 
-- **No hay métricas Prometheus** ni endpoint `/metrics`.
-- **No hay readiness probe** separada; `/health` solo dice que el proceso
-  responde.
-- **No hay rate limiting global**; solo el bloqueo de login por usuario.
-- **No hay backup automático** ni retención programada.
-- **No hay rollback de migraciones** desde el CLI.
-- **No hay orquestación multi-tenant por host** en el servidor; el gestor de
-  tenants y `ferris tenant` existen, pero un proceso sirve una base de datos.
+- **No Prometheus metrics** and no `/metrics` endpoint.
+- **No separate readiness probe**; `/health` only says that the process responds.
+- **No global rate limiting**; only per-user login throttling.
+- **No automatic backup** or scheduled retention.
+- **No migration rollback** from the CLI.
+- **No multi-tenant orchestration by host** in the server; the tenant manager and
+  `ferris tenant` exist, but one process serves one database.
 
-## Siguiente paso
+## Next step
 
-- [Despliegue](/operaciones/despliegue/): targets, Docker, Kubernetes y proxy.
-- [Producción](/operaciones/produccion/): build, límites y actualización.
-- [Seguridad](/operaciones/seguridad/): sesiones, CSP, sandbox y mTLS.
-- [Observabilidad](/operaciones/observabilidad/): logs y diagnóstico.
-- [Backup y migraciones](/operaciones/backup-y-migraciones/): restauración y
-  orden correcto.
+- [Deployment](/operaciones/despliegue/): targets, Docker, Kubernetes and proxy.
+- [Production](/operaciones/produccion/): build, limits and upgrading.
+- [Security](/operaciones/seguridad/): sessions, CSP, sandbox and mTLS.
+- [Observability](/operaciones/observabilidad/): logs and diagnostics.
+- [Backup and migrations](/operaciones/backup-y-migraciones/): restoration and the
+  correct order.

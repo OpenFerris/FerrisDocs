@@ -1,47 +1,47 @@
 ---
-title: Entorno de desarrollo
-description: Cómo está construida la imagen Docker, qué monta Compose, el devcontainer y cómo diagnosticar o limpiar el entorno.
+title: Development environment
+description: How the Docker image is built, what Compose mounts, the devcontainer, and how to diagnose or clean the environment.
 ---
 
-El entorno de Ferris es una imagen Docker construida desde el `Dockerfile` de la
-raíz y orquestada por `compose.yaml`. Esta página explica qué hay dentro, por qué
-está separado en etapas y qué hacer cuando algo no encaja. Para el uso diario,
-basta con [instalación](/getting-started/instalacion/) y
-[contribuir](/contribuir/).
+The Ferris environment is a Docker image built from the root `Dockerfile` and
+orchestrated by `compose.yaml`. This page explains what is inside, why it is split
+into stages and what to do when something does not fit. For daily use,
+[installation](/getting-started/instalacion/) and
+[contributing](/contribuir/) are enough.
 
-## La imagen, etapa por etapa
+## The image, stage by stage
 
 ```text
-oven/bun:1.4.5-slim        ──►  solo el binario de Bun
+oven/bun:1.4.5-slim        ──►  Bun binary only
                                       │
-rust:1.100.0-bookworm      ──►  base + sistema + toolchain + Bun
+rust:1.100.0-bookworm      ──►  base + system + toolchain + Bun
                                       │
-                                usuario no-root + /workspace
+                                non-root user + /workspace
 ```
 
-1. **Etapa `bun`.** Parte de `oven/bun:1.4.5-slim` únicamente para copiar
-   `/usr/local/bin/bun` a la imagen final. Bun es el runtime y el gestor de
-   paquetes del Desk: `bun install`, `bun run typecheck`, `bun run test`,
-   `bun run build` y los scripts `.mjs` del repositorio.
-2. **Etapa final.** Parte de `rust:1.100.0-bookworm`, que ya trae `rustup` y el
-   toolchain **1.100.0**. Añade `build-essential`, `ca-certificates`, `curl`,
-   `git`, `libsqlite3-dev`, `libssl-dev`, `pkg-config` y `sqlite3`.
+1. **`bun` stage.** Starts from `oven/bun:1.4.5-slim` only to copy
+   `/usr/local/bin/bun` into the final image. Bun is the runtime and package
+   manager of the Desk: `bun install`, `bun run typecheck`, `bun run test`,
+   `bun run build` and the repository's `.mjs` scripts.
+2. **Final stage.** Starts from `rust:1.100.0-bookworm`, which already brings
+   `rustup` and the **1.100.0** toolchain. It adds `build-essential`,
+   `ca-certificates`, `curl`, `git`, `libsqlite3-dev`, `libssl-dev`, `pkg-config`
+   and `sqlite3`.
 3. **Targets.** `rustup target add wasm32-unknown-unknown wasm32-wasip3 wasm32-wasip2`:
-   el primero produce `pkg/desk_{form,list}.wasm`, `wasm32-wasip3` es el
-   componente de app nuevo y `wasm32-wasip2` mantiene compilable una app legacy.
-4. **Herramientas.** `wasm-bindgen-cli` **0.2.130** y `wasm-tools` **1.263.0**,
-   instalados con `--locked` en `/usr/local/cargo/bin`, fuera del workspace y
-   congelados en la capa de la imagen.
+   the first produces `pkg/desk_{form,list}.wasm`, `wasm32-wasip3` is the new app
+   component and `wasm32-wasip2` keeps a legacy app compilable.
+4. **Tools.** `wasm-bindgen-cli` **0.2.130** and `wasm-tools` **1.263.0**,
+   installed with `--locked` in `/usr/local/cargo/bin`, outside the workspace and
+   frozen in the image layer.
 
-`CARGO_HOME` y `RUSTUP_HOME` apuntan a `/usr/local/cargo` y `/usr/local/rustup`,
-y el `PATH` antepone esos binarios. Por eso `cargo`, `rustc`, `wasm-bindgen`,
-`bun` y `wasm-tools` resuelven a las versiones de la imagen y no a las del
-sistema base.
+`CARGO_HOME` and `RUSTUP_HOME` point to `/usr/local/cargo` and `/usr/local/rustup`,
+and `PATH` puts those binaries first. That is why `cargo`, `rustc`,
+`wasm-bindgen`, `bun` and `wasm-tools` resolve to the image versions and not to
+the base system's.
 
-## Usuario, montaje y propietarios
+## User, mount and ownership
 
-La imagen crea un usuario sin privilegios llamado `ferris` y trabaja en
-`/workspace`:
+The image creates an unprivileged user named `ferris` and works in `/workspace`:
 
 ```dockerfile
 ARG USER_NAME=ferris
@@ -49,9 +49,9 @@ ARG USER_ID=1000
 ARG GROUP_ID=1000
 ```
 
-`USER_ID` y `GROUP_ID` existen para que los ficheros creados dentro del
-contenedor pertenezcan a tu usuario del host en Linux. Compose los pasa como
-argumentos de build desde el entorno:
+`USER_ID` and `GROUP_ID` exist so that files created inside the container belong
+to your host user on Linux. Compose passes them as build arguments from the
+environment:
 
 ```yaml
 build:
@@ -60,14 +60,15 @@ build:
     GROUP_ID: ${GROUP_ID:-1000}
 ```
 
-Si tu UID no es `1000`, escribe un `.env` local (ignorado por git) y reconstruye:
+If your UID is not `1000`, write a local `.env` (ignored by git) and rebuild:
 
 ```bash
 printf 'USER_ID=%s\nGROUP_ID=%s\n' "$(id -u)" "$(id -g)" > .env
 docker compose build
 ```
 
-El repositorio **no se copia** en la imagen: Compose lo monta como bind mount.
+The repository is **not copied** into the image: Compose mounts it as a bind
+mount.
 
 ```yaml
 volumes:
@@ -76,142 +77,142 @@ volumes:
   - ../FerrisCore:/FerrisCore
 ```
 
-Eso hace que los cambios del host se vean al instante y que `target/` viva en tu
-disco, no dentro de la imagen. El segundo montaje es obligatorio: las crates de
-Framework apuntan a `../../FerrisCore/ferris-*`, que desde `ferris-server/` (o
-cualquier crate hermana) resuelve a `/FerrisCore`. `FerrisCore` tiene su propio
-`Dockerfile` y `compose.yaml` para trabajar solo en la base.
+That makes host changes visible instantly and keeps `target/` on your disk, not
+inside the image. The second mount is mandatory: Framework crates point to
+`../../FerrisCore/ferris-*`, which from `ferris-server/` (or any sibling crate)
+resolves to `/FerrisCore`. `FerrisCore` has its own `Dockerfile` and
+`compose.yaml` to work on the base alone.
 
-El `CMD` de la imagen es `bash`; Compose lo sobrescribe cuando le pasas un
-comando (`docker compose run --rm ferris cargo check`).
+The image's `CMD` is `bash`; Compose overrides it when you pass a command
+(`docker compose run --rm ferris cargo check`).
 
 ## Devcontainer
 
-`.devcontainer/devcontainer.json` reutiliza la misma imagen:
+`.devcontainer/devcontainer.json` reuses the same image:
 
-| Clave | Valor |
+| Key | Value |
 |---|---|
-| `build.dockerfile` | `../Dockerfile` con contexto en la raíz |
+| `build.dockerfile` | `../Dockerfile` with the context at the root |
 | `workspaceFolder` | `/workspace` |
-| `workspaceMount` | bind del checkout local a `/workspace` |
+| `workspaceMount` | bind of the local checkout to `/workspace` |
 | `remoteUser` | `ferris` |
-| `postCreateCommand` | imprime `cargo`, `rustc` y `bun --version` |
+| `postCreateCommand` | prints `cargo`, `rustc` and `bun --version` |
 | `forwardPorts` | `8000`, `4321`, `5432`, `6379` |
 
-Añade las extensiones de Rust, TOML, Tailwind y Astro, y configura
-`rust-analyzer.check.command = "check"`. El language server corre **dentro** del
-contenedor, así que usa el toolchain de la imagen y no toca el del host.
+It adds the Rust, TOML, Tailwind and Astro extensions, and sets
+`rust-analyzer.check.command = "check"`. The language server runs **inside** the
+container, so it uses the image toolchain and does not touch the host's.
 
-`docker compose build` y el devcontainer construyen la misma imagen: un cambio
-en el `Dockerfile` afecta a ambos y hay que reconstruir.
+`docker compose build` and the devcontainer build the same image: a change in the
+`Dockerfile` affects both and you have to rebuild.
 
-## Servicios de Compose
+## Compose services
 
-| Servicio | Imagen | Puertos | Notas |
+| Service | Image | Ports | Notes |
 |---|---|---|---|
-| `ferris` | `ferris-dev` (build local) | `127.0.0.1:8000`, `127.0.0.1:4321` | Shell de desarrollo; `RUST_BACKTRACE=1` |
-| `postgres` | `postgres:17-alpine` | `127.0.0.1:5432` | Usuario, contraseña y base `ferris`; volumen `postgres-data` |
-| `redis` | `redis:7-alpine` | `127.0.0.1:6379` | Sin persistencia (`--save "" --appendonly no`) |
+| `ferris` | `ferris-dev` (local build) | `127.0.0.1:8000`, `127.0.0.1:4321` | Development shell; `RUST_BACKTRACE=1` |
+| `postgres` | `postgres:17-alpine` | `127.0.0.1:5432` | User, password and database `ferris`; volume `postgres-data` |
+| `redis` | `redis:7-alpine` | `127.0.0.1:6379` | No persistence (`--save "" --appendonly no`) |
 
-`postgres` y `redis` declaran `healthcheck`, así que `docker compose ps` muestra
-`healthy` cuando aceptan conexiones. `docker compose up -d postgres redis` los
-arranca sin levantar el servicio de desarrollo.
+`postgres` and `redis` declare `healthcheck`, so `docker compose ps` shows
+`healthy` when they accept connections. `docker compose up -d postgres redis`
+starts them without bringing up the development service.
 
-Los puertos del servicio `ferris` solo se publican al usar `docker compose up` o
-`docker compose run --service-ports`; un `run` normal no los mapea. Están
-atados a loopback a propósito: el servidor de desarrollo no tiene TLS.
+The ports of the `ferris` service are only published when using
+`docker compose up` or `docker compose run --service-ports`; a normal `run` does
+not map them. They are bound to loopback on purpose: the development server has
+no TLS.
 
-## Diagnóstico
+## Troubleshooting
 
-Cuando algo no arranca, estas órdenes acotan el problema sin tocar el código:
+When something does not start, these commands narrow the problem without touching
+the code:
 
 ```bash
-# Configuración resuelta (variables incluidas)
+# Resolved configuration (variables included)
 docker compose config
 
-# Estado e imágenes
+# Status and images
 docker compose ps
 docker compose images
 
-# Versiones realmente disponibles dentro del contenedor
+# Versions actually available inside the container
 docker compose run --rm ferris bash -lc \
   'id && rustc -V && cargo -V && bun --version'
 
-# Logs de un servicio
+# Logs of a service
 docker compose logs --tail=100 postgres
 ```
 
-Si sospechas de una capa corrupta o de una herramienta mal instalada,
-reconstruye sin caché:
+If you suspect a corrupt layer or a badly installed tool, rebuild without cache:
 
 ```bash
 docker compose build --no-cache
 ```
 
-Es lento (recompila `wasm-bindgen-cli`, `wasm-tools` y las dependencias del
-sistema); úsalo como último recurso. Un `docker compose build` normal basta
-cuando cambia el `Dockerfile` o los argumentos de UID/GID.
+It is slow (it recompiles `wasm-bindgen-cli`, `wasm-tools` and the system
+dependencies); use it as a last resort. A normal `docker compose build` is enough
+when the `Dockerfile` or the UID/GID arguments change.
 
-:::tip[Errores de permisos]
-Si aparecen ficheros de otro propietario, comprueba `id` dentro del contenedor y
-los argumentos de build. Corrige el `.env`, reconstruye y ajusta la propiedad de
-los ficheros afectados desde el host. No ejecutes comandos como `root` para
-"arreglarlo": eso crea más ficheros con el propietario equivocado.
+:::tip[Permission errors]
+If files owned by someone else appear, check `id` inside the container and the
+build arguments. Fix the `.env`, rebuild and adjust the ownership of the affected
+files from the host. Do not run commands as `root` to "fix it": that creates more
+files with the wrong owner.
 :::
 
-## macOS y Windows
+## macOS and Windows
 
-Docker Desktop ejecuta el motor en una máquina virtual, lo que cambia dos cosas:
+Docker Desktop runs the engine in a virtual machine, which changes two things:
 
-- **Rendimiento del bind mount.** `target/`, `node_modules/` y `dist/` contienen
-  decenas de miles de ficheros; en un montaje compartido, los enlaces y las
-  lecturas son más lentos que en Linux. Mantén el checkout en el sistema de
-  ficheros nativo (no en una carpeta sincronizada por la nube) y no muevas
-  `target/` fuera del proyecto.
-- **Recursos.** Asigna al motor Docker suficiente memoria y CPU; la suite de
-  tests y los enlaces de Rust son intensivos. Si el motor mata procesos, sube el
-  límite antes de culpar al código.
+- **Bind mount performance.** `target/`, `node_modules/` and `dist/` contain tens
+  of thousands of files; on a shared mount, links and reads are slower than on
+  Linux. Keep the checkout on the native file system (not in a cloud-synced
+  folder) and do not move `target/` outside the project.
+- **Resources.** Give the Docker engine enough memory and CPU; the test suite and
+  Rust linking are intensive. If the engine kills processes, raise the limit
+  before blaming the code.
 
-La propagación de eventos del sistema de ficheros puede no ser inmediata. Si
-`ferris dev` no recarga tras un cambio, guarda el fichero de nuevo o reinicia el
-proceso; no es un fallo del watcher.
+File system event propagation may not be immediate. If `ferris dev` does not
+reload after a change, save the file again or restart the process; it is not a
+watcher bug.
 
-En Windows, mantén los finales de línea LF en los ficheros que se ejecutan dentro
-del contenedor (`git config core.autocrlf input`). Un script con CRLF falla con
-un error de intérprete que no tiene nada que ver con Ferris.
+On Windows, keep LF line endings in the files that run inside the container
+(`git config core.autocrlf input`). A script with CRLF fails with an interpreter
+error that has nothing to do with Ferris.
 
-## Limpiar sin romper la caché
+## Cleaning without breaking the cache
 
-**Nunca ejecutes `cargo clean`**: borra todo el grafo compilado y convierte el
-siguiente `cargo check` en una reconstrucción completa. Si necesitas espacio,
-elimina un solo perfil:
+**Never run `cargo clean`**: it deletes the whole compiled graph and turns the
+next `cargo check` into a full rebuild. If you need space, remove a single
+profile:
 
 ```bash
-# Solo los artefactos de un target concreto
+# Only the artifacts of a specific target
 docker compose run --rm ferris rm -rf target/wasm32-unknown-unknown
 
-# O un perfil completo
+# Or a whole profile
 docker compose run --rm ferris rm -rf target/debug
 ```
 
-Los artefactos del Desk (`ferris-desk-web/dist`, `pkg/`, `node_modules/`) son
-salida de build: se pueden borrar y regenerar con `bun run build` y
+The Desk artifacts (`ferris-desk-web/dist`, `pkg/`, `node_modules/`) are build
+output: they can be deleted and regenerated with `bun run build` and
 `sh ferris-desk-web/scripts/build-wasm.sh`.
 
-Para el entorno:
+For the environment:
 
 ```bash
-docker compose down          # para y borra los contenedores; conserva postgres-data
-docker compose down -v       # además borra el volumen de PostgreSQL (pierdes datos)
-docker image rm ferris-dev   # fuerza reconstruir la imagen en el próximo build
-docker system df             # cuánto ocupa Docker
+docker compose down          # stops and removes the containers; keeps postgres-data
+docker compose down -v       # also removes the PostgreSQL volume (you lose data)
+docker image rm ferris-dev   # forces the image to be rebuilt on the next build
+docker system df             # how much space Docker uses
 ```
 
-`docker builder prune` libera caché de build, pero obliga a reconstruir capas
-caras. Úsalo con la misma cautela que `cargo clean`.
+`docker builder prune` frees build cache, but forces expensive layers to be
+rebuilt. Use it with the same caution as `cargo clean`.
 
-## Siguiente paso
+## Next step
 
-Con el entorno claro, revisa los gates y el flujo de PR en
-[contribuir](/contribuir/) y las reglas de la suite en
-[pruebas](/contribuir/pruebas/).
+With the environment clear, review the gates and the PR flow in
+[contributing](/contribuir/) and the suite rules in
+[tests](/contribuir/pruebas/).
