@@ -1,127 +1,124 @@
 ---
-title: Decisiones de arquitectura
-description: Resumen de las catorce ADR que sostienen Ferris, con la razón de cada decisión y el límite que impone.
+title: Architecture decisions
+description: A summary of the fourteen ADRs that underpin Ferris, with the reason for each decision and the limit it imposes.
 ---
 
-Las decisiones estructurales del proyecto se registraron como ADR en el
-repositorio de FerrisFramework y se conservan en su historial de Git. Esta
-página las resume en orden; cada una cabe en un párrafo, y el límite importa
-tanto como la decisión.
+The structural decisions of the project were recorded as ADRs in the
+FerrisFramework repository and are preserved in its Git history. This page
+summarizes them in order; each one fits in a paragraph, and the limit matters as
+much as the decision.
 
-## 0001 — Columnas, no blob
+## 0001 — Columns, not blob
 
-Cada `tab<DocType>` guarda una columna por campo declarado y **ningún** blob
-`data`. El documento se reconstruye de las columnas de sistema y de las tablas
-hijas reales. JSON sobrevive solo donde es un dato: `tab_version.data`, la
-lápida de `Deleted Document` y los campos `JSON` declarados. Una base con el
-blob no se migra: se recrea el esquema.
+Each `tab<DocType>` stores one column per declared field and **no** `data` blob.
+The document is reconstructed from the system columns and the real child tables.
+JSON survives only where it is data itself: `tab_version.data`, the tombstone of
+`Deleted Document` and declared `JSON` fields. A database with the blob is not
+migrated: the schema is recreated.
 
-## 0002 — Extraer el Desk a `ferris-desk-*`
+## 0002 — Extract the Desk into `ferris-desk-*`
 
-El Desk se separó en un núcleo puro (`ferris-desk-core`), sus puertos
-(`ferris-desk-ports`) y una fachada wasm (`ferris-desk-wasm`). El núcleo decide
-estado y emite efectos; el adaptador ejecuta la E/S. El límite: el núcleo no
-importa UI, `web-sys`, `tokio` ni `reqwest`, y los permisos siguen siendo del
-servidor.
+The Desk was split into a pure core (`ferris-desk-core`), its ports
+(`ferris-desk-ports`) and a wasm facade (`ferris-desk-wasm`). The core decides
+state and emits effects; the adapter performs the I/O. The limit: the core does
+not import UI, `web-sys`, `tokio` or `reqwest`, and permissions remain the
+server's job.
 
-## 0003 — Paridad del Desk en Solid
+## 0003 — Desk parity in Solid
 
-El Desk de producto se reescribió en `ferris-desk-web` conservando rutas,
-chrome, claves i18n, accesibilidad y contrato de datos. La paridad es
-estructural y de comportamiento, verificada con una auditoría. El límite: la
-paridad pixel a pixel de color y tipografía la sustituye el tema Vega; la
-geometría de la lista se conserva.
+The product Desk was rewritten in `ferris-desk-web` preserving routes, chrome,
+i18n keys, accessibility and the data contract. Parity is structural and
+behavioral, verified with an audit. The limit: pixel-perfect parity of color and
+typography is replaced by the Vega theme; list geometry is preserved.
 
 ## 0004 — SolidJS 2
 
-El Desk migró a Solid 2 por sus paquetes de runtime separados, efectos en dos
-fases, stores draft-first y router de rutas como objetos. El límite: no hay
-`createResource`, `batch`, `onMount` ni `classList`; `splitProps`/`mergeProps`
-viven en `src/lib/solid-compat.ts` como puente explícito, no como dialecto.
+The Desk migrated to Solid 2 for its separated runtime packages, two-phase
+effects, draft-first stores and object-based router. The limit: there is no
+`createResource`, `batch`, `onMount` or `classList`; `splitProps`/`mergeProps`
+live in `src/lib/solid-compat.ts` as an explicit bridge, not as a dialect.
 
-## 0005 — Solid UI como capa de componentes
+## 0005 — Solid UI as the component layer
 
-Las primitivas son componentes *copy-and-own* de Solid UI con el preset Vega,
-no una biblioteca propia. Cuando el Desk necesita una API que el registry no
-publica, extiende el componente en su mismo archivo. El límite: `.ferris-*`
-sobrevive solo para geometría y superficies que no son primitivas, leyendo los
-mismos tokens.
+The primitives are *copy-and-own* Solid UI components with the Vega preset, not
+an in-house library. When the Desk needs an API the registry does not publish, it
+extends the component in its own file. The limit: `.ferris-*` survives only for
+geometry and surfaces that are not primitives, reading the same tokens.
 
-## 0006 — Lucide, movimiento y escritorio
+## 0006 — Lucide, motion and desktop
 
-Los iconos se resuelven con un único mapa Lucide (`src/app/icons.tsx`); un
-nombre desconocido cae en `Circle`, nunca en un SVG vacío. El movimiento usa
-tokens (`--motion-fast/base/slow`) y el escritorio recupera la rejilla de
-iconos de Frappe. El límite: el SVG expone `data-lucide`, no `data-icon`, que
-ya es la clave de drag/drop de los tiles.
+Icons are resolved through a single Lucide map (`src/app/icons.tsx`); an unknown
+name falls back to `Circle`, never to an empty SVG. Motion uses tokens
+(`--motion-fast/base/slow`) and the desktop recovers Frappe's icon grid. The
+limit: the SVG exposes `data-lucide`, not `data-icon`, which is already the
+drag/drop key of the tiles.
 
-## 0007 — Sin puertos de extensión (slots)
+## 0007 — No extension slots
 
-El Desk Solid es un SPA: una app ya puede tocar el DOM, así que no se portan los
-slots del Desk Leptos. Se conservan las superficies que sí necesitan contrato:
-páginas de app, dashboards/widgets de código y `form.view`. El límite: el resto
-se hace desde el JavaScript de la app sobre los ganchos DOM documentados; no
-hay `UiSlot` ni anclas `data-slot` de producto.
+The Solid Desk is an SPA: an app can already touch the DOM, so the Leptos Desk
+slots are not ported. The surfaces that do need a contract are preserved: app
+pages, code dashboards/widgets and `form.view`. The limit: everything else is
+done from the app's JavaScript against the documented DOM hooks; there is no
+`UiSlot` and no product `data-slot` anchors.
 
-## 0008 — Tours guiados y datos masivos
+## 0008 — Guided tours and bulk data
 
-`Form Tour`/`Form Tour Step` son metadata que el Desk pinta; importación y
-actualización masiva usan los runners del servidor
-(`/api/data/import/{doctype}`, `/api/data/bulk-update/{doctype}`). El límite:
-la UI no reimplementa validación ni itera escrituras; el servidor autoriza cada
-fila y documento. Los tours se leen de `/api/doctype/form-tours/{doctype}`.
+`Form Tour`/`Form Tour Step` are metadata the Desk paints; import and bulk update
+use the server runners (`/api/data/import/{doctype}`,
+`/api/data/bulk-update/{doctype}`). The limit: the UI does not reimplement
+validation or loop writes; the server authorizes every row and document. Tours
+are read from `/api/doctype/form-tours/{doctype}`.
 
 ## 0009 — DocType-first
 
-Los datos durables son campos de un DocType y se editan con su formulario
-genérico; una página dedicada solo se justifica por una operación que el
-formulario no puede hacer. Las preferencias viven en `User` y se sirven por
-`GET/PUT /api/auth/preferences`. El límite: `localStorage` es solo cache de
-primer paint; no hay una segunda fuente de verdad.
+Durable data is a DocType field and is edited with its generic form; a dedicated
+page is only justified by an operation the form cannot do. Preferences live on
+`User` and are served by `GET/PUT /api/auth/preferences`. The limit:
+`localStorage` is only an instant-paint cache; there is no second source of
+truth.
 
-## 0010 — Identidad Ferris Foundry
+## 0010 — Ferris Foundry identity
 
-El Desk tiene identidad propia —papel de porcelana, tinta grafito, cobre
-oxidado— y un rail oscuro que ancla la navegación. Los **nombres** de token son
-el contrato; sus valores son la paleta del Desk. El límite: los temas built-in
-pintan por CSS y solo un tema registrado por una app inyecta variables.
+The Desk has an identity of its own —porcelain paper, graphite ink, oxidized
+copper— and a dark rail that anchors navigation. Token **names** are the
+contract; their values are the Desk's palette. The limit: built-in themes paint
+through CSS and only an app-registered theme injects variables.
 
-## 0011 — Workspace pages como documentos
+## 0011 — Workspace pages as documents
 
-Un `Workspace` es una página con shortcuts, links, charts, number cards, quick
-lists y bloques, guardados en sus tablas hijas y servidos por
-`/api/workspaces` y `/api/workspace/{name}`. El límite: `content` es una caché
-derivada que `prepare_write` reconstruye; editar `content` a mano no cambia la
-página.
+A `Workspace` is a page with shortcuts, links, charts, number cards, quick lists
+and blocks, stored in its child tables and served by `/api/workspaces` and
+`/api/workspace/{name}`. The limit: `content` is a derived cache that
+`prepare_write` rebuilds; editing `content` by hand does not change the page.
 
-## 0012 — System Console de solo lectura
+## 0012 — Read-only System Console
 
-`/api/console/*` y `/desk/console` permiten a `System Manager` y `Administrator`
-inspeccionar la base y descubrir métodos, reutilizando
-`ferris_report::ReportEngine::run`. El límite: una sola sentencia `SELECT` o
-`WITH`, sin evaluación de JavaScript ni Python y sin un segundo runner SQL.
+`/api/console/*` and `/desk/console` let `System Manager` and `Administrator`
+inspect the database and discover methods, reusing
+`ferris_report::ReportEngine::run`. The limit: a single `SELECT` or `WITH`
+statement, with no JavaScript or Python evaluation and no second SQL runner.
 
-## 0013 — Scripts: Rhai en servidor, JS en el navegador
+## 0013 — Scripts: Rhai on the server, JS in the browser
 
-`Server Script` es Rhai y cubre eventos de documento y métodos
-(`/api/method/script.<name>`); `Client Script` es JavaScript que el Desk carga
-como módulo blob; un `Script Report` combina Rhai con `query(sql)` de solo
-lectura. El límite: el servidor no ejecuta Python ni JavaScript, no abre
-ficheros y no sale a la red; la CSP prohíbe `unsafe-eval`. Guía viva:
+`Server Script` is Rhai and covers document events and methods
+(`/api/method/script.<name>`); `Client Script` is JavaScript the Desk loads as a
+blob module; a `Script Report` combines Rhai with a read-only `query(sql)`. The
+limit: the server does not execute Python or JavaScript, does not open files and
+does not reach the network; the CSP forbids `unsafe-eval`. Living guide:
 [Scripts](/guias/scripts/).
 
-## 0014 — Superficies nativas mínimas
+## 0014 — Minimal native surfaces
 
-El host no lleva constructores visuales: el portal y los Web Forms son
-`html`/`javascript`/`css` crudos, Print es el motor más un visor simple y Email
-es la API `/api/email/*` sobre los DocTypes. Un builder es una app que usa esa
-misma API. El límite: una app WASM extiende o sobrescribe métodos publicados
-(`descriptor.method.overrides` + `data::call`), no añade una segunda
-superficie al host. Guías vivas: [Sitio público](/guias/sitio-publico/) y
-[Paridad con Frappe](/referencia/paridad-frappe/).
+The host carries no visual builders: the portal and Web Forms are raw
+`html`/`javascript`/`css`, Print is the engine plus a simple viewer and Email is
+the `/api/email/*` API over the DocTypes. A builder is an app that uses that same
+API. The limit: a WASM app extends or overrides published methods
+(`descriptor.method.overrides` + `data::call`), it does not add a second surface
+to the host. Living guides: [Public site](/guias/sitio-publico/) and
+[Frappe parity](/referencia/paridad-frappe/).
 
-## Cómo se mantiene esta página
+## How this page is maintained
 
-Cuando una ADR cambia, se actualiza su resumen aquí y las guías que la
-explican. Las guías operativas mandan sobre este índice: si una decisión y el
-código discrepan, el código es la verdad y ambas páginas son el bug.
+When an ADR changes, its summary here and the guides that explain it are updated.
+Operational guides take precedence over this index: if a decision and the code
+disagree, the code is the truth and both pages are the bug.

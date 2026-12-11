@@ -1,15 +1,14 @@
 ---
 title: Workflows
-description: Estados y transiciones con roles, condiciones y campos obligatorios, por encima del DocStatus.
+description: States and transitions with roles, conditions and required fields, on top of DocStatus.
 ---
 
-Un workflow añade estados de negocio a un DocType submittable. Mientras que
-`docstatus` tiene tres valores fijos, un workflow declara estados con nombre
-(`Draft`, `Pending`, `Approved`, …) y las transiciones legales entre ellos. Es una
-máquina de estados **de datos**: las condiciones se interpretan, no se evalúan como
-código.
+A workflow adds business states to a submittable DocType. Whereas `docstatus` has
+three fixed values, a workflow declares named states (`Draft`, `Pending`,
+`Approved`, …) and the legal transitions between them. It is a **data** state
+machine: conditions are interpreted, not evaluated as code.
 
-## La definición
+## The definition
 
 ```rust
 pub struct Workflow {
@@ -24,7 +23,7 @@ pub struct WorkflowState {
     pub state: String,
     pub label: Option<String>,
     pub style: StateStyle,          // Default | Primary | Info | Success | Warning | Danger | Inverse
-    pub doc_status: DocStatus,      // 0, 1 o 2
+    pub doc_status: DocStatus,      // 0, 1 or 2
     pub allow_edit: Vec<String>,
     pub allowed_actions: Vec<String>,
     pub auto_assign: Option<String>,
@@ -35,19 +34,19 @@ pub struct WorkflowTransition {
     pub action: String,             // "Submit", "Approve", "Reject", …
     pub from_state: String,
     pub to_state: String,
-    pub allowed_roles: Vec<String>, // vacío = cualquier rol
+    pub allowed_roles: Vec<String>, // empty = any role
     pub condition: Option<WorkflowCondition>,
     pub required_fields: Vec<String>,
     pub notify: bool,
 }
 ```
 
-Cada estado declara a qué `docstatus` corresponde. Eso conecta la máquina de
-estados con el ciclo de vida: entrar en un estado que declara `submitted` es lo que
-hace que el documento quede enviado. `WorkflowCondition` es una igualdad
-(`field` + `equals: Value`).
+Each state declares which `docstatus` it corresponds to. That connects the state
+machine with the lifecycle: entering a state that declares `submitted` is what
+makes the document submitted. `WorkflowCondition` is an equality (`field` +
+`equals: Value`).
 
-## Declararlo con `#[workflow]`
+## Declaring it with `#[workflow]`
 
 ```rust
 use ferris_macro::workflow;
@@ -74,21 +73,21 @@ use ferris_macro::workflow;
 pub struct InvoiceApproval;
 ```
 
-El macro genera `InvoiceApproval::register_workflow()` y un helper libre
-`register_invoice_approval_workflow()`; ambos llaman a
+The macro generates `InvoiceApproval::register_workflow()` and a free helper
+`register_invoice_approval_workflow()`; both call
 `global_workflow_engine().register(workflow)`.
 
-- `doctype` es obligatorio.
-- `name` por defecto es `"<doctype> Workflow"`.
-- `initial_state` por defecto es el primer estado declarado.
-- `doc_status` acepta `"submitted"`, `"cancelled"` y cualquier otra cosa como
-  `draft`.
-- `condition` usa la gramática segura `campo == número|"texto"|true`; no hay
-  evaluación de código.
+- `doctype` is required.
+- `name` defaults to `"<doctype> Workflow"`.
+- `initial_state` defaults to the first declared state.
+- `doc_status` accepts `"submitted"`, `"cancelled"` and anything else as `draft`.
+- `condition` uses the safe grammar `field == number|"text"|true`; there is no
+  code evaluation.
 
-## Registro
+## Registry
 
-`WorkflowEngine` guarda un workflow **por DocType** y la primera inscripción gana:
+`WorkflowEngine` stores one workflow **per DocType** and the first registration
+wins:
 
 ```rust
 match workflows.entry(doctype) {
@@ -97,17 +96,17 @@ match workflows.entry(doctype) {
 }
 ```
 
-La comprobación y la inserción ocurren bajo el mismo write-guard, así que dos
-registros concurrentes no pueden pasar ambos. Reemplazar un workflow no está
-soportado: para cambiarlo hay que reiniciar el proceso.
+The check and the insertion happen under the same write guard, so two concurrent
+registrations cannot both pass. Replacing a workflow is not supported: to change
+it the process must be restarted.
 
-`global_workflow_engine()` es un `LazyLock<WorkflowEngine>` procesal, accesible
-desde cualquier crate: el motor de documentos lo consulta en `set_docstatus`.
+`global_workflow_engine()` is a process-wide `LazyLock<WorkflowEngine>`, reachable
+from any crate: the document engine consults it in `set_docstatus`.
 
 ## Enforcement
 
-Un workflow no se aplica "solo en la UI". Cuando `set_docstatus` va a mover el
-documento:
+A workflow is not applied "only in the UI". When `set_docstatus` is about to move
+the document:
 
 ```text
 1. can_transition_to(target)          // la arista de DocStatus
@@ -115,23 +114,23 @@ documento:
 3. permiso Submit | Cancel | Amend
 ```
 
-`enforce_workflow` hace lo siguiente. Si el DocType no tiene workflow registrado,
-no hace nada: el DocStatus puro es toda la regla. Si lo tiene, calcula
-el estado de origen (el campo `workflow_state` del documento si existe y no está
-vacío; si no, `initial_state`), mapea el destino a una acción
-(`Submitted → "Submit"`, `Cancelled → "Cancel"`, `Draft → "Amend"`), llama a
-`workflow.apply(from_state, action, roles_del_usuario, contexto)` y comprueba que
-el estado de destino declara exactamente el `doc_status` pedido. Si el workflow dice
-que esa transición aterriza en draft, no se puede usar para enviar el documento.
+`enforce_workflow` does the following. If the DocType has no registered workflow,
+it does nothing: plain DocStatus is the whole rule. If it does, it computes the
+source state (the document's `workflow_state` field if it exists and is not empty;
+otherwise `initial_state`), maps the target to an action (`Submitted → "Submit"`,
+`Cancelled → "Cancel"`, `Draft → "Amend"`), calls
+`workflow.apply(from_state, action, user_roles, context)` and checks that the
+target state declares exactly the requested `doc_status`. If the workflow says
+that transition lands in draft, it cannot be used to submit the document.
 
-El contexto de la condición es el documento completo, así que `amount == 0`
-compara con el valor almacenado.
+The condition context is the whole document, so `amount == 0` compares against the
+stored value.
 
-:::caution[El estado de origen es el campo `workflow_state`]
-`set_docstatus` **no escribe** `workflow_state`. Si tu workflow no actualiza ese
-campo (por ejemplo con un hook `OnSubmit`), la siguiente transición partirá de
-`initial_state` otra vez. Es el punto donde un workflow "se queda atascado" sin que
-el motor proteste.
+:::caution[The source state is the `workflow_state` field]
+`set_docstatus` **does not write** `workflow_state`. If your workflow does not
+update that field (for example with an `OnSubmit` hook), the next transition will
+start from `initial_state` again. This is the point where a workflow "gets stuck"
+without the engine complaining.
 :::
 
 ## `apply`
@@ -143,58 +142,59 @@ pub fn apply(
 ) -> Result<TransitionOutcome>
 ```
 
-Recorre las transiciones y se queda con la primera que cumpla estado, acción y rol
-(`allowed_roles` vacío = cualquier rol). Después:
+It walks the transitions and keeps the first one matching state, action and role
+(empty `allowed_roles` = any role). Then:
 
-- si la condición no se cumple, marca `blocked_by_condition` y sigue buscando;
-- con una candidata válida, comprueba `required_fields`: cada uno debe existir y no
-  ser nulo, o `WorkflowError::RequiredField`;
-- resuelve el estado destino; si no existe, `WorkflowError::NotFound`;
-- devuelve `TransitionOutcome { state, doc_status }`.
+- if the condition is not met, it marks `blocked_by_condition` and keeps looking;
+- with a valid candidate, it checks `required_fields`: each one must exist and be
+  non-null, or `WorkflowError::RequiredField`;
+- it resolves the target state; if it does not exist, `WorkflowError::NotFound`;
+- it returns `TransitionOutcome { state, doc_status }`.
 
-Si había candidatas pero todas quedaron bloqueadas, el error es `ConditionNotMet`;
-si no había ninguna, `InvalidTransition`.
+If there were candidates but all were blocked, the error is `ConditionNotMet`; if
+there were none, `InvalidTransition`.
 
-## Eventos
+## Events
 
-`WorkflowEngine::transition` (distinto de `apply`) aplica la transición y emite un
-`WorkflowEvent` a los listeners de `on_transition`: `workflow`, `doctype`,
-`action`, `from_state`, `to_state`, `notify`, `timestamp`. Los listeners son
-síncronos.
+`WorkflowEngine::transition` (different from `apply`) applies the transition and
+emits a `WorkflowEvent` to the `on_transition` listeners: `workflow`, `doctype`,
+`action`, `from_state`, `to_state`, `notify`, `timestamp`. The listeners are
+synchronous.
 
-`set_docstatus` usa `apply`, no `transition`: la transición de un documento **no**
-emite el evento por sí sola. Si necesitas notificar, hazlo en un hook
-`OnSubmit`/`OnCancel` o llama a `transition` desde tu punto de entrada.
+`set_docstatus` uses `apply`, not `transition`: a document transition does **not**
+emit the event on its own. If you need to notify, do it in an `OnSubmit`/`OnCancel`
+hook or call `transition` from your entry point.
 
-## Qué no hace
+## What it does not do
 
-| Campo | Estado real |
+| Field | Real status |
 |---|---|
-| `allowed_actions` | Informativo: lo que manda son las transiciones. |
-| `allow_edit` | Declarado y transportado; el motor no lo aplica. |
-| `auto_assign` | Declarado y transportado; el motor no asigna nada. |
-| `notify` | Solo viaja en el evento; no envía nada por sí mismo. |
+| `allowed_actions` | Informational: what matters is the transitions. |
+| `allow_edit` | Declared and transported; the engine does not enforce it. |
+| `auto_assign` | Declared and transported; the engine assigns nothing. |
+| `notify` | Only travels in the event; it sends nothing by itself. |
 
-Están en la definición para que el Desk y un listener puedan usarlos, no porque el
-motor los imponga. Un workflow con `allow_edit` no bloquea la edición por sí solo;
-para eso está el bloqueo post-submit de
-[DocStatus](/conceptos/docstatus/#bloqueo-post-submit).
+They are in the definition so that the Desk and a listener can use them, not
+because the engine enforces them. A workflow with `allow_edit` does not block
+editing on its own; the post-submit lock of
+[DocStatus](/conceptos/docstatus/#bloqueo-post-submit) is what does that.
 
-## Errores
+## Errors
 
-| Error | Cuándo |
+| Error | When |
 |---|---|
-| `NotFound(doctype)` | No hay workflow registrado para ese DocType. |
-| `NotFound(state)` | El estado destino no existe en `states`. |
-| `AlreadyExists(doctype)` | Segundo registro del mismo DocType. |
-| `InvalidTransition` | Nada casa con estado + acción + rol, o el `doc_status` no coincide. |
-| `ConditionNotMet` | Había candidata pero la condición la bloqueó. |
-| `RequiredField(field)` | Falta un campo obligatorio de la transición. |
+| `NotFound(doctype)` | There is no registered workflow for that DocType. |
+| `NotFound(state)` | The target state does not exist in `states`. |
+| `AlreadyExists(doctype)` | Second registration for the same DocType. |
+| `InvalidTransition` | Nothing matches state + action + role, or the `doc_status` does not match. |
+| `ConditionNotMet` | There was a candidate but the condition blocked it. |
+| `RequiredField(field)` | A required field of the transition is missing. |
 
-## Cuándo usarlo
+## When to use it
 
-Aprobaciones con roles distintos (quien crea no es quien aprueba), documentos con
-varios estados antes de enviarse, o cualquier flujo donde `draft → submitted` sea
-demasiado grueso. Si el flujo es lineal y sin roles, `docstatus` basta; si necesitas
-lógica arbitraria, un workflow solo entiende igualdades y campos obligatorios, así
-que esa lógica va en un hook `Validate`, no en una condición disfrazada.
+Approvals with different roles (the person who creates is not the one who
+approves), documents with several states before being submitted, or any flow where
+`draft → submitted` is too coarse. If the flow is linear and without roles,
+`docstatus` is enough; if you need arbitrary logic, a workflow only understands
+equalities and required fields, so that logic goes in a `Validate` hook, not in a
+disguised condition.

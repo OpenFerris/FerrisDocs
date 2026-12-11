@@ -1,32 +1,32 @@
 ---
 title: DocTypes
-description: "La unidad de modelado de Ferris: qué declara, cómo se compila o registra y qué genera en el motor y en el Desk."
+description: "The modeling unit of Ferris: what it declares, how it is compiled or registered and what it generates in the engine and in the Desk."
 ---
 
-Un **DocType** es una declaración de datos con su comportamiento. Define un
-conjunto de campos, un módulo al que pertenece, cómo se nombran sus documentos y
-qué roles pueden hacer qué. De esa declaración salen la tabla física, la
-validación, el formulario, las columnas de la lista y el payload que consume el
-navegador.
+A **DocType** is a data declaration with its behavior. It defines a set of
+fields, a module it belongs to, how its documents are named and which roles can
+do what. That declaration produces the physical table, the validation, the form,
+the list columns and the payload the browser consumes.
 
-Es el equivalente al DocType de Frappe, y la comparación es intencionada: Ferris
-reproduce el modelo (metadata + motor + Desk) en Rust.
+It is the equivalent of Frappe's DocType, and the comparison is intentional:
+Ferris reproduces the model (metadata + engine + Desk) in Rust.
 
-## Anatomía
+## Anatomy
 
-Un DocType tiene:
+A DocType has:
 
-- **nombre** — identificador único. Determina la tabla: `tab<name>` sin espacios.
-- **módulo** — agrupación en el Desk (`core`, `Billing`, …). No afecta al
-  almacenamiento.
-- **campos** — lista ordenada de `FieldMeta`.
-- **permisos** — lista de `PermissionRule` (una fila `DocPerm` cada una).
-- **naming** — cómo se acuña el `name`.
+- **name** — unique identifier. It determines the table: `tab<name>` without
+  spaces.
+- **module** — grouping in the Desk (`core`, `Billing`, …). It does not affect
+  storage.
+- **fields** — ordered list of `FieldMeta`.
+- **permissions** — list of `PermissionRule` (one `DocPerm` row each).
+- **naming** — how the `name` is minted.
 - **flags** — `is_submittable`, `is_single`, `is_child_table`, `is_tree`,
   `is_virtual`, `track_changes`, `allow_rename`, `allow_delete`, …
-- **workflow** — nombre del workflow registrado, si lo hay.
+- **workflow** — name of the registered workflow, if there is one.
 
-## Declararlo con `#[doctype]`
+## Declaring it with `#[doctype]`
 
 ```rust
 use ferris_macro::doctype;
@@ -54,22 +54,22 @@ pub struct ToDo {
 }
 ```
 
-Reglas que aplica la macro:
+Rules the macro applies:
 
-- El `struct` debe tener campos con nombre.
-- Hace falta un `name` o un campo marcado `#[key]`.
-- `#[field(type = "…")]` valida el fieldtype **en tiempo de compilación**: un
-  nombre desconocido es un error, no una cadena que nadie entiende.
-- Atributos de campo admitidos: `type`, `label`, `options`, `default`, `reqd`,
+- The `struct` must have named fields.
+- A `name` or a field marked `#[key]` is required.
+- `#[field(type = "…")]` validates the fieldtype **at compile time**: an unknown
+  name is an error, not a string nobody understands.
+- Accepted field attributes: `type`, `label`, `options`, `default`, `reqd`,
   `read_only`, `hidden`, `depends_on`, `description`, `in_list_view`,
   `in_standard_filter`, `in_global_search`, `in_preview`, `bold`, `print_hide`,
   `report_hide`, `permlevel`, `unique`, `search_index`, `sort_options`,
-  `allow_on_submit`, `no_copy`, `ignore_user_permissions`, `ignore_xss_filter`, y
-  los de presentación (`precision`, `max_length`, `placeholder`, …).
-- Si no declaras `naming`, el valor por defecto es
-  `{tres primeras letras en mayúscula}-.#####`.
+  `allow_on_submit`, `no_copy`, `ignore_user_permissions`, `ignore_xss_filter`,
+  and the presentation ones (`precision`, `max_length`, `placeholder`, …).
+- If you do not declare `naming`, the default is
+  `{first three letters in uppercase}-.#####`.
 
-La expansión genera:
+The expansion generates:
 
 ```text
 struct limpio (sin los atributos #[field]/#[key])
@@ -79,94 +79,94 @@ impl Document for ToDo { … }        // CRUD, getters, setters, validate
 impl ChildDocument for ToDo { … }   // parent/parentfield/parenttype/idx
 ```
 
-El `OnceLock` se inicializa en el primer uso y llama a
-`ferris_schema::registry::register_doctype`. **No** hay que llamar a nada en
-`main`: registrar es perezoso, y `Document::validate` o
-`ToDo::naming_series()` fuerzan el registro.
+The `OnceLock` is initialized on first use and calls
+`ferris_schema::registry::register_doctype`. There is **no** need to call
+anything in `main`: registration is lazy, and `Document::validate` or
+`ToDo::naming_series()` force it.
 
-## Metadata compilada vs registrada en runtime
+## Compiled vs runtime-registered metadata
 
-Las tres fuentes desembocan en `ferris_schema::registry`:
+The three sources end in `ferris_schema::registry`:
 
-| Fuente | Cuándo | Cómo |
+| Source | When | How |
 |---|---|---|
-| `#[doctype]` | Compilación | Genera un `DoctypeMeta` literal y lo registra en el primer uso. |
-| Builders | Arranque o tests | `DoctypeMeta::new("Invoice", "Billing").field(..)` y `register_doctype`. |
-| `doctypes/*.json` de un plugin | Carga, instalación o `ferris migrate` | El host lee el bundle del mundo, valida cada `DoctypeMeta` y lo registra y aplica. |
+| `#[doctype]` | Compilation | Generates a literal `DoctypeMeta` and registers it on first use. |
+| Builders | Startup or tests | `DoctypeMeta::new("Invoice", "Billing").field(..)` and `register_doctype`. |
+| `doctypes/*.json` of a plugin | Load, install or `ferris migrate` | The host reads the world bundle, validates each `DoctypeMeta` and registers and applies it. |
 
-`register_doctype` es idempotente: registrar dos veces el mismo nombre no apila
-nada. Un DocType **sin** entrada en el registro sigue pudiendo usarse por la API
-dinámica (el motor acepta `ctx.meta = None`), pero pierde validación declarativa,
-permisos de campo, virtuales y naming declarado.
+`register_doctype` is idempotent: registering the same name twice stacks
+nothing. A DocType **without** an entry in the registry can still be used by the
+dynamic API (the engine accepts `ctx.meta = None`), but it loses declarative
+validation, field permissions, virtuals and declared naming.
 
-Sobre esa base, las personalizaciones en runtime se aplican **encima**:
-`Custom Field` añade campos y `Property Setter` cambia propiedades. El resultado
-es la metadata *efectiva*, que es la que ve cada petición y la que se envía al
-Desk.
+On top of that base, runtime customizations are applied **on top**:
+`Custom Field` adds fields and `Property Setter` changes properties. The result
+is the *effective* metadata, which is what each request sees and what is sent to
+the Desk.
 
 ## Naming
 
-El `name` es la clave primaria de la tabla. Se acuña
-según `naming_type`, que se resuelve una sola vez:
+The `name` is the primary key of the table. It is minted according to
+`naming_type`, which is resolved once:
 
 ```rust
 NamingType::resolve(explicit, &naming_series)
-// explícito si lo hay; si no: series si `naming_series` no está vacío, UUID si lo está
+// explicit if present; otherwise: series if `naming_series` is not empty, UUID if it is
 ```
 
-Antes de eso, una **Document Naming Rule** que case tiene prioridad sobre la
-declaración del DocType. Y `BeforeNaming` puede fijar el `name` directamente, en
-cuyo caso el motor solo acuña si el hook lo dejó vacío.
+Before that, a matching **Document Naming Rule** takes priority over the DocType
+declaration. And `BeforeNaming` can set the `name` directly, in which case the
+engine only mints if the hook left it empty.
 
-Detalle completo en [Naming](/conceptos/naming/).
+Full detail in [Naming](/conceptos/naming/).
 
-## Permisos
+## Permissions
 
-`permissions = [ … ]` se convierte en `Vec<PermissionRule>`, y de ahí en
-`PolicyStatement`s del motor. Cada regla es rol × derechos × DocType, con
-`permlevel == 0` obligatorio para contar como permiso de documento y `if_owner`
-como restricción adicional.
+`permissions = [ … ]` becomes `Vec<PermissionRule>`, and from there into the
+engine's `PolicyStatement`s. Each rule is role × rights × DocType, with
+`permlevel == 0` required to count as a document permission and `if_owner` as an
+additional restriction.
 
-Un rol que no aparece no tiene ningún derecho: **deny por defecto**. Detalle en
-[Permisos](/conceptos/permisos/).
+A role that does not appear has no rights at all: **deny by default**. Detail in
+[Permissions](/conceptos/permisos/).
 
-## Flags que cambian el comportamiento
+## Flags that change behavior
 
-| Flag | Efecto |
+| Flag | Effect |
 |---|---|
-| `is_submittable` | Habilita `docstatus` 0→1→2 y los permisos `Submit`/`Cancel`/`Amend`. |
-| `is_single` | Un solo documento, nombrado como el DocType, sin lista. |
-| `is_child_table` | Solo se embebe en un padre; sin naming rules. El tipo generado expone los accesores de `ChildDocument`. |
-| `is_tree` | Documento con jerarquía (nested set). |
-| `is_virtual` | Sin tabla; las filas las sirve un `VirtualDoctypeProvider`. |
-| `track_changes` | Registra cada escritura en `tab_version`. Ausente equivale a `true`; `false` desactiva el historial salvo en DocTypes `is_submittable`, que siempre se auditan. Ver [Historial y retención](/operaciones/historial-y-retencion/). |
-| `allow_rename` | Sin este flag, `rename` devuelve `RenameNotAllowed`. |
-| `allow_delete` | Señal de UI; el borrado real lo decide el permiso `Delete`. |
-| `read_only` | El Desk no ofrece crear ni editar; el motor sigue sirviendo el documento. |
-| `hidden` | Fuera de listas de workspace y búsqueda global. |
+| `is_submittable` | Enables `docstatus` 0→1→2 and the `Submit`/`Cancel`/`Amend` permissions. |
+| `is_single` | A single document, named like the DocType, with no list. |
+| `is_child_table` | Only embedded in a parent; no naming rules. The generated type exposes the `ChildDocument` accessors. |
+| `is_tree` | Document with a hierarchy (nested set). |
+| `is_virtual` | No table; the rows are served by a `VirtualDoctypeProvider`. |
+| `track_changes` | Records every write in `tab_version`. Absent means `true`; `false` disables the history except on `is_submittable` DocTypes, which are always audited. See [History and retention](/operaciones/historial-y-retencion/). |
+| `allow_rename` | Without this flag, `rename` returns `RenameNotAllowed`. |
+| `allow_delete` | UI signal; the actual deletion is decided by the `Delete` permission. |
+| `read_only` | The Desk offers neither create nor edit; the engine keeps serving the document. |
+| `hidden` | Out of workspace lists and global search. |
 
-## Documentos enviables y `docstatus`
+## Submittable documents and `docstatus`
 
-Cada tabla de DocType guarda una columna `docstatus` entera con tres valores:
-`0` **Borrador**, `1` **Enviado** y `2` **Cancelado**. Ese ciclo de vida solo
-existe en los DocTypes que declaran `is_submittable`; un documento de un DocType
-no enviable se queda siempre en `0` y no debe mostrar columna ni distintivo de
-estado, ni ofrecer un filtro por `docstatus`.
+Each DocType table stores an integer `docstatus` column with three values:
+`0` **Draft**, `1` **Submitted** and `2` **Cancelled**. That lifecycle only exists
+in DocTypes that declare `is_submittable`; a document of a non-submittable
+DocType always stays at `0` and should not show a status column or badge, nor
+offer a filter by `docstatus`.
 
-Enviar, cancelar y enmendar son **permisos** (`DocPerm`), no flags del DocType:
-sin el permiso `Submit`, `Cancel` o `Amend` la operación se rechaza. Además, el
-motor rechaza `submit` y `cancel` sobre un DocType que no es enviable aunque el
-rol tenga el permiso.
+Submitting, cancelling and amending are **permissions** (`DocPerm`), not DocType
+flags: without the `Submit`, `Cancel` or `Amend` permission the operation is
+rejected. In addition, the engine rejects `submit` and `cancel` on a
+non-submittable DocType even if the role has the permission.
 
-El campo `status` propio de un DocType es independiente de `docstatus`:
-describe el estado de negocio (por ejemplo `Open`/`Closed`) y no sustituye al
-ciclo de envío. `amended_from` solo tiene sentido en DocTypes enviables y apunta
-al documento cancelado del que nace la enmienda.
+A DocType's own `status` field is independent of `docstatus`: it describes the
+business state (for example `Open`/`Closed`) and does not replace the submission
+lifecycle. `amended_from` only makes sense on submittable DocTypes and points to
+the cancelled document the amendment is born from.
 
-La combinación también la valida el motor: ni un DocType `is_single` ni una
-tabla hija (`is_child_table`) pueden ser enviables.
+The engine also validates the combination: neither an `is_single` DocType nor a
+child table (`is_child_table`) can be submittable.
 
-## Relación con la tabla
+## Relationship with the table
 
 ```text
 DocType "ToDo"  ──▶  tabToDo (name, owner, docstatus, creation, modified,
@@ -175,16 +175,16 @@ DocType "ToDo"  ──▶  tabToDo (name, owner, docstatus, creation, modified,
                      └─ los campos `Table` van a su propia tabla hija
 ```
 
-La tabla se crea de dos formas y ambas comparten definición: `ferris migrate`
-genera la migración, y el motor hace `ensure_table` en la primera escritura. Cada
-campo declarado tiene su columna (o su tabla hija si es `Table`); el documento se
-reconstruye desde ellas, no desde un blob JSON. El
-[modelo de datos](/arquitectura/modelo-de-datos/) explica el esquema y sus
-consecuencias para índices y consultas.
+The table is created in two ways and both share a definition: `ferris migrate`
+generates the migration, and the engine runs `ensure_table` on the first write.
+Each declared field has its column (or its child table if it is `Table`); the
+document is reconstructed from them, not from a JSON blob. The
+[data model](/arquitectura/modelo-de-datos/) explains the schema and its
+consequences for indexes and queries.
 
-## Cómo comprobar que existe
+## How to check that it exists
 
-Antes de usar un DocType en código, se puede verificar en el registro:
+Before using a DocType in code, it can be verified in the registry:
 
 ```rust
 if let Some(meta) = ferris_schema::get_doctype("ToDo") {
@@ -192,7 +192,7 @@ if let Some(meta) = ferris_schema::get_doctype("ToDo") {
 }
 ```
 
-Y por HTTP, el payload que consume el Desk:
+And over HTTP, the payload the Desk consumes:
 
 ```bash
 curl -s localhost:8000/api/doctype/meta/ToDo | jq '.fields[].fieldname'

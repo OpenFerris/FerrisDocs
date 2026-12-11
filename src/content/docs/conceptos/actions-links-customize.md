@@ -1,145 +1,145 @@
 ---
-title: Actions, Links y Customize
-description: Acciones de documento, colección y globales, enlaces del panel Connections, personalización en caliente y qué ejecuta el servidor.
+title: Actions, Links and Customize
+description: Document, collection and global actions, links of the Connections panel, live customization and what the server executes.
 ---
 
-Un DocType no es solo campos. Ferris modela también las **acciones** —un botón de
-formulario, una operación sobre la selección de una lista, una orden global—, los
-**enlaces** del panel Connections y las **personalizaciones** del sitio. Todo son
-datos que viajan en la metadata: el Desk los pinta y el servidor los reautoriza.
+A DocType is not just fields. Ferris also models **actions** —a form button, an
+operation over a list selection, a global command—, the **links** of the
+Connections panel and the site **customizations**. They are all data that travels
+in the metadata: the Desk paints them and the server reauthorizes them.
 
-## `DocType Action`
+## `DocType Action` {#doctype-action}
 
-Una fila declara una acción y el servidor la lee de `tabDocTypeAction`. Las de un
-DocType se publican en `DynMeta.actions` y en
-`GET /api/doctype/actions/{doctype}`; las globales, en `GET /api/actions`.
+A row declares an action and the server reads it from `tabDocTypeAction`. Those of
+a DocType are published in `DynMeta.actions` and in
+`GET /api/doctype/actions/{doctype}`; global ones, in `GET /api/actions`.
 
-| Campo | Tipo | Default | Uso |
+| Field | Type | Default | Use |
 |---|---|---|---|
-| `name` | Data (fila) | | Identifica la fila; el editor borra exactamente esa acción. |
-| `document_type` | Link `DocType` | | DocType al que pertenece; obligatorio salvo `Global`. |
-| `label` | Data | | Texto visible; obligatorio. |
-| `action_type` | Select | `Server Action` | `Server Action`, `Route` o `Widget`. |
-| `action` | Data | | Método (`alertas.reconocer`), ruta (absoluta o del Desk) o `app/widget`; obligatorio. |
-| `context` | Select | `Document` | `Document`, `Collection`, `Document + Collection` o `Global`. |
-| `target` | Select | derivado | `Document`, `Selection`, `Query` o `None`. |
-| `placement` | Select | `Menu` | `Menu`, `Toolbar`, `Primary` o `Button`. |
-| `group` | Data | | Grupo del menú. |
-| `order` | Int | `0` | Orden ascendente dentro del grupo; después, `label`. |
-| `icon` | Data | | Nombre de Lucide; uno desconocido deja el icono vacío, nunca falla. |
-| `variant` | Select | `Default` | `Default`, `Primary` o `Danger`. |
-| `description` | Small Text | | Tooltip o subtítulo del menú. |
-| `requires` | Data | | Expresión de regla; compuerta de la acción. |
-| `visible_if` | Data | | Expresión de visibilidad. |
-| `enabled_if` | Data | | Expresión de habilitación. |
-| `show_disabled` | Check | `0` | Con `1`, un `enabled_if` falso la pinta deshabilitada. |
-| `confirm` | Check | `0` | Pide confirmación antes de ejecutar. |
-| `confirm_message` | Small Text | | Texto del diálogo; vacío usa el mensaje por defecto del Desk. |
-| `params` | Table `Widget Param` | | Esquema de argumentos que rellena el usuario. |
-| `success_message` | Data | `label` | Mensaje del resultado si el método no devuelve uno. |
-| `refresh` | Select | `Auto` | `Auto`, `Document`, `List` o `None`. |
-| `result_view` | Select | `Toast` | `Toast`, `Dialog` o `None`. |
-| `row_action` | Check | `0` | Ofrece también la acción en cada fila de la lista. |
-| `hidden` | Check | `0` | Oculta la acción de forma estática. |
-| `app` | Data | | App propietaria; vacío significa fila del operador. |
-| `managed` | Check | `0` | La fija `actions/` al aplicar y se reconcilia. |
+| `name` | Data (row) | | Identifies the row; the editor deletes exactly that action. |
+| `document_type` | Link `DocType` | | DocType it belongs to; required unless `Global`. |
+| `label` | Data | | Visible text; required. |
+| `action_type` | Select | `Server Action` | `Server Action`, `Route` or `Widget`. |
+| `action` | Data | | Method (`alertas.reconocer`), route (absolute or Desk) or `app/widget`; required. |
+| `context` | Select | `Document` | `Document`, `Collection`, `Document + Collection` or `Global`. |
+| `target` | Select | derived | `Document`, `Selection`, `Query` or `None`. |
+| `placement` | Select | `Menu` | `Menu`, `Toolbar`, `Primary` or `Button`. |
+| `group` | Data | | Menu group. |
+| `order` | Int | `0` | Ascending order within the group; then `label`. |
+| `icon` | Data | | Lucide name; an unknown one leaves the icon empty, never fails. |
+| `variant` | Select | `Default` | `Default`, `Primary` or `Danger`. |
+| `description` | Small Text | | Tooltip or menu subtitle. |
+| `requires` | Data | | Rule expression; action gate. |
+| `visible_if` | Data | | Visibility expression. |
+| `enabled_if` | Data | | Enabling expression. |
+| `show_disabled` | Check | `0` | With `1`, a false `enabled_if` paints it disabled. |
+| `confirm` | Check | `0` | Asks for confirmation before running. |
+| `confirm_message` | Small Text | | Dialog text; empty uses the Desk's default message. |
+| `params` | Table `Widget Param` | | Argument schema the user fills in. |
+| `success_message` | Data | `label` | Result message if the method does not return one. |
+| `refresh` | Select | `Auto` | `Auto`, `Document`, `List` or `None`. |
+| `result_view` | Select | `Toast` | `Toast`, `Dialog` or `None`. |
+| `row_action` | Check | `0` | Also offers the action on each list row. |
+| `hidden` | Check | `0` | Statically hides the action. |
+| `app` | Data | | Owning app; empty means an operator row. |
+| `managed` | Check | `0` | Set by `actions/` on apply and reconciled. |
 
-`document_type` **no** se exige a nivel de DocType: el validador de `actions/`
-impone «obligatorio salvo `Global`». El orden es `group` (vacío primero), `order`
-ascendente y `label`. Para declararlas desde una app, ver
-[Acciones](/apps/acciones/).
+`document_type` is **not** required at DocType level: the `actions/` validator
+enforces "required unless `Global`". The order is `group` (empty first), ascending
+`order` and `label`. To declare them from an app, see
+[Actions](/apps/acciones/).
 
-### Contexto, destino y colocación
+### Context, target and placement
 
-`context` decide la superficie: `Document` (formulario), `Collection` (barra de
-una lista), `Document + Collection` (ambas) o `Global` (fuera de cualquier
-DocType). `target` es lo que recibe la acción; si no lo fijas se deriva a
-`Document`, `Selection` o `None`, y `Query` trabaja sobre el filtro activo en vez
-de sobre las filas marcadas. En `Document + Collection` el `target` guardado no
-manda: el formulario entrega el documento y la colección entrega la selección o
-el filtro. `placement` elige `Menu`, `Toolbar`, `Primary` o
-`Button`, pero **`Button` solo lo dibuja un campo de formulario**. `row_action`
-añade la acción al menú de cada fila (solo `Document`); la tabla está
-virtualizada, así que debe ser barata.
+`context` decides the surface: `Document` (form), `Collection` (list bar),
+`Document + Collection` (both) or `Global` (outside any DocType). `target` is what
+receives the action; if you do not set it, it is derived to `Document`,
+`Selection` or `None`, and `Query` works on the active filter instead of the
+checked rows. In `Document + Collection` the stored `target` does not command: the
+form delivers the document and the collection delivers the selection or the
+filter. `placement` chooses `Menu`, `Toolbar`, `Primary` or `Button`, but
+**`Button` is only drawn by a form field**. `row_action` adds the action to each
+row's menu (`Document` only); the table is virtualized, so it must be cheap.
 
-### Parámetros
+### Parameters
 
-`params` reutiliza la tabla hija `Widget Param`: el mismo esquema sirve a un
-widget y a una acción, y `parenttype` los separa. Una fila declara `param_name`,
-`label`, `value_type` (`string`, `number`, `bool`, `doctype` o `json`), `default`,
-`options` (array JSON para un `Select`), `required`, `description`, `group`,
-`placeholder`, `depends_on`, `read_only` y `hidden`. El Desk los pide antes de
-ejecutar y el servidor valida `args`: `required` salvo que `depends_on` lo oculte,
-pertenencia a `options`, parseo de número o booleano y rechazo de claves no
-declaradas.
+`params` reuses the `Widget Param` child table: the same schema serves a widget and
+an action, and `parenttype` separates them. A row declares `param_name`, `label`,
+`value_type` (`string`, `number`, `bool`, `doctype` or `json`), `default`,
+`options` (JSON array for a `Select`), `required`, `description`, `group`,
+`placeholder`, `depends_on`, `read_only` and `hidden`. The Desk asks for them
+before running and the server validates `args`: `required` unless `depends_on`
+hides it, membership in `options`, number or boolean parsing and rejection of
+undeclared keys.
 
-### Reglas y autoridad
+### Rules and authority {#reglas-y-autoridad}
 
-`requires`, `visible_if` y `enabled_if` comparten la gramática de `depends_on`
-([reglas de metadata](/referencia/reglas/)), con hechos propios: `roles` y
-`custom_permissions` (texto separado por comas, con `.includes(...)`), `can_read`, `can_write`,
-`can_create`, `can_delete`, `can_submit`, `can_cancel`, `can_amend`, `is_new`,
-`is_dirty`, `selection_count`, `page` (`form`, `list` o `global`), `user` y los
-campos del documento por nombre o `doc.<campo>`.
+`requires`, `visible_if` and `enabled_if` share the `depends_on` grammar
+([metadata rules](/referencia/reglas/)), with their own facts: `roles` and
+`custom_permissions` (comma-separated text, with `.includes(...)`), `can_read`,
+`can_write`, `can_create`, `can_delete`, `can_submit`, `can_cancel`, `can_amend`,
+`is_new`, `is_dirty`, `selection_count`, `page` (`form`, `list` or `global`),
+`user` and the document fields by name or `doc.<field>`.
 
 ```text
 doc.status == 'active' && can_write
 doc.roles.includes('System Manager')
 ```
 
-`requires` es una compuerta (`403`); `visible_if` oculta y `enabled_if`
-deshabilita (`409`). El Desk **falla abierto** al pintar y el servidor **falla
-cerrado**. `requires` no sustituye los permisos del documento: el motor sigue
-autorizando cada lectura y escritura. `show_disabled` decide si un `enabled_if`
-falso la esconde (`0`, el default) o la pinta deshabilitada (`1`).
+`requires` is a gate (`403`); `visible_if` hides and `enabled_if` disables (`409`).
+The Desk **fails open** when painting and the server **fails closed**. `requires`
+does not replace document permissions: the engine keeps authorizing every read and
+write. `show_disabled` decides whether a false `enabled_if` hides it (`0`, the
+default) or paints it disabled (`1`).
 
-### Confirmación, resultado y refresco
+### Confirmation, result and refresh
 
-`confirm` abre un diálogo antes de ejecutar y `confirm_message` es su texto.
-`success_message` se anuncia si el método no devuelve mensaje; vacío usa `label`.
-`result_view` elige `Toast` (default), `Dialog` para un `data` con estructura o
-`None`. `refresh` decide qué recarga el Desk; la respuesta lo repite en
-minúsculas (`auto`, `document`, `list`, `none`).
+`confirm` opens a dialog before running and `confirm_message` is its text.
+`success_message` is announced if the method does not return a message; empty uses
+`label`. `result_view` chooses `Toast` (default), `Dialog` for a structured `data`
+or `None`. `refresh` decides what the Desk reloads; the response repeats it in
+lowercase (`auto`, `document`, `list`, `none`).
 
-### Un `Button` apunta a una acción
+### A `Button` points to an action
 
-Un campo `Button` no ejecuta un método: su `options` es el **nombre de una fila
-`DocType Action`** con `placement = Button`. El servidor resuelve la fila y
-aplica las mismas reglas, parámetros y confirmación. No hay un camino que acepte
-un método suelto: es la misma frontera que impide que el cliente elija el método.
+A `Button` field does not run a method: its `options` is the **name of a
+`DocType Action` row** with `placement = Button`. The server resolves the row and
+applies the same rules, parameters and confirmation. There is no path that accepts
+a bare method: it is the same boundary that prevents the client from choosing the
+method.
 
 ```text
 campo:  { "fieldtype": "Button", "options": "cerrar-tarea" }
 acción: { "name": "cerrar-tarea", "placement": "Button", … }
 ```
 
-### Acciones globales
+### Global actions
 
-Una acción global declara `context = Global`, deja `document_type` vacío y usa
-`target = None`. Se publica en `GET /api/actions` y se ejecuta en
-`POST /api/action/global/{action}`; no aparece en un formulario ni en una fila.
-Es el hueco para una operación de instalación y se controla con `requires`.
+A global action declares `context = Global`, leaves `document_type` empty and uses
+`target = None`. It is published in `GET /api/actions` and runs on
+`POST /api/action/global/{action}`; it does not appear in a form or a row. It is
+the slot for an installation-wide operation and is controlled with `requires`.
 
-## Ejecución
+## Execution {#ejecución}
 
-| Ruta | Qué hace |
+| Route | What it does |
 |---|---|
-| `POST /api/action/{doctype}/{action}` | Acción de documento o de colección. |
-| `POST /api/action/global/{action}` | Acción global. |
-| `GET /api/doctype/actions/{doctype}` | Acciones declaradas para un DocType. |
-| `GET /api/actions` | Acciones globales; exige sesión. |
+| `POST /api/action/{doctype}/{action}` | Document or collection action. |
+| `POST /api/action/global/{action}` | Global action. |
+| `GET /api/doctype/actions/{doctype}` | Actions declared for a DocType. |
+| `GET /api/actions` | Global actions; requires a session. |
 
-El cliente **nunca** envía el nombre del método: envía el nombre de la fila y el
-servidor la resuelve. El campo `context` usa la grafía capitalizada (`Document`);
-la petición usa `document`, `collection` o `global` en minúscula.
+The client **never** sends the method name: it sends the row name and the server
+resolves it. The `context` field uses the capitalized spelling (`Document`); the
+request uses `document`, `collection` or `global` in lowercase.
 
 ```json
 { "context": "document", "name": "ALERTA-0001",
   "args": { "nota": "Revisada" }, "expected_version": 3 }
 ```
 
-Una colección envía `selection` (nombres) o `filters`, según su `target`; una
-global solo envía `args`.
+A collection sends `selection` (names) or `filters`, depending on its `target`; a
+global one only sends `args`.
 
 ```json
 { "context": "collection", "selection": ["A", "B"],
@@ -147,89 +147,90 @@ global solo envía `args`.
   "args": {} }
 ```
 
-`expected_version` es opcional: se compara con la versión del documento cargado y
-un desajuste es `409`. La respuesta es un sobre estable:
+`expected_version` is optional: it is compared with the version of the loaded
+document and a mismatch is `409`. The response is a stable envelope:
 
 ```json
 { "ok": true, "message": "Alerta reconocida", "refresh": "document",
   "redirect": null, "data": {}, "close": true }
 ```
 
-`redirect` navega antes de refrescar y `close` cierra el diálogo aunque haya
-`data`. Un método que devuelve un objeto con `ok` conserva el sobre; cualquier
-otro valor se envuelve como `{ "ok": true, "data": <valor> }`, y un `ok: false`
-se convierte en `409` con el mismo cuerpo.
+`redirect` navigates before refreshing and `close` closes the dialog even if there
+is `data`. A method that returns an object with `ok` keeps the envelope; any other
+value is wrapped as `{ "ok": true, "data": <value> }`, and an `ok: false` becomes
+`409` with the same body.
 
-El servidor resuelve la fila y comprueba que `document_type` y `context`
-coinciden; en documento lee con `Read` (`403`/`404`); en colección exige
-`selection` no vacía para `Selection` y la limita a **500** nombres, o usa
-`filters` para `Query` y el método pagina; evalúa `requires` (`403`), luego
-`visible_if`/`enabled_if` (`409`); valida `args`; despacha el `Server Action` por
-el registro de métodos y normaliza el resultado. `Route` y `Widget` son de
-cliente: el endpoint responde `400`, una ruta navega y un widget abre
-`/plugins/<app>/widget/<widget>`; no hay ejecución de esos tipos en el servidor.
+The server resolves the row and checks that `document_type` and `context` match; on
+a document it reads with `Read` (`403`/`404`); on a collection it requires a
+non-empty `selection` for `Selection` and limits it to **500** names, or uses
+`filters` for `Query` and the method paginates; it evaluates `requires` (`403`),
+then `visible_if`/`enabled_if` (`409`); validates `args`; dispatches the
+`Server Action` through the method registry and normalizes the result. `Route` and
+`Widget` are client-side: the endpoint responds `400`, a route navigates and a
+widget opens `/plugins/<app>/widget/<widget>`; there is no server execution of
+those types.
 
 ## `DocType Link`
 
-Una fila declara una relación para el panel **Connections**. Se lee de
-`tabDocTypeLink` y se publica en `DynMeta.links`:
+A row declares a relationship for the **Connections** panel. It is read from
+`tabDocTypeLink` and published in `DynMeta.links`:
 
-| Campo | Uso |
+| Field | Use |
 |---|---|
-| `link_doctype` | DocType del otro lado. |
-| `link_fieldname` | Campo de **este** DocType que apunta al documento actual. |
-| `table_fieldname` | Child table que contiene el campo, cuando el enlace no está en el padre. |
-| `group` | Agrupación en el panel. |
-| `hidden` | Declarado pero no ofrecido. |
+| `link_doctype` | DocType on the other side. |
+| `link_fieldname` | Field of **this** DocType that points to the current document. |
+| `table_fieldname` | Child table that contains the field, when the link is not in the parent. |
+| `group` | Grouping in the panel. |
+| `hidden` | Declared but not offered. |
 
-`GET /api/doctype/connections/{doctype}/{name}` devuelve
+`GET /api/doctype/connections/{doctype}/{name}` returns
 `{ "connections": [ { link_doctype, link_fieldname, group, count, documents } ] }`.
-Un enlace externo es una lista filtrada por `link_fieldname`; uno interno
-(`table_fieldname`) pagina el DocType enlazado con un tope duro de **100** filas y
-escanea en Rust. Se omiten los enlaces `hidden` o incompletos y los grupos vacíos.
-Si una conexión interna necesita más de 100 filas, modela el dato como un `Link`
-real en el padre.
+An external link is a list filtered by `link_fieldname`; an internal one
+(`table_fieldname`) paginates the linked DocType with a hard cap of **100** rows
+and scans in Rust. `hidden` or incomplete links and empty groups are omitted. If an
+internal connection needs more than 100 rows, model the data as a real `Link` in
+the parent.
 
 ## `Permission Type`
 
-Declara un derecho propio (`approve`, `verify`, …) en `tabPermissionType` y lo
-publica en `DynMeta.custom_permissions`; la asignación a roles vive en
-`Custom DocPerm.custom_permissions`. Ver
-[Permisos](/conceptos/permisos/#permission-type-y-custom_permissions).
+It declares a right of its own (`approve`, `verify`, …) in `tabPermissionType` and
+publishes it in `DynMeta.custom_permissions`; the assignment to roles lives in
+`Custom DocPerm.custom_permissions`. See
+[Permissions](/conceptos/permisos/#permission-type-y-custom_permissions).
 
-## El payload de metadata
+## The metadata payload
 
-`GET /api/doctype/meta/{doctype}` sale de `effective_dyn_meta`, la misma función
-para el handler REST y el Desk:
+`GET /api/doctype/meta/{doctype}` comes from `effective_dyn_meta`, the same
+function for the REST handler and the Desk:
 
 ```text
 registro → CustomizationStore::apply → Custom DocPerm → DynMeta::from_serde_meta
          → + actions + links + custom_permissions
 ```
 
-Los tres conjuntos son **opcionales**: una base sin esos DocTypes devuelve listas
-vacías, no un error; una fila corrupta sí falla.
+The three sets are **optional**: a database without those DocTypes returns empty
+lists, not an error; a corrupt row does fail.
 
 ## Customize Form
 
-La superficie es `/api/customization/{doctype}`: `GET` lee, `POST …/fields` y
-`DELETE …/fields/{fieldname}` gestionan custom fields, `POST …/properties` y
-`DELETE …/properties/{property}` gestionan property setters, y `POST …/export`
-escribe `<mundo>/customizations/<doctype>.json` para `ferris migrate`. El
-detalle está en [Metadatos](/api/metadatos/#personalización).
+The surface is `/api/customization/{doctype}`: `GET` reads, `POST …/fields` and
+`DELETE …/fields/{fieldname}` manage custom fields, `POST …/properties` and
+`DELETE …/properties/{property}` manage property setters, and `POST …/export`
+writes `<world>/customizations/<doctype>.json` for `ferris migrate`. The detail is
+in [Metadata](/api/metadatos/#personalización).
 
-Un custom field solo se aplica si el DocType no tiene ya ese `fieldname`; no
-sobrescribe un campo compilado. Un property setter sobrescribe **una** propiedad
-(o una del DocType con `fieldname = None`); `insert_after` también mueve un campo
-compilado y `__first__` lo pone al principio. Una propiedad que `apply` no conoce
-se almacena pero no tiene efecto: comprueba el nombre en
-[campos y fieldtypes](/conceptos/campos-y-fieldtypes/).
+A custom field is only applied if the DocType does not already have that
+`fieldname`; it does not overwrite a compiled field. A property setter overwrites
+**one** property (or one of the DocType with `fieldname = None`); `insert_after`
+also moves a compiled field and `__first__` puts it first. A property that `apply`
+does not know is stored but has no effect: check the name in
+[fields and fieldtypes](/conceptos/campos-y-fieldtypes/).
 
 ## Scripts
 
-`Client Script` (JavaScript del navegador) se carga por
-`GET /api/scripts/client/{doctype}` como módulo blob con `import()`, nunca con
-`eval`; `Server Script` (Rhai) corre en los hooks de `DocType Event` o se publica
-en `/api/method/script.<script_name>`. Los límites están en
-[ciclo de vida](/conceptos/controladores/#server-script-los-mismos-hooks-declarados-como-dato)
-y en [scripts](/guias/scripts/); para un botón, usa `DocType Action`.
+`Client Script` (browser JavaScript) is loaded by
+`GET /api/scripts/client/{doctype}` as a blob module with `import()`, never with
+`eval`; `Server Script` (Rhai) runs in the `DocType Event` hooks or is published at
+`/api/method/script.<script_name>`. The limits are in
+[lifecycle](/conceptos/controladores/#server-script-los-mismos-hooks-declarados-como-dato)
+and in [scripts](/guias/scripts/); for a button, use `DocType Action`.
