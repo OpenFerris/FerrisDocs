@@ -1,56 +1,56 @@
 ---
 title: ferris new
-description: Crea un bench con apps/, config/ y sites/, o una app --standalone, y qué escribe exactamente cada layout.
+description: Creates a bench with apps/, config/ and sites/, or a --standalone app, and what exactly each layout writes.
 ---
 
-`ferris new` genera el esqueleto de una **app Ferris**: un crate `cdylib` que
-compila a `wasm32-wasip3` y se ejecuta como plugin dentro del servidor. Se
-ejecuta **desde la raíz de un bench** creado con
-[`ferris init`](/cli/init-y-contexto/) y escribe la app en `apps/<nombre>`;
-fuera de un bench exige `--standalone` y crea un proyecto de una sola app.
+`ferris new` generates the skeleton of a **Ferris app**: a `cdylib` crate that
+compiles to `wasm32-wasip3` and runs as a plugin inside the server. It runs
+**from the root of a bench** created with [`ferris init`](/cli/init-y-contexto/)
+and writes the app into `apps/<name>`; outside a bench it requires
+`--standalone` and creates a single-app project.
 
 ```bash
 ferris new <name> [--into DIR] [--standalone]
 ```
 
-| Argumento / flag | Efecto |
+| Argument / flag | Effect |
 |---|---|
-| `<name>` (posicional) | Nombre de la app. Es `package.name`, el nombre del directorio y el del futuro `<name>.wasm`. |
-| `--into <DIR>` | Directorio de la app. Tiene prioridad sobre el cálculo por defecto. |
-| `--standalone` | Crea una app autocontenida en `./<name>/`, con su `config/ferris.toml` y `wasm_dir = "plugins"`. |
+| `<name>` (positional) | App name. It is `package.name`, the directory name and the name of the future `<name>.wasm`. |
+| `--into <DIR>` | App directory. It takes priority over the default calculation. |
+| `--standalone` | Creates a self-contained app in `./<name>/`, with its own `config/ferris.toml` and `wasm_dir = "plugins"`. |
 
-`--into` no es el `--dir` global: `--dir` mueve la CLI a un proyecto existente,
-`--into` elige dónde nace el nuevo.
+`--into` is not the global `--dir`: `--dir` moves the CLI to an existing project,
+`--into` chooses where the new one is born.
 
-El contrato que copia es `ferris:framework@0.4.0`: los nueve exports y las 62
-funciones importadas son `async func`, y los cuerpos de `request`/`response` son
-`stream<u8>`. El scaffold de Rust activa `async-spawn` para escribir la respuesta
-desde una tarea hija. Ver [asincronía e hilos](/apps/async-y-hilos/).
+The contract it copies is `ferris:framework@0.4.0`: the nine exports and the 62
+imported functions are `async func`, and the bodies of `request`/`response` are
+`stream<u8>`. The Rust scaffold enables `async-spawn` to write the response from
+a child task. See [asynchrony and threads](/apps/async-y-hilos/).
 
-## Reglas del nombre
+## Name rules
 
-El nombre se valida antes de tocar el disco:
+The name is validated before touching the disk:
 
-- no puede estar vacío;
-- el primer carácter debe ser una letra ASCII;
-- el resto solo admite letras ASCII, dígitos, `-` y `_`.
+- it cannot be empty;
+- the first character must be an ASCII letter;
+- the rest only accepts ASCII letters, digits, `-` and `_`.
 
-`ferris new mi_app` es válido; `ferris new 2app`, `ferris new mi app` o
-`ferris new mi.app` fallan con un mensaje que dice qué carácter sobra. El nombre
-se interpola en `Cargo.toml`, en `src/lib.rs` y, en el layout standalone, en la
-configuración.
+`ferris new mi_app` is valid; `ferris new 2app`, `ferris new mi app` or
+`ferris new mi.app` fail with a message saying which character is not allowed.
+The name is interpolated into `Cargo.toml`, into `src/lib.rs` and, in the
+standalone layout, into the configuration.
 
-## Layout por defecto: bench
+## Default layout: bench
 
-El directorio de trabajo es la raíz del bench (la que `ferris init` dejó con
-`config/ferris.toml`, `apps/` y `sites/`). `ferris new billing` añade la app:
+The working directory is the bench root (the one `ferris init` left with
+`config/ferris.toml`, `apps/` and `sites/`). `ferris new billing` adds the app:
 
 ```text
 <bench>/
-├── .git/                  # un repositorio para todo el bench
+├── .git/                  # one repository for the whole bench
 ├── .gitignore
 ├── config/
-│   └── ferris.toml        # config única (creada por `ferris init`)
+│   └── ferris.toml        # single config (created by `ferris init`)
 ├── apps/
 │   └── billing/
 │       ├── .cargo/config.toml    # target = wasm32-wasip3
@@ -63,14 +63,13 @@ El directorio de trabajo es la raíz del bench (la que `ferris init` dejó con
 └── sites/
 ```
 
-`ferris new` usa el bench que encuentre al subir (`config/ferris.toml`); no crea
-uno nuevo. Si no hay ninguno, falla y remite a `ferris init` (o a
-`--standalone`). El `.gitignore` del
-bench ignora `/sites/` y los datos de las apps, porque llevan credenciales y
-ficheros.
+`ferris new` uses the bench it finds when walking up (`config/ferris.toml`); it
+does not create a new one. If there is none, it fails and refers you to
+`ferris init` (or `--standalone`). The bench's `.gitignore` ignores `/sites/` and
+the apps' data, because they carry credentials and files.
 
-La configuración que escribe es la del catálogo, con SQLite para arrancar sin
-servicios externos:
+The configuration it writes is the catalogue one, with SQLite so it can start
+without external services:
 
 ```toml
 [database]
@@ -92,10 +91,10 @@ default_locale = "en"
 supported = ["en", "es"]
 ```
 
-`wasm_dir = "apps"` convierte `apps/` en el catálogo global que leen
-`ferris build` y `ferris site install-app`.
+`wasm_dir = "apps"` turns `apps/` into the global catalogue that `ferris build`
+and `ferris site install-app` read.
 
-## Layout `--standalone`
+## `--standalone` layout
 
 ```text
 <name>/
@@ -104,91 +103,94 @@ supported = ["en", "es"]
 ├── .gitignore
 ├── Cargo.toml
 ├── README.md
-├── config/ferris.toml     # propio, con wasm_dir = "plugins"
+├── config/ferris.toml     # its own, with wasm_dir = "plugins"
 ├── rust-toolchain.toml
 ├── src/lib.rs
 └── wit/ferris.wit
 ```
 
-No crea `apps/` ni `sites/`; el repositorio git se inicializa dentro de la app y
-la configuración usa el layout histórico `plugins/`. Es la opción para una app
-aislada que se sirve sola, no para un bench con varios sitios.
+It does not create `apps/` or `sites/`; the git repository is initialised inside
+the app and the configuration uses the historical `plugins/` layout. It is the
+option for an isolated app that serves itself, not for a bench with several
+sites.
 
-## Fichero por fichero
+## File by file
 
-- **`Cargo.toml`** — `crate-type = ["cdylib"]`, dependencia única
+- **`Cargo.toml`** — `crate-type = ["cdylib"]`, a single dependency
   `wit-bindgen = { version = "0.62", features = ["async-spawn"] }`,
-  `[profile.dev] opt-level = 1` y una tabla `[workspace]` vacía para que el crate
-  sea independiente del workspace del framework. `async-spawn` aporta
-  `spawn_local`, que escribe el `stream<u8>` de respuesta sin bloquear el export.
-- **`.cargo/config.toml`** — `[build] target = "wasm32-wasip3"`, para que un
-  `cargo build` normal produzca el módulo correcto. Es la declaración que
-  `ferris build` y `ferris dev` respetan: una app anterior a `0.4.0` que diga
-  `wasm32-wasip2` sigue compilando ahí.
-- **`rust-toolchain.toml`** — canal `1.100.0`, componentes `rust-analyzer`,
-  `clippy` y `rustfmt`, y los targets `wasm32-wasip3` y `wasm32-wasip2` (el
-  segundo mantiene compilable una app legacy en el mismo checkout).
-- **`wit/ferris.wit`** — copia byte a byte del contrato del host. Si no se
-  encuentra el WIT de origen, `ferris new` falla **antes** de crear nada.
-- **`src/lib.rs`** — invitado del mundo `ferris-app`: implementa los nueve
-  exports como `async fn`, espera cada import con `.await` y declara sus
-  capacidades. El scaffold incluye una ruta HTTP en `/apps/<name>` y un stream
-  WebSocket en `/ws`. La respuesta se construye con `wit_stream::new::<u8>()` y
-  el writer escribe desde `wit_bindgen::spawn_local`; escribir antes de devolver
-  bloquea la llamada.
-- **`.gitignore` de la app** — `/target`, `Cargo.lock`, `*.db` y `.env`.
-- **`README.md`** — qué es la app, qué capacidades pide y los comandos del bench.
+  `[profile.dev] opt-level = 1` and an empty `[workspace]` table so the crate is
+  independent from the framework workspace. `async-spawn` provides
+  `spawn_local`, which writes the response `stream<u8>` without blocking the
+  export.
+- **`.cargo/config.toml`** — `[build] target = "wasm32-wasip3"`, so a normal
+  `cargo build` produces the right module. It is the declaration `ferris build`
+  and `ferris dev` respect: an app older than `0.4.0` that says `wasm32-wasip2`
+  still builds there.
+- **`rust-toolchain.toml`** — channel `1.100.0`, components `rust-analyzer`,
+  `clippy` and `rustfmt`, and the `wasm32-wasip3` and `wasm32-wasip2` targets (the
+  second keeps a legacy app compilable in the same checkout).
+- **`wit/ferris.wit`** — byte-for-byte copy of the host contract. If the source
+  WIT is not found, `ferris new` fails **before** creating anything.
+- **`src/lib.rs`** — guest of the `ferris-app` world: implements the nine exports
+  as `async fn`, awaits each import with `.await` and declares its capabilities.
+  The scaffold includes an HTTP route at `/apps/<name>` and a WebSocket stream at
+  `/ws`. The response is built with `wit_stream::new::<u8>()` and the writer
+  writes from `wit_bindgen::spawn_local`; writing before returning blocks the
+  call.
+- **The app's `.gitignore`** — `/target`, `Cargo.lock`, `*.db` and `.env`.
+- **`README.md`** — what the app is, which capabilities it requests and the bench
+  commands.
 
-Los streams están en el contrato, pero el host todavía bufferiza en el límite:
-lee la petición antes de entregarla y drena la respuesta a `Vec<u8>` antes de
-soltar el lock de la instancia. No es zero-copy ni un reenvío en vivo.
+Streams are in the contract, but the host still buffers at the boundary: it reads
+the request before delivering it and drains the response to `Vec<u8>` before
+releasing the instance lock. It is not zero-copy or a live forward.
 
-La creación es atómica: si cualquier paso falla, se borra lo que se creó en esa
-invocación (incluida la configuración, si la escribió este comando) y no se toca
-lo que ya existía. Si el destino ya existe, el comando se niega.
+Creation is atomic: if any step fails, whatever was created in that invocation is
+deleted (including the configuration, if this command wrote it) and nothing that
+already existed is touched. If the destination already exists, the command
+refuses.
 
-`ferris new` no reescribe una app existente. Una app creada antes de `0.4.0`
-conserva su `target = "wasm32-wasip2"` y sus firmas síncronas; para adoptar el
-contrato `0.4.0` hay que actualizar el WIT, recompilar, adaptar los nueve
-exports a `async fn`, esperar las 62 funciones importadas y cambiar los cuerpos
-a `stream<u8>`. El host no cambia el target de una app por su cuenta.
+`ferris new` does not rewrite an existing app. An app created before `0.4.0`
+keeps its `target = "wasm32-wasip2"` and its synchronous signatures; to adopt the
+`0.4.0` contract you have to update the WIT, rebuild, adapt the nine exports to
+`async fn`, await the 62 imported functions and change the bodies to
+`stream<u8>`. The host does not change an app's target on its own.
 
-## Siguiente paso
+## Next step
 
-Desde la raíz del bench:
+From the bench root:
 
 ```bash
-ferris dev --app billing      # compila y recarga; siembra el admin de desarrollo
-ferris build --app billing    # paquete de catálogo en apps/billing/
+ferris dev --app billing      # builds and reloads; seeds the dev admin
+ferris build --app billing    # catalogue package in apps/billing/
 ```
 
-Con varias apps bajo `apps/`, `--app` es obligatorio o hay que entrar en
-`apps/<app>/`. En un `--standalone`, ejecuta `ferris dev` y `ferris build` dentro
-de la app, sin `--app`. El recorrido completo, con migración y sitio, está en
-[inicio rápido](/getting-started/inicio-rapido/).
+With several apps under `apps/`, `--app` is mandatory or you have to enter
+`apps/<app>/`. In a `--standalone`, run `ferris dev` and `ferris build` inside
+the app, without `--app`. The full walkthrough, with migration and site, is in
+[quick start](/getting-started/inicio-rapido/).
 
-:::tip Sesiones sin secreto de firma
-La configuración que escribe el scaffold no necesita ningún secreto de sesión:
-`serve`, `run` y `dev` usan `tower-sessions` sobre `tab_session_store` y una
-cookie `ferris_session` (o `__Host-ferris_session` cuando hay TLS o
-`external_url` es HTTPS). Las sesiones
-sobreviven a un reinicio porque viven en la base de datos, no en un token
-firmado.
+:::tip Sessions without a signing secret
+The configuration the scaffold writes needs no session secret: `serve`, `run`
+and `dev` use `tower-sessions` over `tab_session_store` and a `ferris_session`
+cookie (or `__Host-ferris_session` when TLS is on or `external_url` is HTTPS).
+Sessions survive a restart because they live in the database, not in a signed
+token.
 :::
 
-:::tip Si rustup no tiene el target
-Si `wasm32-wasip3` no está instalado en el toolchain del proyecto, `ferris new`
-lo avisa al terminar. Añádelo con `rustup target add wasm32-wasip3` antes de
-compilar. La superficie p3 de `wasmtime-wasi` 49 es experimental e incompleta;
-ver [asincronía e hilos](/apps/async-y-hilos/).
+:::tip If rustup lacks the target
+If `wasm32-wasip3` is not installed in the project's toolchain, `ferris new`
+warns about it when it finishes. Add it with `rustup target add wasm32-wasip3`
+before building. The p3 surface of `wasmtime-wasi` 49 is experimental and
+incomplete; see [asynchrony and threads](/apps/async-y-hilos/).
 :::
 
-## Qué no hace
+## What it does not do
 
-- No crea la base de datos: solo escribe la configuración; el fichero SQLite
-  aparece en el primer uso.
-- No migra el esquema: eso es `ferris migrate`.
-- No instala dependencias del Desk ni lo compila: el bundle de la SPA es cosa de
-  `ferris dev` o de `make build` (Bun + Vite).
-- No añade el proyecto a un workspace existente; `[workspace]` lo mantiene
-  aislado a propósito.
+- It does not create the database: it only writes the configuration; the SQLite
+  file appears on first use.
+- It does not migrate the schema: that is `ferris migrate`.
+- It does not install the Desk dependencies or build it: the SPA bundle is the
+  job of `ferris dev` or `make build` (Bun + Vite).
+- It does not add the project to an existing workspace; `[workspace]` keeps it
+  isolated on purpose.

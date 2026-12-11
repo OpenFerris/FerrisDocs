@@ -1,90 +1,89 @@
 ---
-title: Primeros pasos
-description: "El recorrido común para cualquier lenguaje: copiar el WIT, generar bindings, implementar describe y un handler, construir, validar y cargar el componente."
+title: Getting started
+description: "The common path for any language: copy the WIT, generate bindings, implement describe and one handler, build, validate and load the component."
 ---
 
-Este recorrido es el mismo en todos los lenguajes. Solo cambian las dos
-herramientas: la que genera los bindings y la que produce el componente. Si ya
-tienes un `.wasm` que implementa el world, salta directamente al paso 7.
+This path is the same in every language. Only the two tools change: the one that
+generates the bindings and the one that produces the component. If you already
+have a `.wasm` that implements the world, jump straight to step 7.
 
-## Lo que necesitas
+## What you need
 
-El contrato (`wit/ferris.wit`), un toolchain de componentes, `wasm-tools` y un
-host en marcha (`ferris dev`, `ferris run` o `ferris serve --all`). `wasm-tools`
-es la única herramienta común a todos los lenguajes:
+The contract (`wit/ferris.wit`), a component toolchain, `wasm-tools` and a
+running host (`ferris dev`, `ferris run` or `ferris serve --all`). `wasm-tools`
+is the only tool common to all languages:
 
 ```bash
 wasm-tools validate mi-app.wasm
 wasm-tools component wit mi-app.wasm
 ```
 
-La segunda orden imprime el world del componente. Debe listar los imports
-`ferris:framework/*@0.4.0` y los nueve exports; los nueve exports y las 62
-funciones importadas son `async func`. Si no, el binario no es el que el host
-espera.
+The second command prints the component's world. It must list the
+`ferris:framework/*@0.4.0` imports and the nine exports; the nine exports and
+the 62 imported functions are `async func`. If not, the binary is not the one the
+host expects.
 
-## Paso 1 — Obtén el contrato
+## Step 1 — Get the contract
 
-Copia `ferris.wit` desde la instalación del host o desde el scaffold de
-`ferris new`:
+Copy `ferris.wit` from the host installation or from the `ferris new` scaffold:
 
 ```text
 mi-app/
   wit/
-    ferris.wit      # copia exacta; no lo edites
+    ferris.wit      # exact copy; do not edit it
 ```
 
-El fichero es la fuente de verdad del contrato. No lo adaptes, no lo recortes y
-no le cambies el `package`: el host enlaza exactamente las interfaces de
-`ferris:framework@0.4.0`.
+The file is the source of truth for the contract. Do not adapt it, do not trim it
+and do not change its `package`: the host links exactly the
+`ferris:framework@0.4.0` interfaces.
 
-:::caution[No inventes el WIT]
-Un contrato parafraseado produce un componente que compila y no instancia. Si
-dudas de un tipo, lee el fichero; la página [El contrato WIT](/apps/wit/) lo
-explica, pero el `.wit` manda.
+:::caution[Do not invent the WIT]
+A paraphrased contract produces a component that compiles and does not
+instantiate. If you are unsure about a type, read the file; the
+[The WIT contract](/apps/wit/) page explains it, but the `.wit` is authoritative.
 :::
 
-## Paso 2 — Genera los bindings
+## Step 2 — Generate the bindings
 
-Cada toolchain tiene su orden. La idea es siempre la misma: leer `wit/ferris.wit`,
-elegir el world `ferris-app` y generar tipos y esqueletos de exportación en tu
-lenguaje.
+Each toolchain has its own command. The idea is always the same: read
+`wit/ferris.wit`, pick the `ferris-app` world and generate types and export
+skeletons in your language.
 
-| Lenguaje | Orden |
+| Language | Command |
 |---|---|
-| Rust | `wit-bindgen` en `build.rs` o macro; ver [Rust](/apps/languages/rust/) |
+| Rust | `wit-bindgen` in `build.rs` or a macro; see [Rust](/apps/languages/rust/) |
 | Python | `componentize-py -d wit -w ferris-app bindings <modulo>` |
 | JS/TS | `npx jco scaffold mi-app --wit wit/ferris.wit` |
 | Go | `componentize-go --world ferris-app bindings --format` |
-| Otros | `wit-bindgen <lenguaje> wit --world ferris-app` |
+| Others | `wit-bindgen <language> wit --world ferris-app` |
 
-Los bindings generan dos cosas: los **tipos** del contrato (records, variantes,
-enums) y los **stubs** de los exports que debes implementar. Las interfaces que
-importa el world (`types`, `data`, `http`, `streams`, `datagrams`, `dns`,
-`platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events` y `descriptor`)
-aparecen como funciones y tipos que usas.
+The bindings generate two things: the contract's **types** (records, variants,
+enums) and the **stubs** of the exports you must implement. The interfaces the
+world imports (`types`, `data`, `http`, `streams`, `datagrams`, `dns`, `platform`,
+`config`, `cache`, `jobs`, `pki`, `process`, `events` and `descriptor`) show up as
+functions and types you use.
 
-Los nueve exports y las 62 funciones importadas son **`async func`**:
-implementa los exports en su forma asíncrona y espera cada llamada importada
-(`.await` en Rust). El tipo de *lift* lo fija el WIT, no una opción del
-generador; un export síncrono no encaja con el world. El scaffold de Rust activa
-la feature `async-spawn` de `wit-bindgen` para escribir la respuesta en una tarea
-hija. Ver [asincronía e hilos](/apps/async-y-hilos/).
+The nine exports and the 62 imported functions are **`async func`**: implement
+the exports in their asynchronous form and await every imported call (`.await` in
+Rust). The *lift* type is fixed by the WIT, not by a generator option; a
+synchronous export does not fit the world. The Rust scaffold enables the
+`async-spawn` feature of `wit-bindgen` to write the response in a child task. See
+[asynchrony and threads](/apps/async-y-hilos/).
 
-## Paso 3 — Implementa `describe()`
+## Step 3 — Implement `describe()`
 
-`describe()` es el único export que el host llama siempre. Devuelve el
-`descriptor`; empieza por lo mínimo y crece después:
+`describe()` is the only export the host always calls. It returns the
+`descriptor`; start with the minimum and grow afterwards:
 
 ```wit
-// Forma del valor devuelto, no código de tu lenguaje.
+// Shape of the returned value, not code in your language.
 capabilities: []
 declarations: []
 version: none
 ```
 
-Eso ya es una app válida: se carga y no expone nada. A partir de ahí añade
-secciones. Un `describe()` mínimo con una ruta se ve así en el contrato:
+That is already a valid app: it loads and exposes nothing. From there, add
+sections. A minimal `describe()` with one route looks like this in the contract:
 
 ```wit
 declarations: [
@@ -98,11 +97,11 @@ declarations: [
 ]
 ```
 
-`auth` se puede omitir: entonces hereda la `declaration` `auth-mode`. Consulta
-[descriptor](/apps/descriptor/) para cada campo y sus valores por defecto.
+`auth` can be omitted: it then inherits the `auth-mode` `declaration`. Check
+[descriptor](/apps/descriptor/) for every field and its defaults.
 
-Un DocType **no** va en `describe()`. El scaffold lo escribe en el mundo de la
-app y el host lo aplica:
+A DocType does **not** go in `describe()`. The scaffold writes it in the app's
+world and the host applies it:
 
 ```json
 // plugins/mi-app/doctypes/Nota.json
@@ -115,173 +114,174 @@ app y el host lo aplica:
 }
 ```
 
-`ferris new` genera además `fixtures/`, un `hooks.json` vacío y las carpetas de
-informes, formatos y scripts. El formato completo está en
-[apps en disco](/configuracion/apps/#metadata-en-archivos).
+`ferris new` also generates `fixtures/`, an empty `hooks.json` and the report,
+format and script folders. The full format is in
+[apps on disk](/configuracion/apps/#metadata-en-archivos).
 
-## Paso 4 — Implementa un handler
+## Step 4 — Implement a handler
 
-Elige uno de los dos caminos según lo que quieras demostrar.
+Pick one of the two paths depending on what you want to demonstrate.
 
-### Una ruta HTTP
+### An HTTP route
 
 ```text
-handle-request(route-id, petición) -> respuesta
+handle-request(route-id, request) -> response
 ```
 
-- `route-id` es el `id` que declaraste, o uno reservado (`plugins`, `api`,
+- `route-id` is the `id` you declared, or a reserved one (`plugins`, `api`,
   `method:<name>`).
-- `req.path` (el campo `path` de la petición) es lo que sigue al prefijo;
-  analízalo tú. Los nombres exactos de los parámetros los fija tu binding.
-- La respuesta lleva `status`, `headers` y `body`, pero `body` es un
-  `stream<u8>`, igual que `req.body`: no es una lista de bytes.
+- `req.path` (the request's `path` field) is what follows the prefix; parse it
+  yourself. The exact parameter names are fixed by your binding.
+- The response carries `status`, `headers` and `body`, but `body` is a
+  `stream<u8>`, just like `req.body`: it is not a byte list.
 
-En Rust, el cuerpo entrante se lee con `req.body.collect().await` y el saliente
-se crea con `wit_stream::new::<u8>()`: el writer escribe en
-`wit_bindgen::spawn_local` y el export devuelve el reader de inmediato. Escribir
-todo el cuerpo antes de devolver bloquea la llamada, porque el host no lee el
-stream hasta recibirlo. El patrón completo está en
+In Rust, the incoming body is read with `req.body.collect().await` and the
+outgoing one is created with `wit_stream::new::<u8>()`: the writer writes in
+`wit_bindgen::spawn_local` and the export returns the reader immediately. Writing
+the whole body before returning blocks the call, because the host does not read
+the stream until it receives it. The full pattern is in
 [Rust](/apps/languages/rust/#los-cuerpos-son-streams).
 
-Devuelve `404` para lo que no reconozcas. El host respeta tu status y filtra
-solo cabeceras hop-by-hop y las que posee el framework.
+Return `404` for anything you do not recognise. The host respects your status and
+filters only hop-by-hop headers and the ones the framework owns.
 
-### Un evento de DocType
+### A DocType event
 
 ```text
-doctype-event(event, doctype, name, data) -> resultado
+doctype-event(event, doctype, name, data) -> result
 ```
 
-`data` es el documento en JSON canónico. En un punto `before-*`, devolver un
-error **aborta** la escritura; en el resto, el documento ya está persistido. La
-tabla completa está en [ciclo de vida](/apps/ciclo-de-vida/).
+`data` is the document in canonical JSON. At a `before-*` point, returning an
+error **aborts** the write; everywhere else, the document is already persisted.
+The full table is in [lifecycle](/apps/ciclo-de-vida/).
 
-:::tip[Empieza por `validate`]
-Un `doctype-event` que rechaza un documento inválido es la forma más rápida de
-comprobar que el contrato, los bindings y la carga funcionan de extremo a
-extremo.
+:::tip[Start with `validate`]
+A `doctype-event` that rejects an invalid document is the fastest way to check
+that the contract, the bindings and the load work end to end.
 :::
 
-## Paso 5 — Construye el `.wasm`
+## Step 5 — Build the `.wasm`
 
-El resultado debe ser un **componente**, no un módulo core. El nombre del
-fichero será el nombre de la app.
+The result must be a **component**, not a core module. The file name will be the
+app name.
 
-| Lenguaje | Salida típica |
+| Language | Typical output |
 |---|---|
-| Rust | `target/wasm32-wasip3/release/<crate>.wasm` (una app legacy puede seguir en `wasm32-wasip2`) |
+| Rust | `target/wasm32-wasip3/release/<crate>.wasm` (a legacy app can stay on `wasm32-wasip2`) |
 | Python | `app.wasm` (`-o app.wasm`) |
-| JS/TS | `dist/<nombre>.wasm` del proyecto generado |
+| JS/TS | `dist/<name>.wasm` from the generated project |
 | Go | `main.wasm` |
 
-Los comandos exactos, con sus banderas, están en [Construir](/apps/building/).
+The exact commands, with their flags, are in [Building](/apps/building/).
 
-## Paso 6 — Valida
+## Step 6 — Validate
 
 ```bash
 wasm-tools validate mi-app.wasm
 wasm-tools component wit mi-app.wasm
 ```
 
-Criterios de aceptación:
+Acceptance criteria:
 
-- valida sin errores y la salida importa `ferris:framework/*@0.4.0` (el world
-  sintetizado puede llamarse `root`; lo que importa son las interfaces);
-- están los nueve exports `async` (`describe`, `handle-request`, `doctype-event`,
-  `handle-stream`, `handle-stream-event`, `handle-datagram`, `handle-job`,
-  `ui-asset`, `ui-widget`) y las 62 funciones importadas también son `async`;
-- los cuerpos de `request` y `response` son `stream<u8>` (el HTTP saliente sigue
-  en `list<u8>`);
-- no hay imports fuera del contrato (WASI permitido, nada de SQL ni sockets).
+- it validates without errors and the output imports `ferris:framework/*@0.4.0`
+  (the synthesised world may be called `root`; the interfaces are what matters);
+- the nine `async` exports are present (`describe`, `handle-request`,
+  `doctype-event`, `handle-stream`, `handle-stream-event`, `handle-datagram`,
+  `handle-job`, `ui-asset`, `ui-widget`) and the 62 imported functions are also
+  `async`;
+- the `request` and `response` bodies are `stream<u8>` (outbound HTTP stays as
+  `list<u8>`);
+- there are no imports outside the contract (WASI allowed, no SQL and no
+  sockets).
 
-## Paso 7 — Cárgalo
+## Step 7 — Load it
 
-El host publica lo que `[apps] wasm_dir` contiene. En un bench, `ferris build`
-deja el paquete en `apps/<app>/` y lo publica; un `.wasm` de otro lenguaje entra
-con `ferris app install mi-app.wasm`, que crea el paquete mínimo en el catálogo
-global. En un `--standalone`, el directorio es `plugins/`:
+The host publishes what `[apps] wasm_dir` contains. In a bench, `ferris build`
+leaves the package in `apps/<app>/` and publishes it; a `.wasm` from another
+language gets in with `ferris app install mi-app.wasm`, which creates the minimal
+package in the global catalogue. In a `--standalone`, the directory is
+`plugins/`:
 
 ```bash
-# desde un .wasm ya compilado: paquete mínimo en el catálogo global
+# from an already compiled .wasm: minimal package in the global catalogue
 ferris app install mi-app.wasm
 
-# desde las fuentes del bench
+# from the bench sources
 ferris dev --app mi-app
-ferris serve                            # producción: roles de [server] roles
+ferris serve                            # production: roles from [server] roles
 ```
 
-`ferris serve --all` también sirve todos los roles. Con la configuración por
-defecto del bench no hay nada que editar: `[apps] wasm_dir = "apps"` y su lista
-de permitidos está vacía, lo que significa "publica todos los componentes que
-encuentre":
+`ferris serve --all` also serves every role. With the bench's default
+configuration there is nothing to edit: `[apps] wasm_dir = "apps"` and its
+allowlist is empty, which means "publish every component it finds":
 
 ```toml
 [apps]
 wasm_dir = "apps"
-enabled = []        # vacío = todas las que haya
+enabled = []        # empty = all of them
 ```
 
-`enabled` es una lista de permitidos. Añadir un nombre sin fichero es un error de
-arranque: el host no ignora una app que le pidieron servir.
+`enabled` is an allowlist. Adding a name with no file is a startup error: the
+host does not ignore an app it was asked to serve.
 
-Para un sitio, el paquete se copia y se fija su versión:
+For a site, the package is copied and its version pinned:
 
 ```bash
 ferris site install-app mi-app --site acme
 ```
 
-## Paso 8 — Comprueba que está viva
+## Step 8 — Check that it is alive
 
 ```bash
 curl -s localhost:8000/plugins/mi-app | jq '{capabilities, routes, doctypes, methods}'
 ```
 
-Si responde `404`, el host no encontró el componente o no pudo instanciarlo. Si
-responde el descriptor, la app está cargada y la superficie es la que declaró.
-Prueba después la ruta declarada y el evento:
+If it answers `404`, the host did not find the component or could not instantiate
+it. If it returns the descriptor, the app is loaded and the surface is the one it
+declared. Then try the declared route and the event:
 
 ```bash
-# el scaffold declara /apps/<app>; una ruta propia usa el path que declaraste
+# the scaffold declares /apps/<app>; a custom route uses the path you declared
 curl -s localhost:8000/apps/mi-app
 
-# la API de la app, con la política de la ruta declarada o sesión por defecto
+# the app's API, with the declared route policy or session by default
 curl -s localhost:8000/api/plugins/mi-app/notas
 
 curl -s -X POST localhost:8000/api/resource/Nota -H 'content-type: application/json' \
   -d '{"titulo": "Primera"}'
 ```
 
-:::caution[`/plugins/<app>/*` solo en desarrollo]
-El reenvío directo al guest (`/plugins/mi-app/notas`) es una superficie de
-`ferris dev`. En `serve` solo se sirven el descriptor, los assets y los widgets
-bajo `/plugins/<app>/…`; el resto responde `404`. La entrada de producción es la
-ruta declarada o `/api/plugins/<app>/*`.
+:::caution[`/plugins/<app>/*` only in development]
+The direct forward to the guest (`/plugins/mi-app/notas`) is a `ferris dev`
+surface. In `serve` only the descriptor, the assets and the widgets are served
+under `/plugins/<app>/…`; everything else answers `404`. The production entry
+point is the declared route or `/api/plugins/<app>/*`.
 :::
 
-## Estructura de proyecto, sin elegir lenguaje
+## Project structure, without choosing a language
 
-| Lenguaje | Estructura típica |
+| Language | Typical structure |
 |---|---|
 | Rust (bench) | `apps/<app>/{.cargo/config.toml,Cargo.toml,src/lib.rs,wit/ferris.wit}`, `config/ferris.toml`, `sites/` |
 | Rust (`--standalone`) | `.cargo/config.toml`, `Cargo.toml`, `src/lib.rs`, `wit/ferris.wit`, `plugins/` |
 | Python | `mi_app.py`, `wit/ferris.wit`, `app.wasm` |
 | JS/TS | `package.json`, `src/`, `wit/`, `types/`, `dist/` |
 | Go | `go.mod`, `main.go`, `wit/`, `main.wasm` |
-| C/C++/C#/Zig | el manifiesto de tu build, `wit/` y el `.wasm` final |
+| C/C++/C#/Zig | your build manifest, `wit/` and the final `.wasm` |
 
-Nada de eso lo impone el host: solo importan el componente y el directorio que
-`[apps] wasm_dir` nombra. La página [Lenguajes](/apps/languages/) compara los
-toolchains.
+None of that is imposed by the host: only the component and the directory that
+`[apps] wasm_dir` names matter. The [Languages](/apps/languages/) page compares
+the toolchains.
 
-## Errores de la primera vez
+## First-time errors
 
-| Síntoma | Causa habitual |
+| Symptom | Usual cause |
 |---|---|
-| `404` en `/plugins/<app>` | el fichero no está en `wasm_dir` o el nombre no coincide |
-| `404` en `/plugins/<app>/algo` bajo `serve` | el reenvío solo existe en `ferris dev`; usa la ruta declarada o `/api/plugins` |
-| fallo al instanciar | es un módulo core, no un componente, o el world no es el contrato |
-| `403` con `permission-denied` | falta una capacidad específica en `describe()` |
-| la ruta responde `404` | no hay una `declaration` `route` para ella, o choca con un prefijo del framework |
-| el evento no llega | el DocType no es el que declaraste, o el punto no se emite |
+| `404` at `/plugins/<app>` | the file is not in `wasm_dir` or the name does not match |
+| `404` at `/plugins/<app>/something` under `serve` | the forward only exists in `ferris dev`; use the declared route or `/api/plugins` |
+| failure to instantiate | it is a core module, not a component, or the world is not the contract |
+| `403` with `permission-denied` | a specific capability is missing from `describe()` |
+| the route answers `404` | there is no `route` `declaration` for it, or it clashes with a framework prefix |
+| the event does not arrive | the DocType is not the one you declared, or the point is not emitted |
 
-Sigue en [Depuración](/apps/depuracion/) para el detalle de cada uno.
+Continue in [Debugging](/apps/depuracion/) for the details of each one.

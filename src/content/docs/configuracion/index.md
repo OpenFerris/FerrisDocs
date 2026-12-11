@@ -1,13 +1,12 @@
 ---
 title: config/ferris.toml
-description: Descubrimiento, precedencia y mapa completo de secciones del fichero de configuración de Ferris.
+description: Discovery, precedence and the full map of sections of Ferris's configuration file.
 ---
 
-Ferris se configura con un único fichero TOML, `config/ferris.toml`, en la raíz
-del **bench**. El CLI lo carga antes de ejecutar cualquier comando y lo fusiona
-sobre sus valores por defecto, de modo que un fichero parcial sigue siendo
-válido. Un solo fichero mantiene la configuración efectiva atada al proyecto, no
-a la máquina donde se ejecuta.
+Ferris is configured with a single TOML file, `config/ferris.toml`, at the root
+of the **bench**. The CLI loads it before running any command and merges it over
+its defaults, so a partial file is still valid. One file keeps the effective
+configuration tied to the project, not to the machine it runs on.
 
 ```text
 bench/
@@ -18,135 +17,134 @@ bench/
 └── sites/
 ```
 
-Una app `--standalone` sí tiene su propio `config/ferris.toml` dentro de su
-directorio y usa el layout `plugins/`. Ver
-[estructura del proyecto](/getting-started/estructura-proyecto/).
+A `--standalone` app does have its own `config/ferris.toml` inside its directory
+and uses the `plugins/` layout. See
+[project structure](/getting-started/estructura-proyecto/).
 
-## Descubrimiento del fichero
+## File discovery
 
-`ferris` es global en todos los subcomandos con `--config`/`-c` y `--dir`/`-d`.
+`ferris` is global in all subcommands with `--config`/`-c` and `--dir`/`-d`.
 
-| Invocación | Fichero que se carga |
+| Invocation | File that is loaded |
 |---|---|
-| `ferris --config /srv/bench/config/ferris.toml serve` | Exactamente ese fichero. Si no existe, es un error. |
-| `ferris --dir /srv/bench serve` | Sube desde `/srv/bench` hasta encontrar `config/ferris.toml`. |
-| `ferris serve` | Igual, subiendo desde el directorio actual. |
-| Ninguno de los anteriores y el fichero no existe | Solo valores por defecto y entorno. Es una configuración válida. |
+| `ferris --config /srv/bench/config/ferris.toml serve` | Exactly that file. If it does not exist, it is an error. |
+| `ferris --dir /srv/bench serve` | Walks up from `/srv/bench` until it finds `config/ferris.toml`. |
+| `ferris serve` | The same, walking up from the current directory. |
+| None of the above and the file does not exist | Only default values and the environment. It is a valid configuration. |
 
-La raíz donde aparece `config/ferris.toml` se convierte en el **bench root**: el
-directorio que resuelve `apps/` y `sites/`. Por eso un comando ejecutado dentro
-de `apps/billing/` sigue leyendo la configuración del bench.
+The root where `config/ferris.toml` appears becomes the **bench root**: the
+directory that resolves `apps/` and `sites/`. That is why a command run inside
+`apps/billing/` still reads the bench configuration.
 
-Un `--config` explícito que no existe **no** cae silenciosamente a los valores
-por defecto: devuelve `ConfigError::NotFound` con la ruta. Un `--dir` que no es
-directorio termina el proceso con un error antes de ejecutar el comando.
+An explicit `--config` that does not exist does **not** fall back silently to the
+defaults: it returns `ConfigError::NotFound` with the path. A `--dir` that is not
+a directory terminates the process with an error before running the command.
 
-`--dir` no solo elige el fichero: cambia el directorio de trabajo del proceso,
-así que `Cargo.toml`, `target/`, `apps/`, `sites/` y `tenants/` se resuelven
-dentro de ese proyecto.
+`--dir` does not just choose the file: it changes the process's working
+directory, so `Cargo.toml`, `target/`, `apps/`, `sites/` and `tenants/` resolve
+inside that project.
 
-## Precedencia
+## Precedence
 
-De menor a mayor prioridad:
+From lowest to highest priority:
 
-1. **Valores compilados** de `CliConfig::default()`.
-2. **El fichero TOML**, fusionado tabla por tabla: las claves escalares y los
-   arrays del fichero sustituyen a los del valor por defecto, y las tablas se
-   combinan clave a clave.
-3. **Variables de entorno concretas**, aplicadas siempre, haya fichero o no.
+1. **Compiled values** from `CliConfig::default()`.
+2. **The TOML file**, merged table by table: scalar keys and arrays from the file
+   replace the defaults, and tables are combined key by key.
+3. **Specific environment variables**, always applied, whether there is a file or
+   not.
 
 ```toml
-# config/ferris.toml — solo lo que cambia
+# config/ferris.toml — only what changes
 [server]
 port = 9000
 ```
 
 ```bash
-# El entorno gana al fichero
+# The environment wins over the file
 SERVER_PORT=8080 ferris serve
 ```
 
-El loader del CLI es propio: **no** lee `ferris.yaml` ni aplica un overlay
-genérico de variables `FERRIS_*`. Las variables que sí se leen están en la
-tabla de abajo; el resto se configura en el fichero.
+The CLI loader is its own: it does **not** read `ferris.yaml` or apply a generic
+overlay of `FERRIS_*` variables. The variables that are read are in the table
+below; the rest is configured in the file.
 
-### Variables de entorno reconocidas
+### Recognised environment variables
 
-| Variable | Efecto |
+| Variable | Effect |
 |---|---|
-| `DATABASE_URL` | Se parsea a `[database]` solo para `postgres://`/`postgresql://`; el valor crudo queda en `custom.database_url`. |
-| `REDIS_URL` | Sustituye `[redis] url`. |
-| `FERRIS_SECRET_KEY` / `FERRIS_SECRETS__KEY` | Clave de los campos `Secret`. |
-| `FERRIS_SECRET_PREVIOUS_KEYS` | Claves anteriores, separadas por comas. |
-| `SERVER_HOST`, `SERVER_PORT` | Sustituyen `[server] host` y `port`. |
-| `FERRIS_BODY_LIMIT_MB` | Límite de cuerpo en MiB; `0` se ignora con un aviso. |
-| `FERRIS_TLS_CERT`, `FERRIS_TLS_KEY` | Certificado y clave PEM del servidor. |
-| `FERRIS_MTLS_CLIENT_CA`, `FERRIS_MTLS_REQUIRE` | CA de clientes y exigencia de certificado. |
-| `FERRIS_TLS_MIN_VERSION` | `1.2` o `1.3`. |
-| `FERRIS_CA_CERT`, `FERRIS_CA_KEY`, `FERRIS_CA_TTL_SECONDS` | CA interna (`[server.pki]`). |
-| `FERRIS_REALTIME`, `FERRIS_JOBS`, `FERRIS_SCHEDULER`, `FERRIS_EMAIL`, `FERRIS_FILES`, `FERRIS_PRINT`, `FERRIS_REPORT`, `FERRIS_SEARCH`, `FERRIS_WEBHOOKS` | Booleanos que sustituyen el flag homónimo de `[features]`. |
-| `FERRIS_HTTP_LOG` | `0` o `false` apaga los registros de petición en DocTypes. |
-| `FERRIS_WORKER_STACK_MB` | Pila de los hilos del runtime; sustituye `[runtime] worker_stack_mb`. |
-| `FERRIS_UNLOCK_SOURCE` | `[cli] unlock_source`, necesario para el hot-reload del frontend. |
+| `DATABASE_URL` | Parsed into `[database]` only for `postgres://`/`postgresql://`; the raw value stays in `custom.database_url`. |
+| `REDIS_URL` | Replaces `[redis] url`. |
+| `FERRIS_SECRET_KEY` / `FERRIS_SECRETS__KEY` | Key for `Secret` fields. |
+| `FERRIS_SECRET_PREVIOUS_KEYS` | Previous keys, comma-separated. |
+| `SERVER_HOST`, `SERVER_PORT` | Replace `[server] host` and `port`. |
+| `FERRIS_BODY_LIMIT_MB` | Body limit in MiB; `0` is ignored with a warning. |
+| `FERRIS_TLS_CERT`, `FERRIS_TLS_KEY` | Server PEM certificate and key. |
+| `FERRIS_MTLS_CLIENT_CA`, `FERRIS_MTLS_REQUIRE` | Client CA and certificate requirement. |
+| `FERRIS_TLS_MIN_VERSION` | `1.2` or `1.3`. |
+| `FERRIS_CA_CERT`, `FERRIS_CA_KEY`, `FERRIS_CA_TTL_SECONDS` | Internal CA (`[server.pki]`). |
+| `FERRIS_REALTIME`, `FERRIS_JOBS`, `FERRIS_SCHEDULER`, `FERRIS_EMAIL`, `FERRIS_FILES`, `FERRIS_PRINT`, `FERRIS_REPORT`, `FERRIS_SEARCH`, `FERRIS_WEBHOOKS` | Booleans that replace the same-named flag in `[features]`. |
+| `FERRIS_HTTP_LOG` | `0` or `false` turns off request records in DocTypes. |
+| `FERRIS_WORKER_STACK_MB` | Runtime thread stack; replaces `[runtime] worker_stack_mb`. |
+| `FERRIS_UNLOCK_SOURCE` | `[cli] unlock_source`, needed for frontend hot-reload. |
 
-Un valor booleano o numérico inválido se registra con `warn!` y se ignora; no
-aborta el arranque.
+An invalid boolean or numeric value is logged with `warn!` and ignored; it does
+not abort the boot.
 
-## Secciones
+## Sections
 
-| Sección | Para qué sirve | Página |
+| Section | What it is for | Page |
 |---|---|---|
-| `[project]` | Nombre, versión, autores y licencia de la aplicación. | — |
-| `[database]` | Motor, conexión, pool y modo SSL. | [Base de datos](/configuracion/base-de-datos/) |
-| `[redis]` | URL y conexiones para la cola de trabajos. | [Servicios](/configuracion/servicios/) |
-| `[server]` | Listener, roles, límites, CORS, TLS, PKI y URL pública. | [Servidor](/configuracion/servidor/) |
-| `[runtime]` | Pila de los hilos del runtime (`worker_stack_mb`). | [Producción](/operaciones/produccion/#stack-de-los-workers) |
-| `[auth]` | Sesiones, política de contraseñas, MFA y OAuth. | [Autenticación](/configuracion/autenticacion/) |
-| `[files]` | Backend de ficheros y límites de subida. | [Servicios](/configuracion/servicios/) |
-| `[email]` | Cuentas SMTP/IMAP y política de la cola. | [Servicios](/configuracion/servicios/) |
-| `[search]` | Ajustes del servicio de búsqueda. | [Servicios](/configuracion/servicios/) |
-| `[realtime]` | Ping, timeouts y canal de Redis. | [Servicios](/configuracion/servicios/) |
-| `[jobs]` | Colas, reintentos y dead-letter queue. | [Servicios](/configuracion/servicios/) |
-| `[scheduler]` | Zona horaria, tick y retención. | [Servicios](/configuracion/servicios/) |
-| `[features]` | Interruptores de subsistemas en tiempo de ejecución. | [Features](/configuracion/features/) |
-| `[apps]` | Componentes WASM publicados y su directorio. | [Apps](/configuracion/apps/) |
-| `[i18n]` | Locale por defecto y locales anunciados. | [i18n](/configuracion/i18n/) |
-| `[secrets]` | Clave AEAD de los campos `Secret`. | [Secretos](/configuracion/secretos/) |
-| `[cli]` | `unlock_source` para funciones que necesitan el árbol fuente. | — |
-| `custom` | Mapa libre de valores JSON; Ferris no lo interpreta. | — |
+| `[project]` | Name, version, authors and licence of the application. | — |
+| `[database]` | Engine, connection, pool and SSL mode. | [Database](/configuracion/base-de-datos/) |
+| `[redis]` | URL and connections for the job queue. | [Services](/configuracion/servicios/) |
+| `[server]` | Listener, roles, limits, CORS, TLS, PKI and public URL. | [Server](/configuracion/servidor/) |
+| `[runtime]` | Runtime thread stack (`worker_stack_mb`). | [Production](/operaciones/produccion/#stack-de-los-workers) |
+| `[auth]` | Sessions, password policy, MFA and OAuth. | [Authentication](/configuracion/autenticacion/) |
+| `[files]` | File backend and upload limits. | [Services](/configuracion/servicios/) |
+| `[email]` | SMTP/IMAP accounts and queue policy. | [Services](/configuracion/servicios/) |
+| `[search]` | Search service settings. | [Services](/configuracion/servicios/) |
+| `[realtime]` | Ping, timeouts and Redis channel. | [Services](/configuracion/servicios/) |
+| `[jobs]` | Queues, retries and dead-letter queue. | [Services](/configuracion/servicios/) |
+| `[scheduler]` | Time zone, tick and retention. | [Services](/configuracion/servicios/) |
+| `[features]` | Runtime subsystem switches. | [Features](/configuracion/features/) |
+| `[apps]` | Published WASM components and their directory. | [Apps](/configuracion/apps/) |
+| `[i18n]` | Default locale and advertised locales. | [i18n](/configuracion/i18n/) |
+| `[secrets]` | AEAD key for `Secret` fields. | [Secrets](/configuracion/secretos/) |
+| `[cli]` | `unlock_source` for features that need the source tree. | — |
+| `custom` | Free map of JSON values; Ferris does not interpret it. | — |
 
-`[project]` es informativo: el servidor no lo usa para enrutar ni para migrar.
-`custom` existe para que una herramienta propia guarde datos junto a la
-configuración; sus claves pasan por la redacción de secretos.
+`[project]` is informative: the server does not use it for routing or migrating.
+`custom` exists so that your own tooling can store data next to the
+configuration; its keys go through secret redaction.
 
-Este fichero describe el proceso. Un despliegue con varios sitios reparte base,
-ficheros, Redis y apps por sitio en `sites/<site>/`: ver
-[Sitios](/configuracion/sites/).
+This file describes the process. A deployment with several sites splits
+database, files, Redis and apps per site in `sites/<site>/`: see
+[Sites](/configuracion/sites/).
 
-## Secretos y redacción
+## Secrets and redaction
 
-`ferris config show` imprime la configuración efectiva en JSON con estos
-nombres de clave sustituidos por `<redacted>` en cualquier profundidad:
+`ferris config show` prints the effective configuration as JSON with these key
+names replaced by `<redacted>` at any depth:
 
-`password`, `passwd`, `secret`, `token`, `access_token`,
-`refresh_token`, `api_key`, `private_key`, `signing_key`.
+`password`, `passwd`, `secret`, `token`, `access_token`, `refresh_token`,
+`api_key`, `private_key`, `signing_key`.
 
-Además, la contraseña embebida en una URL (`redis://user:clave@host`) se
-enmascara conservando el usuario. Los `Debug` de `DatabaseConfig`,
-`AuthConfig`, `RedisConfig`, `SearchConfig`, `EmailAccountConfig`, `S3Config`,
-`AzureConfig` y `CliConfig` están escritos a mano por el
-mismo motivo: un `{:?}` en un log o en un fallo de test no puede imprimir una
-credencial.
+In addition, a password embedded in a URL (`redis://user:key@host`) is masked
+while keeping the user. The `Debug` impls of `DatabaseConfig`, `AuthConfig`,
+`RedisConfig`, `SearchConfig`, `EmailAccountConfig`, `S3Config`, `AzureConfig` and
+`CliConfig` are hand-written for the same reason: a `{:?}` in a log or in a test
+failure cannot print a credential.
 
 :::caution
-La redacción es para **mostrar**, no para almacenar. El fichero
-`config/ferris.toml` contiene los secretos en claro salvo los campos `Secret`
-de la base de datos. Protege sus permisos o inyéctalo por entorno.
+Redaction is for **showing**, not for storing. The `config/ferris.toml` file
+contains the secrets in clear except for the database's `Secret` fields. Protect
+its permissions or inject it through the environment.
 :::
 
-## Ejemplo mínimo
+## Minimal example
 
-Un bench SQLite que arranca sin servicios externos:
+A SQLite bench that starts without external services:
 
 ```toml
 # config/ferris.toml
@@ -182,14 +180,14 @@ ferris migrate
 ferris serve
 ```
 
-No hay secreto de firma que configurar: las sesiones viven en
-`tab_session_store` y la cookie se genera al iniciar sesión.
+There is no signing secret to configure: sessions live in `tab_session_store` and
+the cookie is generated at login.
 
-## Comprobar la configuración
+## Checking the configuration
 
 ```bash
-ferris config show     # JSON efectivo, secretos redactados; features en stderr
+ferris config show     # effective JSON, secrets redacted; features on stderr
 ferris config get server.port
 ferris config set server.port 9000
-ferris doctor          # valida matriz de features, base de datos, Redis y secretos
+ferris doctor          # validates feature matrix, database, Redis and secrets
 ```

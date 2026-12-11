@@ -1,116 +1,116 @@
 ---
-title: Lenguajes
-description: Comparativa de toolchains para escribir una app WASM de Ferris, requisitos mínimos y cuándo elegir cada una.
+title: Languages
+description: Comparison of toolchains for writing a Ferris WASM app, minimum requirements and when to choose each one.
 ---
 
-El contrato es el mismo para todos: un componente del world `ferris-app`. Lo que
-cambia es la herramienta que genera los bindings y empaqueta el `.wasm`.
+The contract is the same for all: a component of the `ferris-app` world. What
+changes is the tool that generates the bindings and packages the `.wasm`.
 
-## Comparativa
+## Comparison
 
-| Lenguaje | Toolchain | Requisito mínimo | Salida | Runtime embebido |
+| Language | Toolchain | Minimum requirement | Output | Embedded runtime |
 |---|---|---|---|---|
-| Rust | `wit-bindgen` 0.62 + Cargo | Rust estable con target `wasm32-wasip3` | `target/wasm32-wasip3/…/<crate>.wasm` | no |
-| Python | `componentize-py` | Python 3.10+ | `app.wasm` | sí (CPython) |
-| JS/TS | `jco` + `componentize-js` | Node 22.12+ | `dist/<nombre>.wasm` | sí (SpiderMonkey) |
-| Go | `componentize-go` | Go 1.27.1+ | `main.wasm` | sí (runtime de Go) |
-| C/C++/C#/Zig | `wit-bindgen` + `wasm-tools` | toolchain wasm y adaptador WASI | el `.wasm` que nombres | no |
+| Rust | `wit-bindgen` 0.62 + Cargo | stable Rust with the `wasm32-wasip3` target | `target/wasm32-wasip3/…/<crate>.wasm` | no |
+| Python | `componentize-py` | Python 3.10+ | `app.wasm` | yes (CPython) |
+| JS/TS | `jco` + `componentize-js` | Node 22.12+ | `dist/<name>.wasm` | yes (SpiderMonkey) |
+| Go | `componentize-go` | Go 1.27.1+ | `main.wasm` | yes (Go runtime) |
+| C/C++/C#/Zig | `wit-bindgen` + `wasm-tools` | wasm toolchain and WASI adapter | the `.wasm` you name | no |
 
-«Runtime embebido» significa que el componente lleva dentro el intérprete del
-lenguaje. Un componente de JavaScript pesa varios MB antes de tu código; uno de
-Rust o C puede ser una fracción de eso. Es un intercambio, no un defecto.
+"Embedded runtime" means the component carries the language interpreter inside.
+A JavaScript component weighs several MB before your code; a Rust or C one can be
+a fraction of that. It is a trade-off, not a defect.
 
-## Cuándo elegir cada una
+## When to choose each one
 
 ### Rust
 
-- cuando el tamaño y el arranque importan;
-- cuando quieres tipos generados en compilación y cero runtime;
-- cuando ya tienes un proyecto con `cargo` y el target `wasm32-wasip3` (una app
-  anterior a `0.4.0` que declare `wasm32-wasip2` sigue compilando ahí).
+- when size and startup matter;
+- when you want types generated at compile time and zero runtime;
+- when you already have a project with `cargo` and the `wasm32-wasip3` target (an
+  app older than `0.4.0` that declares `wasm32-wasip2` keeps compiling there).
 
-Es la opción con menos sorpresas en el límite: el compilador conoce el WIT y un
-campo mal escrito no llega a ejecutarse.
+It is the option with the fewest surprises at the boundary: the compiler knows the
+WIT and a misspelled field never runs.
 
 ### Python
 
-- cuando el equipo ya escribe Python;
-- cuando la lógica es datos, texto o reglas de negocio y el rendimiento no es el
-  cuello de botella;
-- cuando prefieres iterar rápido sobre un componente que arranca con un
-  intérprete.
+- when the team already writes Python;
+- when the logic is data, text or business rules and performance is not the
+  bottleneck;
+- when you prefer to iterate quickly over a component that starts an interpreter.
 
-Limitación conocida: las importaciones de módulos deben resolverse en el **nivel
-superior** del módulo; una importación perezosa dentro de una función puede no
-encontrarse. Ver [Python](/apps/languages/python/).
+Known limitation: module imports must resolve at the **top level** of the module;
+a lazy import inside a function may not be found. See
+[Python](/apps/languages/python/).
 
-### JavaScript y TypeScript
+### JavaScript and TypeScript
 
-- cuando la UI de la app ya es JavaScript y quieres compartir tipos;
-- cuando necesitas `fetch`, `URL`, `TextEncoder`, streams o criptografía del
-  runtime;
-- cuando el tamaño del componente no es crítico.
+- when the app's UI is already JavaScript and you want to share types;
+- when you need `fetch`, `URL`, `TextEncoder`, streams or the runtime's
+  cryptography;
+- when the component size is not critical.
 
-`jco scaffold` genera el proyecto completo desde el WIT, con declaraciones y
-esqueleto. Ver [JavaScript](/apps/languages/javascript/).
+`jco scaffold` generates the whole project from the WIT, with declarations and a
+skeleton. See [JavaScript](/apps/languages/javascript/).
 
 ### Go
 
-- cuando el equipo escribe Go y quiere `go test` para la lógica;
-- cuando necesitas concurrencia dentro del componente;
-- cuando aceptas el peso del runtime.
+- when the team writes Go and wants `go test` for the logic;
+- when you need concurrency inside the component;
+- when you accept the weight of the runtime.
 
-`componentize-go` genera bindings, resuelve el módulo y produce el componente. Ver
-[Go](/apps/languages/go/).
+`componentize-go` generates bindings, resolves the module and produces the
+component. See [Go](/apps/languages/go/).
 
-### C, C++, C#, Zig u otro
+### C, C++, C#, Zig or another
 
-- cuando ya existe una base de código en ese lenguaje;
-- cuando necesitas control fino de memoria;
-- cuando tu toolchain produce componentes pero no está en esta lista.
+- when a code base already exists in that language;
+- when you need fine control of memory;
+- when your toolchain produces components but is not on this list.
 
-El requisito no es el lenguaje: es el componente. Ver
-[Otros lenguajes](/apps/languages/other/).
+The requirement is not the language: it is the component. See
+[Other languages](/apps/languages/other/).
 
-## Lo que no cambia
+## What does not change
 
-En todos los casos:
+In every case:
 
-1. copias `wit/ferris.wit` y no lo editas;
-2. generas bindings para el world `ferris-app`;
-3. implementas `describe()` y los exports que uses, los nueve con lift asíncrono;
-4. produces un componente, no un módulo core;
-5. validas con `wasm-tools validate` y `wasm-tools component wit`;
-6. dejas el fichero en `plugins/<app>.wasm`.
+1. you copy `wit/ferris.wit` and do not edit it;
+2. you generate bindings for the `ferris-app` world;
+3. you implement `describe()` and the exports you use, the nine with an
+   asynchronous lift;
+4. you produce a component, not a core module;
+5. you validate with `wasm-tools validate` and `wasm-tools component wit`;
+6. you leave the file in `plugins/<app>.wasm`.
 
-El contrato `0.4.0` declara `async func` los nueve exports **y** las 62 funciones
-importadas: cada llamada al host se espera. Los cuerpos de `request` y `response`
-son `stream<u8>`; el HTTP saliente sigue en `list<u8>`. No es una preferencia del
-lenguaje: el world fija el lift y los tipos. Ver
-[asincronía e hilos](/apps/async-y-hilos/).
+The `0.4.0` contract declares the nine exports **and** the 62 imported functions
+as `async func`: every call to the host is awaited. The `request` and `response`
+bodies are `stream<u8>`; outbound HTTP stays as `list<u8>`. It is not a language
+preference: the world fixes the lift and the types. See
+[asynchrony and threads](/apps/async-y-hilos/).
 
-## Cómo elegir por restricciones
+## How to choose by constraints
 
-| Restricción | Elección razonable |
+| Constraint | Reasonable choice |
 |---|---|
-| componente pequeño y arranque rápido | Rust, C, Zig |
-| equipo sin experiencia en sistemas | Python, JS/TS |
-| compartir tipos con el frontend | TypeScript |
-| lógica con tests unitarios en el lenguaje | Go, Rust, Python |
-| ya hay una librería en C/C++ | C/C++ con `wit-bindgen` |
-| no quieres instalar un runtime extra | Rust o C |
+| small component and fast startup | Rust, C, Zig |
+| team with no systems experience | Python, JS/TS |
+| share types with the frontend | TypeScript |
+| logic with unit tests in the language | Go, Rust, Python |
+| there is already a C/C++ library | C/C++ with `wit-bindgen` |
+| you do not want to install an extra runtime | Rust or C |
 
-:::tip[Prueba el contrato antes de elegir]
-Un `describe()` mínimo y una ruta que responde `ok` bastan para validar el
-toolchain de punta a punta. Hazlo antes de escribir la lógica: descubrir un
-problema de empaquetado con mil líneas encima es más caro.
+:::tip[Test the contract before choosing]
+A minimal `describe()` and a route that answers `ok` are enough to validate the
+toolchain end to end. Do it before writing the logic: discovering a packaging
+problem with a thousand lines on top is more expensive.
 :::
 
-## Páginas
+## Pages
 
 - [Rust](/apps/languages/rust/)
 - [Python](/apps/languages/python/)
-- [JavaScript y TypeScript](/apps/languages/javascript/)
+- [JavaScript and TypeScript](/apps/languages/javascript/)
 - [Go](/apps/languages/go/)
-- [Otros lenguajes](/apps/languages/other/)
-- [Construir el componente](/apps/building/) — la matriz de comandos completa.
+- [Other languages](/apps/languages/other/)
+- [Building the component](/apps/building/) — the full command matrix.

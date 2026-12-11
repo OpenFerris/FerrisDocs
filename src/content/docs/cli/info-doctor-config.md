@@ -1,28 +1,28 @@
 ---
-title: ferris info, doctor y config
-description: Qué imprime info, qué comprueba doctor —con la matriz de features como chequeo crítico— y cómo show, set, get, reset y edit tratan el fichero de configuración y sus secretos.
+title: ferris info, doctor and config
+description: What info prints, what doctor checks —with the feature matrix as a critical check— and how show, set, get, reset and edit treat the configuration file and its secrets.
 ---
 
-Tres comandos de diagnóstico y configuración. Ninguno de ellos necesita que el
-servidor esté corriendo.
+Three diagnosis and configuration commands. None of them needs the server to be
+running.
 
 ## `ferris info`
 
-Responde siempre, aunque falte una herramienta: si `rustc` no está en el `PATH`
-lo dice, no se cae. Imprime siete secciones:
+It always answers, even when a tool is missing: if `rustc` is not on the `PATH`
+it says so, it does not crash. It prints seven sections:
 
-| Sección | Contenido |
+| Section | Content |
 |---|---|
-| `Version` | Nombre y versión del paquete de la CLI. |
-| `Features` | Conjunto **compilado**, resumen de `[features]`, notas de contradicción y cada *mismatch*. |
-| `Runtime` | `worker_stack_mb` que usará el proceso y un aviso si está por debajo de 16 MiB. |
-| `WASM resources` | Política `unbounded` (sin cuotas de CPU/memoria) y el switch de backtraces. |
-| `Toolchain` | Salida de `rustc --version` y `cargo --version`, o el motivo por el que no se pudo. |
-| `Project` | `name`, `version` y `description` leídos de `Cargo.toml`; si no hay proyecto, lo dice. |
-| `Dependencies` | Primeras 20 líneas de `cargo tree --depth 1`. |
+| `Version` | Name and version of the CLI package. |
+| `Features` | The **compiled** set, a `[features]` summary, contradiction notes and each *mismatch*. |
+| `Runtime` | The `worker_stack_mb` the process will use and a warning if it is below 16 MiB. |
+| `WASM resources` | The `unbounded` policy (no CPU/memory quotas) and the backtraces switch. |
+| `Toolchain` | Output of `rustc --version` and `cargo --version`, or why it could not run. |
+| `Project` | `name`, `version` and `description` read from `Cargo.toml`; if there is no project, it says so. |
+| `Dependencies` | First 20 lines of `cargo tree --depth 1`. |
 
-Solo imprime interruptores: ni credenciales, ni claves, ni rutas de certificado.
-Es seguro pegarlo en un issue.
+It only prints switches: no credentials, no keys, no certificate paths. It is
+safe to paste into an issue.
 
 ```text
 === Features ===
@@ -30,55 +30,55 @@ Es seguro pegarlo en un issue.
   configured: realtime=on jobs=on scheduler=on email=on files=on print=on report=on search=on webhooks=on
 ```
 
-Un `mismatch` aquí es la misma condición que impide arrancar a `serve`: la
-configuración pide un subsistema que este binario no compiló.
+A `mismatch` here is the same condition that keeps `serve` from booting: the
+configuration asks for a subsystem this binary did not compile.
 
 ## `ferris doctor`
 
-Ejecuta diecisiete comprobaciones, en este orden, y devuelve un informe con
-`✓ PASS` / `✗ FAIL`, la marca `[CRITICAL]` y un resumen.
+It runs seventeen checks, in this order, and returns a report with `✓ PASS` /
+`✗ FAIL`, the `[CRITICAL]` marker and a summary.
 
-| Chequeo | Crítico | Qué mira |
+| Check | Critical | What it looks at |
 |---|---|---|
-| `Rust toolchain` | sí | `rustc --version` funciona. |
-| `Cargo` | sí | `cargo --version` funciona. |
-| `Cargo.toml` | sí | Existe en el directorio actual, o el directorio es la raíz de un bench con `apps/`. |
-| `Project structure` | sí | En la raíz del bench exige `apps/` y `sites/`; dentro de una app exige `src/` y avisa si falta `wit/ferris.wit`. |
-| `Config files` | sí | Existe el `config/ferris.toml` que la CLI cargó. |
-| `Logs directory` | no | `logs/` del bench existe, si un supervisor redirige ahí; no es un fallo de arranque. |
-| `WIT version` | sí | `wit/ferris.wit` declara la misma `package ferris:framework@<version>` que enlaza el binario. |
-| `App catalogues` | no | Los `locales/*.toml` de cada app del catálogo parsean y cubren los locales declarados; un fallo solo degrada un idioma. |
-| `Feature matrix` | sí | Lo compilado frente a lo que pide la configuración. |
-| `WASM resources` | sí | La política de recursos (unbounded) y el switch de backtraces. |
-| `Runtime worker stack` | sí | `[runtime] worker_stack_mb` se puede convertir a bytes; por debajo del default de 16 MiB pasa con aviso, por debajo de 2 MiB falla. |
-| `SQLite single writer` | no | Avisa si worker y scheduler comparten SQLite y `database.max_connections` supera el cap de una conexión que el driver aplica. |
-| `Database configuration` | según el caso | SQLite: pasa siempre y es crítico solo si el fichero ya existe. Servidores: crítico si conecta; si no conecta, falla sin ser crítico. |
-| `Redis` | no | Se salta como “not required: realtime is disabled”. Con realtime activo, hace `PING`. |
-| `Secret fields` | no | Busca valores almacenados en campos `Secret` que no sean sobres cifrados (los anteriores al cifrado). |
-| `Migrations` | no | Cuenta ficheros en `migrations/`; los subdirectorios son espacios de nombres, no migraciones. |
-| `WASM target` | no | `rustup target list --installed` contiene `wasm32-wasip3`, `wasm32-wasip2`, `wasm32-wasip1` o `wasm32-unknown-unknown`. El mensaje nombra el que encontró; `wasm32-wasip3` es el que escribe `ferris new`. |
+| `Rust toolchain` | yes | `rustc --version` works. |
+| `Cargo` | yes | `cargo --version` works. |
+| `Cargo.toml` | yes | It exists in the current directory, or the directory is the root of a bench with `apps/`. |
+| `Project structure` | yes | At the bench root it requires `apps/` and `sites/`; inside an app it requires `src/` and warns if `wit/ferris.wit` is missing. |
+| `Config files` | yes | The `config/ferris.toml` the CLI loaded exists. |
+| `Logs directory` | no | The bench's `logs/` exists, if a supervisor redirects output there; it is not a boot failure. |
+| `WIT version` | yes | `wit/ferris.wit` declares the same `package ferris:framework@<version>` the binary links against. |
+| `App catalogues` | no | The `locales/*.toml` of each app in the catalogue parse and cover the declared locales; a failure only degrades one language. |
+| `Feature matrix` | yes | What was compiled against what the configuration asks for. |
+| `WASM resources` | yes | The resource policy (unbounded) and the backtraces switch. |
+| `Runtime worker stack` | yes | `[runtime] worker_stack_mb` can be converted to bytes; below the 16 MiB default it passes with a warning, below 2 MiB it fails. |
+| `SQLite single writer` | no | Warns if worker and scheduler share SQLite and `database.max_connections` exceeds the single-connection cap the driver applies. |
+| `Database configuration` | depends | SQLite: always passes and is critical only if the file already exists. Servers: critical if it connects; if it does not connect, it fails without being critical. |
+| `Redis` | no | It is skipped as "not required: realtime is disabled". With realtime enabled, it runs `PING`. |
+| `Secret fields` | no | Looks for values stored in `Secret` fields that are not encrypted blobs (the ones predating encryption). |
+| `Migrations` | no | Counts files in `migrations/`; subdirectories are namespaces, not migrations. |
+| `WASM target` | no | `rustup target list --installed` contains `wasm32-wasip3`, `wasm32-wasip2`, `wasm32-wasip1` or `wasm32-unknown-unknown`. The message names the one it found; `wasm32-wasip3` is the one `ferris new` writes. |
 
-`Runtime worker stack` es crítico porque sin un tamaño válido el runtime no se
-construye. `SQLite single writer` es un aviso: el proceso sigue siendo usable,
-pero el valor configurado se ignora y un segundo proceso contra el mismo fichero
-sigue siendo un riesgo.
+`Runtime worker stack` is critical because without a valid size the runtime is
+not built. `SQLite single writer` is a warning: the process is still usable, but
+the configured value is ignored and a second process against the same file
+remains a risk.
 
-La **matriz de features** se imprime siempre, coincida o no, porque es la
-respuesta a “¿por qué `serve` se negó a arrancar?”. Un *mismatch* es crítico: el
-proceso no podría servir lo que la configuración declara. Un rol que la
-configuración pide pero un gate apaga se imprime como nota en el chequeo
-correcto, no como fallo, porque el servidor avisa y simplemente no arranca el
-rol.
+The **feature matrix** is always printed, whether it matches or not, because it
+is the answer to "why did `serve` refuse to boot?". A *mismatch* is critical: the
+process could not serve what the configuration declares. A role the
+configuration asks for but a gate turns off is printed as a note on the right
+check, not as a failure, because the server warns and simply does not start the
+role.
 
-`WIT version` es crítico: una copia antigua del contrato compila sin errores y
-produce un componente que el host no puede instanciar, con un fallo de linker al
-arrancar. Dentro de una app, el chequeo compara la línea `package` de la copia
-con la versión que el binario enlaza y nombra el fichero a reemplazar. En la raíz
-del bench pasa sin comparar: cada app lleva su propio `wit/ferris.wit`, y se
-revisa al ejecutar `doctor` dentro de `apps/<app>/`.
+`WIT version` is critical: an old copy of the contract compiles without errors
+and produces a component the host cannot instantiate, with a linker failure at
+boot. Inside an app, the check compares the `package` line of the copy with the
+version the binary links and names the file to replace. At the bench root it
+passes without comparing: each app carries its own `wit/ferris.wit`, and it is
+reviewed when running `doctor` inside `apps/<app>/`.
 
-El comando no acepta flags propios (solo los globales) y termina con error si hay
-algún chequeo crítico en fallo (`N critical checks failed`).
+The command accepts no flags of its own (only the global ones) and exits with an
+error if any critical check fails (`N critical checks failed`).
 
 ```text
 === Ferris Health Check ===
@@ -92,36 +92,36 @@ Path: /srv/billing
 
 ## `ferris config`
 
-| Subcomando | Efecto |
+| Subcommand | Effect |
 |---|---|
-| `show` | Configuración efectiva en JSON, con las claves sensibles reconocidas redactadas. |
-| `get <key>` | Valor o tabla de una clave con puntos (`server.port`, `database`). |
-| `set <key> <value>` | Escribe una clave, validando antes el fichero resultante. |
-| `reset` | Reescribe los valores por defecto, conservando `[database]` y `[redis]`. |
-| `edit` | Abre el fichero en `$EDITOR` y valida al guardar. |
+| `show` | Effective configuration as JSON, with the recognised sensitive keys redacted. |
+| `get <key>` | Value or table of a dotted key (`server.port`, `database`). |
+| `set <key> <value>` | Writes a key, validating the resulting file first. |
+| `reset` | Rewrites the default values, keeping `[database]` and `[redis]`. |
+| `edit` | Opens the file in `$EDITOR` and validates on save. |
 
-Todos operan sobre **el fichero que la CLI cargó**: `--config` o
-`--dir`/`config/ferris.toml`. Nunca adivinan `./config/ferris.toml` si se indicó
-otra ruta.
+All of them operate on **the file the CLI loaded**: `--config` or
+`--dir`/`config/ferris.toml`. They never guess `./config/ferris.toml` if another
+path was given.
 
 ### `show`
 
-Vuelca la configuración **fusionada** (fichero sobre valores por defecto, más
-variables de entorno) como JSON en `stdout`, y la línea
-`compiled features: …` en `stderr`. Esa separación mantiene
-`ferris config show | jq` válido.
+It dumps the **merged** configuration (file over default values, plus
+environment variables) as JSON to `stdout`, and the line
+`compiled features: …` to `stderr`. That separation keeps
+`ferris config show | jq` valid.
 
-Se redactan:
+Redacted:
 
-- las claves con nombre sensible (`password`, `passwd`, `secret`,
-  `token`, `access_token`, `refresh_token`, `api_key`, `private_key`,
-  `signing_key`), también dentro de `custom`;
-- `redis.url` completa, porque el userinfo lleva la contraseña.
+- keys with a sensitive name (`password`, `passwd`, `secret`, `token`,
+  `access_token`, `refresh_token`, `api_key`, `private_key`, `signing_key`),
+  inside `custom` as well;
+- the whole `redis.url`, because the userinfo carries the password.
 
-:::caution La redacción es por nombre de clave
-`[secrets] key` y `[secrets] previous_keys` no están en esa lista, así que
-`ferris config show` los imprime tal cual. Si tienes el keyring configurado, no
-pegues la salida en un issue ni en un log sin quitarlos.
+:::caution Redaction is by key name
+`[secrets] key` and `[secrets] previous_keys` are not on that list, so
+`ferris config show` prints them as is. If you have the keyring configured, do
+not paste the output into an issue or a log without removing them.
 :::
 
 ```bash
@@ -129,17 +129,16 @@ ferris config show
 ferris config show | jq '.server'
 ```
 
-### `get` y `set`
+### `get` and `set`
 
-`get` resuelve rutas con puntos; una ruta que nombra una tabla imprime la
-sección (`[database]` y sus claves), no “no encontrada”. Una clave inexistente es
-un error.
+`get` resolves dotted paths; a path that names a table prints the section
+(`[database]` and its keys), not "not found". A nonexistent key is an error.
 
-`set` deduce el tipo: `true`/`false` → booleano, entero → entero, decimal →
-float, el resto → cadena. Edita con `toml_edit`, así que conserva comentarios y
-formato. Antes de escribir valida el documento completo: si el cambio dejaría la
-configuración inválida (por ejemplo un booleano donde va una cadena), no se
-escribe nada y el error lo dice.
+`set` infers the type: `true`/`false` → boolean, integer → integer, decimal →
+float, the rest → string. It edits with `toml_edit`, so it keeps comments and
+formatting. Before writing it validates the whole document: if the change would
+leave the configuration invalid (for example a boolean where a string belongs),
+nothing is written and the error says so.
 
 ```bash
 ferris config get server.port
@@ -147,23 +146,23 @@ ferris config set server.port 9000
 ferris config set features.print true
 ```
 
-Una clave con un segmento vacío (`a..b`, `.a`) se rechaza: no se puede direccionar
-con `get` y no debe poder escribirse.
+A key with an empty segment (`a..b`, `.a`) is rejected: it cannot be addressed
+with `get` and must not be writable.
 
-### `reset` y `edit`
+### `reset` and `edit`
 
-`reset` pide confirmación y reescribe el fichero con los valores por defecto.
-Conserva `[database]` y `[redis]`, porque describen los servicios de esta máquina
-y un reset no debe repuntar un proyecto SQLite al PostgreSQL de ejemplo. Si una
-de esas secciones no estaba en el fichero, no se inventa.
+`reset` asks for confirmation and rewrites the file with the default values. It
+keeps `[database]` and `[redis]`, because they describe this machine's services
+and a reset must not repoint a SQLite project at the example PostgreSQL. If one
+of those sections was not in the file, it is not invented.
 
-`edit` usa `$EDITOR` (por defecto `vim`) y acepta argumentos (`code --wait`,
-`emacsclient -nw`). Al salir valida cargando la configuración; si no carga, el
-comando falla. No “recarga” nada: el proceso que lee la configuración eres tú al
-volver a ejecutar.
+`edit` uses `$EDITOR` (`vim` by default) and accepts arguments (`code --wait`,
+`emacsclient -nw`). On exit it validates by loading the configuration; if it does
+not load, the command fails. It does not "reload" anything: the process that
+reads the configuration is you, when you run it again.
 
-:::tip Un cambio, un comando
-`set` valida y escribe en un paso; para cambios grandes, `edit` conserva el
-fichero entero y comprueba que sigue siendo cargable. `reset` es el único que
-descarta lo que hubiera.
+:::tip One change, one command
+`set` validates and writes in one step; for large changes, `edit` keeps the whole
+file and checks that it is still loadable. `reset` is the only one that discards
+whatever was there.
 :::

@@ -1,188 +1,190 @@
 ---
-title: Apps WASM
-description: Qué es una app de Ferris, qué declara el componente, dónde vive en el host y qué superficie obtiene sin escribir Rust.
+title: WASM apps
+description: What a Ferris app is, what the component declares, where it lives on the host and which surface it gets without writing Rust.
 ---
 
-Una **app** de Ferris (también *plugin*) es un **componente WebAssembly** que
-implementa el world `ferris-app`. El host lo carga, lo instancia en un sandbox y
-le entrega exactamente los servicios que la app declaró. La app no enlaza el
-framework, no abre sockets, no habla SQL y no lee certificados: pide, y el host
-ejecuta en su nombre.
+A Ferris **app** (also *plugin*) is a **WebAssembly component** that implements
+the `ferris-app` world. The host loads it, instantiates it in a sandbox and hands
+it exactly the services the app declared. The app does not link the framework,
+open sockets, speak SQL or read certificates: it asks, and the host executes on
+its behalf.
 
-:::tip[No necesitas Rust]
-El contrato es WIT, no un lenguaje. Puedes escribir la app en Python,
-JavaScript/TypeScript, Go, C/C++, C#, Zig o cualquier toolchain que produzca un
-componente del world `ferris-app`. Rust es una opción más, con su propia página
-en [lenguajes](/apps/languages/).
+:::tip[You don't need Rust]
+The contract is WIT, not a language. You can write the app in Python,
+JavaScript/TypeScript, Go, C/C++, C#, Zig or any toolchain that produces a
+component of the `ferris-app` world. Rust is one option among others, with its
+own page under [languages](/apps/languages/).
 :::
 
-## El contrato en una frase
+## The contract in one sentence
 
-El paquete `ferris:framework@0.4.0` define dieciséis interfaces; el world importa
-catorce (`types`, `data`, `http`, `streams`, `datagrams`, `dns`, `platform`,
-`config`, `cache`, `jobs`, `pki`, `process`, `events` y `descriptor`) y exporta
-nueve funciones **`async func`**. Las 62 funciones importadas también son
-`async func`: el guest espera cada llamada. Todo lo que la app puede hacer entra
-por ahí, y todo lo que el host le pide sale por ahí; los cuerpos de
-`request`/`response` son `stream<u8>`. El detalle está en
-[asincronía e hilos](/apps/async-y-hilos/).
+The `ferris:framework@0.4.0` package defines sixteen interfaces; the world
+imports fourteen (`types`, `data`, `http`, `streams`, `datagrams`, `dns`,
+`platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events` and
+`descriptor`) and exports nine **`async func`** functions. The 62 imported
+functions are also `async func`: the guest awaits every call. Everything the app
+can do goes through them, and everything the host asks of it comes back through
+them; the `request`/`response` bodies are `stream<u8>`. The details are in
+[asynchrony and threads](/apps/async-y-hilos/).
 
-| Export | Cuándo lo llama el host |
+| Export | When the host calls it |
 |---|---|
-| `describe` | al cargar la app, para conocer su superficie |
-| `handle-request` | una petición HTTP de una ruta de la app |
-| `doctype-event` | un evento del ciclo de vida de un DocType |
-| `handle-stream` | un fragmento de un stream abierto |
-| `handle-stream-event` | apertura, cierre o error de un stream |
-| `handle-datagram` | un datagrama UDP, raw o ICMP con el peer que lo envió |
-| `handle-job` | un trabajo en segundo plano |
-| `ui-asset` | el Desk pide un asset de la app |
-| `ui-widget` | el host pide el HTML de un widget para `/plugins/<app>/widget/<name>` |
+| `describe` | when loading the app, to learn its surface |
+| `handle-request` | an HTTP request for one of the app's routes |
+| `doctype-event` | an event in a DocType's lifecycle |
+| `handle-stream` | a chunk of an open stream |
+| `handle-stream-event` | opening, closing or error of a stream |
+| `handle-datagram` | a UDP, raw or ICMP datagram, with the peer that sent it |
+| `handle-job` | a background job |
+| `ui-asset` | the Desk asks for one of the app's assets |
+| `ui-widget` | the host asks for the HTML of a widget for `/plugins/<app>/widget/<name>` |
 
-## Qué declara una app
+## What an app declares
 
-`describe()` devuelve un `descriptor` tipado. No es un JSON que el host
-interprete a ciegas: es el registro del contrato, así que un campo mal escrito no
-compila en tu lenguaje. Con él la app declara su superficie **de runtime**:
+`describe()` returns a typed `descriptor`. It is not JSON that the host
+interprets blindly: it is the contract's record, so a misspelled field does not
+compile in your language. With it the app declares its **runtime** surface:
 
-| `declaration` | Efecto |
+| `declaration` | Effect |
 |---|---|
-| `route` | endpoints HTTP que el host monta y te entrega |
-| `method` | handlers en `/api/method/<name>` |
-| `workspace`, `folder`, `theme` | navegación y paleta del Desk |
-| `form-view`, `dashboard`, `widget`, `website` | superficie visual (`form-view` es el único slot de UI del Desk) |
-| `config` | esquema de ajustes que el Desk renderiza |
-| `subscription` | canales de pubsub a los que publica |
-| `locale`, `asset` | idiomas que traduce y ficheros que sirve `ui-asset` |
-| `requires-app` | apps que deben cargarse antes |
-| `capabilities` | capacidades **específicas** que la app pide (fuera de `declarations`) |
-| `version` | versión de la app |
+| `route` | HTTP endpoints that the host mounts and hands to you |
+| `method` | handlers at `/api/method/<name>` |
+| `workspace`, `folder`, `theme` | Desk navigation and palette |
+| `form-view`, `dashboard`, `widget`, `website` | visual surface (`form-view` is the Desk's only UI slot) |
+| `config` | schema of the settings the Desk renders |
+| `subscription` | pubsub channels the app publishes to |
+| `locale`, `asset` | languages it translates and files served by `ui-asset` |
+| `requires-app` | apps that must load first |
+| `capabilities` | **specific** capabilities the app asks for (outside `declarations`) |
+| `version` | the app's version |
 
-Los **DocTypes no se declaran aquí**. Viven en `plugins/<app>/doctypes/*.json`,
-junto a `fixtures/`, `hooks.json`, `reports/`, `print_formats/`, `actions/`,
-`server_scripts/` y `client_scripts/`. El host lee el árbol del mundo, lo valida
-completo y lo aplica; `describe()` es solo runtime. El detalle, campo por campo,
-está en [descriptor y describe()](/apps/descriptor/) y en
-[apps en disco](/configuracion/apps/#metadata-en-archivos).
+**DocTypes are not declared here.** They live in
+`plugins/<app>/doctypes/*.json`, next to `fixtures/`, `hooks.json`, `reports/`,
+`print_formats/`, `actions/`, `server_scripts/` and `client_scripts/`. The host
+reads the world tree, validates it in full and applies it; `describe()` is
+runtime only. The details, field by field, are in
+[descriptor and describe()](/apps/descriptor/) and in
+[apps on disk](/configuracion/apps/#metadata-en-archivos).
 
-## Dónde vive
+## Where it lives
 
-En un bench, el **catálogo global** está en `apps/`: `ferris build` deja allí el
-paquete (`<app>.wasm`, `plugin.toml`, `world/` y `assets/`) y `ferris site
-install-app` lo copia a un sitio. El host lee los componentes de
-`[apps] wasm_dir`, que en el bench es `"apps"`.
+In a bench, the **global catalogue** is `apps/`: `ferris build` leaves the
+package there (`<app>.wasm`, `plugin.toml`, `world/` and `assets/`) and `ferris
+site install-app` copies it into a site. The host reads components from
+`[apps] wasm_dir`, which in a bench is `"apps"`.
 
-Un `--standalone` conserva el layout plano, y el host acepta las dos
-disposiciones. La plana gana cuando existen las dos:
+A `--standalone` keeps the flat layout, and the host accepts both arrangements.
+The flat one wins when both exist:
 
 ```text
 plugins/
-  mi-app.wasm          # componente suelto — tiene prioridad
+  mi-app.wasm          # loose component — takes precedence
   mi-app/
-    mi-app.wasm        # el componente dentro de su propio mundo
+    mi-app.wasm        # the component inside its own world
     customizations/
     data/
     files/
     secrets/
-    doctypes/          # metadata durable: DocTypes, fixtures, hooks, …
+    doctypes/          # durable metadata: DocTypes, fixtures, hooks, …
     hooks.json
 ```
 
-El **nombre de la app** es el nombre del fichero sin `.wasm`. Se publica en
-`/plugins/<app>`, da nombre a sus espacios de URL propios y a su mundo. Un nombre
-con puntos, barras o espacios no es válido: no se sanea, se rechaza.
+The **app name** is the file name without `.wasm`. It is published at
+`/plugins/<app>`, names its own URL spaces and its world. A name with dots,
+slashes or spaces is not valid: it is not sanitised, it is rejected.
 
-## Qué obtiene
+## What it gets
 
-Una app cargada consigue, sin configurar nada:
+A loaded app gets, without configuring anything:
 
-- **DocTypes** desde `doctypes/*.json`, con lista y formulario en el Desk y su
-  API en `/api/resource/<doctype>`;
-- **rutas** propias en la raíz, en el `path` que declare, más
-  `/api/plugins/<app>/*` y `/desk/<app>/*`;
-- **métodos** en `/api/method/<name>`;
-- **ciclo de vida** sobre sus DocTypes y los hooks que declare en `hooks.json`;
-- **un mundo** en disco, `<wasm_dir>/<app>/`, montado en `/world` con lectura y
-  escritura;
-- **capacidades** primordiales (rutas, HTTP saliente, document store, config,
-  scheduler, notificaciones, pubsub, mundo) y las específicas que declare y el
-  operador apruebe —`threads` es específica y hoy no se puede publicar, ver
-  [hilos](/apps/async-y-hilos/#hilos-opt-in-y-decidido-por-el-artefacto);
-- **widgets, dashboards, workspaces y páginas** dentro del Desk;
-- **una vista de documento propia** (`form.view`) que sustituye el cuerpo del
-  formulario sin tocar su chrome ni su guardado.
+- **DocTypes** from `doctypes/*.json`, with list and form in the Desk and their
+  API at `/api/resource/<doctype>`;
+- its own **routes** at the root, at the `path` it declares, plus
+  `/api/plugins/<app>/*` and `/desk/<app>/*`;
+- **methods** at `/api/method/<name>`;
+- **lifecycle** over its DocTypes and the hooks it declares in `hooks.json`;
+- **a world** on disk, `<wasm_dir>/<app>/`, mounted at `/world` with read and
+  write access;
+- **capabilities**: the primordial ones (routes, outbound HTTP, document store,
+  config, scheduler, notifications, pubsub, world) and the specific ones it
+  declares and the operator approves — `threads` is specific and cannot be
+  published today, see
+  [threads](/apps/async-y-hilos/#hilos-opt-in-y-decidido-por-el-artefacto);
+- **widgets, dashboards, workspaces and pages** inside the Desk;
+- **its own document view** (`form.view`) that replaces the body of the form
+  without touching its chrome or its save path.
 
-`/plugins/<app>/*` (el reenvío directo al guest) solo existe en `ferris dev`; en
-producción se sirven el descriptor, los assets y los widgets. La entrada es la
-ruta declarada o `/api/plugins/<app>/*`.
+`/plugins/<app>/*` (the direct forward to the guest) only exists in `ferris dev`;
+in production the descriptor, the assets and the widgets are served. The entry
+point is the declared route or `/api/plugins/<app>/*`.
 
-## La superficie visual no tiene slots
+## The visual surface has no slots
 
-El Desk es una SPA Solid, así que no hay anclas de extensión declaradas por el
-host. Una app extiende el producto por cinco vías:
+The Desk is a Solid SPA, so there are no host-declared extension anchors. An app
+extends the product through five paths:
 
-| Vía | Qué consigue |
+| Path | What it gets |
 |---|---|
-| Página de app (`website`) | Una ruta propia con su elemento, con o sin chrome. |
-| Dashboard | Una página de rejilla con widgets. |
-| Widget de código | Un `ferris-*` con script y CSS guardados en el `Widget` DocType. |
-| `form-view` | Sustituye el **cuerpo** del formulario de un DocType; la barra, el guardado y los permisos siguen siendo del host. |
-| Acción (`DocType Action`) | Un botón de documento, colección, fila o global, con reglas, parámetros y confirmación. |
+| App page (`website`) | Its own route with its element, with or without chrome. |
+| Dashboard | A grid page with widgets. |
+| Code widget | A `ferris-*` with script and CSS stored in the `Widget` DocType. |
+| `form-view` | Replaces the **body** of a DocType's form; the bar, the save and the permissions remain the host's. |
+| Action (`DocType Action`) | A document, collection, row or global button, with rules, parameters and confirmation. |
 
-Para un cambio visual que no es una acción ni `form-view` —una columna, un panel—
-la app escribe su propio JavaScript sobre el DOM del Desk, con los ganchos
-estables (`#root`, `[data-slot="…"]`, `[data-name="…"]`, `ferris-document`) que
-documenta [UI extensions](/apps/ui-extensions/#ganchos-dom-estables). No hay
-`UiSlot` ni un punto de montaje que el host deba mantener. Las acciones no se
-inyectan: se declaran en `actions/*.json` y el Desk las pinta; ver
-[Acciones](/apps/acciones/).
+For a visual change that is neither an action nor `form-view` — a column, a
+panel — the app writes its own JavaScript over the Desk DOM, with the stable
+hooks (`#root`, `[data-slot="…"]`, `[data-name="…"]`, `ferris-document`) that
+[UI extensions](/apps/ui-extensions/#ganchos-dom-estables) documents. There is no
+`UiSlot` or mount point the host must maintain. Actions are not injected: they
+are declared in `actions/*.json` and the Desk paints them; see
+[Actions](/apps/acciones/).
 
-## El recorrido de una petición
+## The journey of a request
 
 ```text
-cliente
+client
   │  GET /api/plugins/mi-app/informes/2026
   ▼
-host ── resuelve la app ── aplica la política ── limita el cuerpo
+host ── resolves the app ── applies the policy ── limits the body
   │
   └─ handle-request("api", { path: "/informes/2026", … })
         │
-        └─ la app responde { status, headers, body }
+        └─ the app replies { status, headers, body }
 ```
 
-El host no interpreta tus rutas: te entrega el `route-id` que resolvió y el
-`path` que sigue al prefijo. Analizar el resto es tu trabajo. Si la ruta está
-declarada como `route` en `describe()`, el `route-id` es el `id` de esa ruta y el host
-la monta en la raíz, con su `auth` y su límite.
+The host does not interpret your routes: it hands you the `route-id` it
+resolved and the `path` that follows the prefix. Parsing the rest is your job.
+If the route is declared as a `route` in `describe()`, the `route-id` is that
+route's `id` and the host mounts it at the root, with its `auth` and its limit.
 
-## Los assets son código de confianza
+## Assets are trusted code
 
-`ui-asset` devuelve bytes que el navegador ejecuta **en el mismo origen** que el
-Desk. Ese JavaScript puede leer el DOM, usar la cookie de sesión y llamar a
-`/api/*` como el usuario. El sandbox cubre los imports del componente, **no** el
-JavaScript que la app pide ejecutar al navegador.
+`ui-asset` returns bytes that the browser executes **on the same origin** as the
+Desk. That JavaScript can read the DOM, use the session cookie and call
+`/api/*` as the user. The sandbox covers the component's imports, **not** the
+JavaScript the app asks the browser to run.
 
-:::caution[Instalar una app es confiar en su UI]
-Sirve scripts propios solo desde una app que controlas. El host lo advierte en el
-log al arrancar y sirve los assets con el origen del Desk a propósito.
+:::caution[Installing an app means trusting its UI]
+Serve your own scripts only from an app you control. The host warns about it in
+the log at startup and serves the assets with the Desk origin on purpose.
 :::
 
-## Mapa de esta sección
+## Map of this section
 
-| Página | Qué resuelve |
+| Page | What it covers |
 |---|---|
-| [Primeros pasos](/apps/getting-started/) | del WIT a un componente cargado |
-| [El contrato WIT](/apps/wit/) | world, interfaces, tipos y compatibilidad |
-| [Ejecución asíncrona e hilos](/apps/async-y-hilos/) | imports y exports `async`, cuerpos stream, WASIp3 experimental y la política de hilos |
-| [descriptor](/apps/descriptor/) | qué declara `describe()`, campo por campo |
-| [Capacidades](/apps/capacidades/) | primordiales, específicas y `permission-denied` |
-| [Ciclo de vida](/apps/ciclo-de-vida/) | eventos, orden, abortos y `write-disposition` |
-| [Mundo, rutas y métodos](/apps/mundo-y-rutas/) | `/world`, namespaces y cadena de métodos |
-| [Documentos](/apps/data/) | leer, escribir, listar, contar y agregar |
-| [Métodos base](/apps/metodos-base/) | los métodos de `/api/method` y su `data.call` |
-| [Acciones](/apps/acciones/) | botones de documento, selección, fila y globales desde `actions/` |
-| [UI extensions](/apps/ui-extensions/) | páginas, dashboards, widgets, `form-view` y ganchos DOM |
-| [Construir](/apps/building/) | comandos exactos por toolchain |
-| [Distribuir](/apps/distribution/) | empaquetado, versión, actualización y rollback |
-| [Lenguajes](/apps/languages/) | comparativa y guía por lenguaje |
-| [Depuración](/apps/depuracion/) | logs, endpoints y checklist de aislamiento |
+| [Getting started](/apps/getting-started/) | from the WIT to a loaded component |
+| [The WIT contract](/apps/wit/) | world, interfaces, types and compatibility |
+| [Asynchronous execution and threads](/apps/async-y-hilos/) | `async` imports and exports, stream bodies, experimental WASIp3 and the thread policy |
+| [descriptor](/apps/descriptor/) | what `describe()` declares, field by field |
+| [Capabilities](/apps/capacidades/) | primordial, specific and `permission-denied` |
+| [Lifecycle](/apps/ciclo-de-vida/) | events, order, aborts and `write-disposition` |
+| [World, routes and methods](/apps/mundo-y-rutas/) | `/world`, namespaces and the method chain |
+| [Documents](/apps/data/) | read, write, list, count and aggregate |
+| [Base methods](/apps/metodos-base/) | the `/api/method` methods and their `data.call` |
+| [Actions](/apps/acciones/) | document, selection, row and global buttons from `actions/` |
+| [UI extensions](/apps/ui-extensions/) | pages, dashboards, widgets, `form-view` and DOM hooks |
+| [Building](/apps/building/) | exact commands per toolchain |
+| [Distributing](/apps/distribution/) | packaging, version, upgrade and rollback |
+| [Languages](/apps/languages/) | comparison and guide per language |
+| [Debugging](/apps/depuracion/) | logs, endpoints and isolation checklist |

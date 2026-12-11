@@ -1,22 +1,22 @@
 ---
-title: ferris serve y ferris run
-description: Roles por flags o configuración, arranque por sitio, el despachador --all-sites por Host y el gating de features.
+title: ferris serve and ferris run
+description: Roles by flags or configuration, per-site boot, the --all-sites Host dispatcher and feature gating.
 ---
 
-Los dos comandos arrancan **el mismo servidor**: un único puerto que sirve API,
-Desk SPA, CMS público, realtime y los roles de fondo. La diferencia es de dónde
-salen los roles.
+Both commands start **the same server**: a single port serving API, Desk SPA,
+public CMS, realtime and the background roles. The difference is where the roles
+come from.
 
-El rol `web` sirve el bundle de `ferris-desk-web/dist` (`index.html`, `assets/`
-y `pkg/*.wasm`). El directorio se resuelve en este orden: `FERRIS_DESK_DIR`,
-`./desk`, el checkout del workspace. Si no hay bundle, el API arranca igual y el
-log avisa; las rutas del navegador quedan en 404 hasta que se construya.
+The `web` role serves the `ferris-desk-web/dist` bundle (`index.html`, `assets/`
+and `pkg/*.wasm`). The directory is resolved in this order: `FERRIS_DESK_DIR`,
+`./desk`, the workspace checkout. If there is no bundle, the API starts anyway
+and the log warns; the browser routes stay 404 until it is built.
 
 | | `ferris serve` | `ferris run` |
 |---|---|---|
-| Roles | Flags (`--api`, `--web`, …), `--all`, o `server.roles` si no hay flags. | `server.roles` de la configuración. |
-| Host y puerto | `--host` / `--port`, con `0.0.0.0:8000` por defecto. | `server.host` / `server.port`. |
-| Sitio | `--site <name>` o `--all-sites`. | `--site <name>`. |
+| Roles | Flags (`--api`, `--web`, …), `--all`, or `server.roles` if there are no flags. | `server.roles` from the configuration. |
+| Host and port | `--host` / `--port`, with `0.0.0.0:8000` by default. | `server.host` / `server.port`. |
+| Site | `--site <name>` or `--all-sites`. | `--site <name>`. |
 
 ## `ferris serve`
 
@@ -26,36 +26,36 @@ ferris serve [--host HOST] [-p PORT] [--api] [--web] [--realtime]
              [--site NAME | --all-sites]
 ```
 
-| Flag | Efecto |
+| Flag | Effect |
 |---|---|
-| `--host <HOST>` | Dirección de escucha; por defecto `0.0.0.0`. |
-| `-p`, `--port <PORT>` | Puerto; por defecto `8000`. |
-| `--api` | Rutas REST `/api/*`. |
-| `--web` | Desk SPA (bundle estático en `ferris-desk-web/dist`; sin render en servidor). |
-| `--realtime` | socket.io en el mismo puerto. |
-| `--worker` | Workers de fondo (cola de email, apps WIT). |
-| `--scheduler` | Planificador de trabajos periódicos. |
-| `--all` | Todos los roles compilados. |
-| `--cors-origin <ORIGIN>` | Origen permitido para CORS. Repetible. |
-| `--site <NAME>` | Sirve una instancia de `sites/<name>/`. |
-| `--all-sites` | Sirve todos los sitios habilitados y despacha por `Host`. No se combina con `--site` ni `--tenant`. |
+| `--host <HOST>` | Listen address; `0.0.0.0` by default. |
+| `-p`, `--port <PORT>` | Port; `8000` by default. |
+| `--api` | REST routes `/api/*`. |
+| `--web` | Desk SPA (static bundle in `ferris-desk-web/dist`; no server rendering). |
+| `--realtime` | socket.io on the same port. |
+| `--worker` | Background workers (email queue, WIT apps). |
+| `--scheduler` | Periodic job scheduler. |
+| `--all` | All compiled roles. |
+| `--cors-origin <ORIGIN>` | Allowed origin for CORS. Repeatable. |
+| `--site <NAME>` | Serves one `sites/<name>/` instance. |
+| `--all-sites` | Serves all enabled sites and dispatches by `Host`. It does not combine with `--site` or `--tenant`. |
 
-Sin ningún flag de rol, `serve` usa `[server] roles` del fichero, igual que
-`ferris run`. Solo falla si tampoco hay lista en la configuración:
+Without any role flag, `serve` uses `[server] roles` from the file, just like
+`ferris run`. It only fails if there is no list in the configuration either:
 
 ```text
 no roles selected: pass --all, one of --api/--web/--realtime/--worker/--scheduler,
 or list them in [server] roles
 ```
 
-`--cors-origin` añade el origen a la lista del fichero y **activa** CORS: pasar
-al menos uno implica `enable_cors = true`. No hay modo comodín; un `*` en la
-lista se ignora con un aviso del servidor.
+`--cors-origin` adds the origin to the file's list and **enables** CORS: passing
+at least one implies `enable_cors = true`. There is no wildcard mode; a `*` in
+the list is ignored with a server warning.
 
 ## `ferris run`
 
-`ferris run` no acepta flags de rol. Lee `server.roles` y usa `server.host` y
-`server.port`:
+`ferris run` does not accept role flags. It reads `server.roles` and uses
+`server.host` and `server.port`:
 
 ```toml
 [server]
@@ -64,16 +64,15 @@ port = 8000
 roles = ["api", "web", "realtime"]
 ```
 
-Los nombres válidos son `api`, `web`, `realtime`, `worker`, `scheduler` y `all`,
-sin distinguir mayúsculas. Un nombre desconocido es un error que lista los
-aceptados. Una lista vacía también es un error, porque un servidor sin roles
-responde a todo con un proceso que parece vivo.
+The valid names are `api`, `web`, `realtime`, `worker`, `scheduler` and `all`,
+case-insensitively. An unknown name is an error that lists the accepted ones. An
+empty list is also an error, because a server without roles answers everything
+with a process that looks alive.
 
-Con un `config/ferris.toml` ausente, los valores por defecto incluyen
-`roles = ["all"]`, así que `ferris run` sin fichero intenta arrancar todos los
-roles.
+With `config/ferris.toml` absent, the defaults include `roles = ["all"]`, so
+`ferris run` without a file tries to start all roles.
 
-## Servir un sitio
+## Serving a site
 
 ```bash
 ferris serve --site erp.example.com
@@ -81,123 +80,122 @@ ferris run   --site erp.example.com
 ferris dev   --site erp.example.com
 ```
 
-`--site` reescribe las rutas de datos del proceso **antes** de construir
-cualquier pool: base de datos, raíz de ficheros, Redis, `[apps] enabled`,
-`apps.wasm_dir` (que pasa a ser `sites/<site>/plugins`, el ámbito de instancia)
-y la política `[i18n]` del sitio. También instala su `host_name` en la lista
-blanca de `Host`: una petición con otro `Host` recibe `421 Misdirected Request`.
-Un sitio deshabilitado se rechaza al arrancar.
+`--site` rewrites the process's data paths **before** building any pool:
+database, files root, Redis, `[apps] enabled`, `apps.wasm_dir` (which becomes
+`sites/<site>/plugins`, the instance scope) and the site's `[i18n]` policy. It
+also installs its `host_name` in the `Host` allowlist: a request with another
+`Host` gets `421 Misdirected Request`. A disabled site is rejected at boot.
 
-Los flags de rol siguen siendo opcionales: sin ellos se usan los del fichero, así
-que `ferris serve --site acme` es un comando completo. `--site` y `--tenant` no
-se combinan; `--site` es el modelo con instancias de app.
+Role flags remain optional: without them the file's are used, so
+`ferris serve --site acme` is a complete command. `--site` and `--tenant` do not
+combine; `--site` is the model with app instances.
 
-## `--all-sites`: un puerto, un proceso por sitio
+## `--all-sites`: one port, one process per site
 
 ```bash
 ferris serve --all-sites --port 8000
 ```
 
-Levanta **todos los sitios habilitados**, cada uno en un proceso hijo que escucha
-en loopback, y un despachador delante que elige el hijo por la cabecera `Host`.
-El registro de esquema es global, así que servir dos sitios en un mismo proceso
-dejaría que los DocTypes de una app de un sitio taparan los de otro. El modelo
-sigue siendo **un proceso por sitio**; lo que añade `--all-sites` es un único
-punto de entrada.
+It brings up **all enabled sites**, each in a child process listening on loopback,
+with a dispatcher in front that picks the child by the `Host` header. The schema
+registry is global, so serving two sites in the same process would let the
+DocTypes of one site's app shadow another's. The model is still **one process per
+site**; what `--all-sites` adds is a single entry point.
 
-- Un `Host` que no corresponde a ningún sitio responde `421 Misdirected
-  Request`, igual que un proceso de un solo sitio.
-- El despachador lee la cabecera de la petición y **empalma** la conexión TCP con
-  el hijo elegido. Por eso funcionan HTTP/1.1 con keep-alive y las upgrades de
-  WebSocket sin volver a implementar un proxy: una conexión queda ligada al
-  sitio de su primer `Host`.
-- **TLS debe terminar delante.** El despachador necesita el `Host` en claro; un
-  `ClientHello` TLS directo se rechaza con `400` y un mensaje que lo dice. Pon
-  el terminador TLS (proxy, balanceador o ingress) delante de este puerto.
-- Una conexión HTTP/2 con *prior knowledge* no se despacha: no lleva la petición
-  en texto claro que el despachador sabe leer.
-- Los puertos de los hijos se eligen libres en `127.0.0.1`; el proceso padre los
-  arranca, espera a que acepten y los termina al salir. Un hijo que no llega a
-  escuchar falla el arranque con su log.
+- A `Host` that matches no site responds `421 Misdirected Request`, the same as a
+  single-site process.
+- The dispatcher reads the request header and **splices** the TCP connection with
+  the chosen child. That is why HTTP/1.1 with keep-alive and WebSocket upgrades
+  work without reimplementing a proxy: a connection stays bound to the site of
+  its first `Host`.
+- **TLS must terminate in front.** The dispatcher needs the `Host` in clear; a
+  direct TLS `ClientHello` is rejected with `400` and a message saying so. Put the
+  TLS terminator (proxy, load balancer or ingress) in front of this port.
+- An HTTP/2 connection with *prior knowledge* is not dispatched: it does not
+  carry the request in clear text the dispatcher knows how to read.
+- Child ports are chosen free on `127.0.0.1`; the parent process starts them,
+  waits for them to accept and terminates them on exit. A child that never
+  listens fails the boot with its log.
 
-Para sitios con bases y ficheros independientes en máquinas distintas, sigue
-siendo válido un proceso por sitio con su propio puerto y su propio terminador
-TLS; `--all-sites` es la comodidad de un solo origen.
+For sites with independent databases and files on different machines, one
+process per site with its own port and its own TLS terminator is still valid;
+`--all-sites` is the convenience of a single origin.
 
-## Gating: dos capas que no se sustituyen
+## Gating: two layers that do not replace each other
 
-El arranque aplica dos decisiones distintas:
+Boot applies two different decisions:
 
-1. **Tiempo de compilación.** El binario solo contiene los subsistemas con los
-   que se compiló. En una CLI mínima, `--web` no puede servir el Desk.
-2. **Tiempo de ejecución.** `[features]` del fichero manda sobre `--all` y sobre
-   `server.roles`: un `realtime = false` **quita** el rol aunque se haya pedido.
+1. **Compile time.** The binary only contains the subsystems it was compiled
+   with. In a minimal CLI, `--web` cannot serve the Desk.
+2. **Runtime.** `[features]` from the file overrides `--all` and `server.roles`:
+   a `realtime = false` **removes** the role even if it was requested.
 
-La secuencia real es:
+The real sequence is:
 
-1. `features::validate` (dentro de `settings_for`) compara lo que pide la
-   configuración con lo compilado. Una petición imposible (por ejemplo
-   `[features] print = true` en un binario sin `print`) falla **antes** de crear
-   el pool, con el mensaje que dice qué `--features` hay que recompilar.
-2. `serve::start` abre el pool y publica las apps de `[apps]`, salvo que el
-   proceso ya traiga un store (es el caso de `ferris dev`).
-3. `Server::run` vuelve a validar la matriz desde el lado del servidor, aplica
-   `gate_roles` —con un aviso por cada rol eliminado— y, si no queda ninguno,
-   falla:
+1. `features::validate` (inside `settings_for`) compares what the configuration
+   asks for with what was compiled. An impossible request (for example
+   `[features] print = true` in a binary without `print`) fails **before**
+   creating the pool, with the message saying which `--features` must be
+   recompiled.
+2. `serve::start` opens the pool and publishes the apps from `[apps]`, unless the
+   process already brings a store (that is the `ferris dev` case).
+3. `Server::run` validates the matrix again from the server side, applies
+   `gate_roles` —with a warning for each removed role— and, if none is left,
+   fails:
    `every requested role was disabled by [features] or was not compiled into this binary…`.
-   Después valida los settings y sirve.
+   Then it validates the settings and serves.
 
-Un build mínimo necesita que la configuración lo diga: con
-`--no-default-features --features api,web`, un fichero que deja `realtime`,
-`jobs`, `scheduler`, `email`, `files`, `print` o `report` en `true` no arranca.
-Es deliberado; no se “arregla” relajando la comprobación.
+A minimal build needs the configuration to say so: with
+`--no-default-features --features api,web`, a file that leaves `realtime`, `jobs`,
+`scheduler`, `email`, `files`, `print` or `report` as `true` does not boot. It is
+deliberate; it is not "fixed" by relaxing the check.
 
-:::caution `--all` no añade subsistemas
-`--all` selecciona todos los roles, pero un rol cuyo subsistema no se compiló (o
-que `[features]` apagó) lo descarta `gate_roles` con un aviso. En cambio, un gate
-de `[features]` que pida algo ausente sí impide el arranque, porque es una
-petición, no un permiso.
+:::caution `--all` adds no subsystems
+`--all` selects all roles, but a role whose subsystem was not compiled (or which
+`[features]` turned off) is discarded by `gate_roles` with a warning. On the
+other hand, a `[features]` gate asking for something missing does prevent the
+boot, because it is a request, not a permission.
 :::
 
-## Apps y plugins
+## Apps and plugins
 
-Ambos comandos publican los componentes de `apps.wasm_dir` antes de servir:
+Both commands publish the components from `apps.wasm_dir` before serving:
 
-- en un bench, `wasm_dir = "apps"` y se publica `apps/<app>/<app>.wasm` (el
-  paquete de catálogo);
-- en un layout plano, `plugins/<app>.wasm` y `plugins/<app>/<app>.wasm` son
-  válidos; el fichero plano gana si existen los dos, para que una copia vieja
-  dentro del mundo no tape un build reciente;
-- `[apps] enabled = []` carga todos los encontrados; una lista con un nombre sin
-  fichero es un error de arranque, no un aviso;
-- el nombre del app es el *stem* del fichero, con guiones incluidos.
+- in a bench, `wasm_dir = "apps"` and `apps/<app>/<app>.wasm` is published (the
+  catalogue package);
+- in a flat layout, `plugins/<app>.wasm` and `plugins/<app>/<app>.wasm` are valid;
+  the flat file wins if both exist, so an old copy inside the world does not hide
+  a recent build;
+- `[apps] enabled = []` loads all the ones found; a list with a name without a
+  file is a boot error, not a warning;
+- the app name is the file's *stem*, hyphens included.
 
-`ferris dev` no pasa por este paso: ya publicó el artefacto que acaba de
-compilar.
+`ferris dev` does not go through this step: it already published the artifact it
+just built.
 
-## Ejemplos
+## Examples
 
 ```bash
-# API y Desk, en el puerto por defecto
+# API and Desk, on the default port
 ferris serve --api --web
 
-# los roles que diga config/ferris.toml
+# the roles config/ferris.toml says
 ferris serve
 
-# todo, permitiendo al Desk de otro origen
+# everything, allowing the Desk from another origin
 ferris serve --all --cors-origin https://desk.example.com
 
-# API en 127.0.0.1:9000, sin Desk
+# API on 127.0.0.1:9000, without the Desk
 ferris serve --api --host 127.0.0.1 --port 9000
 
-# un sitio y todos los sitios
+# one site and all sites
 ferris serve --site acme
 ferris serve --all-sites --port 8000
 ```
 
-:::note Sesión persistida
-`serve` y `run` no exigen ningún secreto de firma: la sesión es una cookie
-respaldada por `tab_session_store` y administrada por `tower-sessions` +
-`axum-login`. La cookie es `__Host-ferris_session` cuando hay TLS configurado o
-`external_url` es `https://`, y `ferris_session` sobre HTTP plano.
+:::note Persisted session
+`serve` and `run` require no signing secret: the session is a cookie backed by
+`tab_session_store` and managed by `tower-sessions` + `axum-login`. The cookie is
+`__Host-ferris_session` when TLS is configured or `external_url` is `https://`,
+and `ferris_session` over plain HTTP.
 :::

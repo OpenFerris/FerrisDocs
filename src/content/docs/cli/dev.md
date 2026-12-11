@@ -1,77 +1,77 @@
 ---
 title: ferris dev
-description: Servidor de desarrollo con API, Desk SPA y realtime en un solo puerto, con recarga de la app y del bundle SPA.
+description: Development server with API, Desk SPA and realtime on a single port, with app and SPA bundle reload.
 ---
 
-`ferris dev` arranca API, Desk SPA y realtime en un puerto y recarga la app
-cuando cambian sus fuentes. Debe ejecutarse en un **bench** o dentro de una app
-(con `Cargo.toml` y `wit/ferris.wit`); desde la raíz del bench hay que nombrar la
-app con `--app`, salvo que `apps/` contenga exactamente una.
+`ferris dev` starts API, Desk SPA and realtime on one port and reloads the app
+when its sources change. It must run in a **bench** or inside an app (with
+`Cargo.toml` and `wit/ferris.wit`); from the bench root you have to name the app
+with `--app`, unless `apps/` contains exactly one.
 
-El contrato del scaffold es `ferris:framework@0.4.0`: los nueve exports y las 62
-funciones importadas son `async fn`, los cuerpos de `request`/`response` son
-`stream<u8>` y el target por defecto es `wasm32-wasip3`. Ver
-[asincronía e hilos](/apps/async-y-hilos/).
+The scaffold contract is `ferris:framework@0.4.0`: the nine exports and the 62
+imported functions are `async fn`, the bodies of `request`/`response` are
+`stream<u8>` and the default target is `wasm32-wasip3`. See
+[asynchrony and threads](/apps/async-y-hilos/).
 
 ```bash
 ferris dev [--app NAME] [--site NAME] [--host HOST] [--port PORT] [--open]
 ```
 
-| Flag | Por defecto | Efecto |
+| Flag | Default | Effect |
 |---|---|---|
-| `--app <NAME>` | la única app de `apps/`, o el directorio actual | App que se compila y se sirve. |
-| `--host <HOST>` | `0.0.0.0` | Dirección de escucha. |
-| `-p`, `--port <PORT>` | `8000` | Puerto único para API, Desk y realtime. |
-| `--open` | desactivado | Abre `http://<host>:<port>` en el navegador tras ~1,2 s. |
-| `--site <NAME>` | — | Sirve ese sitio: su base, ficheros, Redis y apps. |
+| `--app <NAME>` | the only app in `apps/`, or the current directory | App that is built and served. |
+| `--host <HOST>` | `0.0.0.0` | Listen address. |
+| `-p`, `--port <PORT>` | `8000` | Single port for API, Desk and realtime. |
+| `--open` | off | Opens `http://<host>:<port>` in the browser after ~1.2 s. |
+| `--site <NAME>` | — | Serves that site: its database, files, Redis and apps. |
 
-## El ciclo de `ferris dev`
+## The `ferris dev` cycle
 
-1. Resuelve la app antes de tocar el directorio de trabajo: `--app <name>` (o la
-   única app de `apps/`) coloca el proceso en `apps/<app>/`, de modo que el
-   build, el watcher y el bundle SPA ven la misma crate.
-2. Compila el componente con `cargo build --target <target> --profile dev` y lo
-   busca en `target/<target>/debug/<crate>.wasm` (el nombre del crate cambia `-`
-   por `_`). `<target>` es `wasm32-wasip3` para una app nueva y
-   `wasm32-wasip2` para una que lo declara en `.cargo/config.toml`; la
-   resolución completa —declaración, pin del toolchain, artefacto existente y
-   defecto— está en [`ferris build`](/cli/build-y-deploy/). El scaffold fija
-   `[profile.dev] opt-level = 1`, así que el perfil de desarrollo compila con
-   una optimización mínima. `ferris dev` añade `CARGO_PROFILE_DEV_DEBUG=0`:
-   el componente dev no lleva DWARF salvo que `[wasm] backtraces = true`. Es la
-   diferencia entre un wasm de ~42 MB y uno de ~9 MB en una app grande, y el
-   host y el worker retienen menos memoria.
-3. Asegura el bundle SPA (`ferris-desk-web/dist`). Si falta, intenta generar los
-   artefactos wasm (`scripts/build-wasm.sh`) y lo construye con Bun
-   (`bun install --frozen-lockfile` y `bun run build`); el servidor lo sirve en
-   el mismo puerto, así que la URL que imprime el comando es el Desk. Un
-   `wasm-bindgen` ausente es un aviso, no un fallo: la SPA arranca y explica que
-   falta el motor. Un fallo de Bun sí detiene el arranque.
-4. Fija los roles `api`, `web` y `realtime` — `server.roles` del fichero no se
-   usa en desarrollo — y construye los settings con la base de datos y la sesión
-   de `config/ferris.toml`.
-5. Siembra un operador de desarrollo si la tabla de usuarios está vacía.
-6. Prepara el mundo de la app en `<wasm_dir>/<app>/` y publica el componente por
-   la misma ruta que `ferris serve`. En un bench el mundo es `apps/<app>/`; en un
-   sitio, `sites/<site>/plugins/<app>/`.
-7. Vigila `src/`, `wit/`, `Cargo.toml` y `Cargo.lock`; a cada cambio asienta
-   250 ms de silencio y reconstruye una vez. Solo cuentan `.rs`, `.wit`, `.toml`
-   y `.lock` que no sean ficheros temporales del editor.
+1. Resolves the app before touching the working directory: `--app <name>` (or
+   the only app in `apps/`) moves the process into `apps/<app>/`, so that the
+   build, the watcher and the SPA bundle see the same crate.
+2. Builds the component with `cargo build --target <target> --profile dev` and
+   looks for it in `target/<target>/debug/<crate>.wasm` (the crate name turns
+   `-` into `_`). `<target>` is `wasm32-wasip3` for a new app and
+   `wasm32-wasip2` for one that declares it in `.cargo/config.toml`; the full
+   resolution —declaration, toolchain pin, existing artifact and default— is in
+   [`ferris build`](/cli/build-y-deploy/). The scaffold sets
+   `[profile.dev] opt-level = 1`, so the development profile compiles with
+   minimal optimisation. `ferris dev` adds `CARGO_PROFILE_DEV_DEBUG=0`: the dev
+   component carries no DWARF unless `[wasm] backtraces = true`. That is the
+   difference between a ~42 MB wasm and a ~9 MB one in a large app, and the host
+   and the worker hold less memory.
+3. Ensures the SPA bundle (`ferris-desk-web/dist`). If it is missing, it tries to
+   generate the wasm artifacts (`scripts/build-wasm.sh`) and builds it with Bun
+   (`bun install --frozen-lockfile` and `bun run build`); the server serves it on
+   the same port, so the URL the command prints is the Desk. A missing
+   `wasm-bindgen` is a warning, not a failure: the SPA starts and explains that
+   the engine is missing. A Bun failure does stop the boot.
+4. Pins the `api`, `web` and `realtime` roles — the file's `server.roles` is not
+   used in development — and builds the settings with the database and session
+   from `config/ferris.toml`.
+5. Seeds a development operator if the user table is empty.
+6. Prepares the app's world in `<wasm_dir>/<app>/` and publishes the component
+   through the same path as `ferris serve`. In a bench the world is
+   `apps/<app>/`; in a site, `sites/<site>/plugins/<app>/`.
+7. Watches `src/`, `wit/`, `Cargo.toml` and `Cargo.lock`; on every change it
+   waits for 250 ms of silence and rebuilds once. Only `.rs`, `.wit`, `.toml` and
+   `.lock` files that are not editor temporary files count.
 
-El servidor marca `dev = true`: el `index.html` y los assets del Desk se sirven
-sin caché mientras el bundle se reconstruye.
+The server sets `dev = true`: `index.html` and the Desk assets are served without
+caching while the bundle is rebuilt.
 
-:::caution Operador sembrado
-En desarrollo se crea `admin@local` con la contraseña `ferrisAdmin123` y el rol
-`System Manager`. Es cómodo para el Desk local y **no** debe sobrevivir a
-producción: cambia la contraseña o no reutilices esa base.
+:::caution Seeded operator
+In development `admin@local` is created with the password `ferrisAdmin123` and
+the role `System Manager`. It is convenient for the local Desk and **must not**
+survive into production: change the password or do not reuse that database.
 :::
 
-## Frontend en caliente
+## Frontend in hot mode
 
-`ferris dev` no ejecuta Vite: sirve el bundle construido. Para recargar el
-frontend al editar componentes, arranca el servidor de Vite en paralelo, que
-proxya `/api` al puerto de `ferris dev` (por defecto `8000`):
+`ferris dev` does not run Vite: it serves the built bundle. To reload the
+frontend while editing components, start the Vite server in parallel, which
+proxies `/api` to the `ferris dev` port (`8000` by default):
 
 ```bash
 # terminal 1
@@ -82,28 +82,28 @@ cd ferris-desk-web
 FERRIS_API=http://127.0.0.1:8000 bun run dev   # http://127.0.0.1:5173
 ```
 
-`FERRIS_API` es el destino del proxy de Vite; cámbialo si `ferris dev` usa otro
-puerto. En esa terminal, Vite sirve `/pkg/` desde el `pkg/` del repositorio y
-responde 404 si los artefactos wasm no están construidos. El build de producción
-del bundle es `bun run build` (`typecheck` + `vite build`).
+`FERRIS_API` is the Vite proxy target; change it if `ferris dev` uses another
+port. In that terminal, Vite serves `/pkg/` from the repository's `pkg/` and
+returns 404 if the wasm artifacts have not been built. The production build of
+the bundle is `bun run build` (`typecheck` + `vite build`).
 
-:::tip Memoria en apps grandes
-El binario `ferris`/`ferris-appd` en **debug** ocupa bastante código; para un
-servidor de desarrollo de bajo consumo usa un binario **release** (en el repo,
-`make dev-release`). El host libera la instancia de las apps con handlers; el
-worker sigue siendo el dueño de la memoria del guest.
+:::tip Memory in large apps
+The `ferris`/`ferris-appd` binary in **debug** carries quite a lot of code; for a
+low-consumption development server use a **release** binary (in the repo,
+`make dev-release`). The host releases the instance of apps with handlers; the
+worker is still the owner of the guest's memory.
 :::
 
-## Qué no recarga
+## What it does not reload
 
-- Cambios en `config/ferris.toml`: hay que reiniciar el proceso.
-- Migraciones: `ferris migrate` es un comando aparte.
-- Cambios en las fuentes del Desk (`ferris-desk-web/src`): usa `bun run dev`
-  (Vite) para verlos en caliente, o `bun run build` para el bundle servido.
-- Cambios en los crates `ferris-*`: exigen recompilar la CLI.
+- Changes to `config/ferris.toml`: the process has to be restarted.
+- Migrations: `ferris migrate` is a separate command.
+- Changes to the Desk sources (`ferris-desk-web/src`): use `bun run dev` (Vite)
+  to see them live, or `bun run build` for the served bundle.
+- Changes to the `ferris-*` crates: they require rebuilding the CLI.
 
-:::tip Proyecto en otro directorio
-`ferris --dir /srv/bench/apps/billing dev` funciona igual: la CLI se coloca en el
-proyecto antes de detectarlo, así que `Cargo.toml`, `wit/` y el mundo se resuelven
-ahí. Desde la raíz de un bench con varias apps, usa `--app`.
+:::tip Project in another directory
+`ferris --dir /srv/bench/apps/billing dev` works the same way: the CLI places
+itself in the project before detecting it, so `Cargo.toml`, `wit/` and the world
+resolve there. From the root of a bench with several apps, use `--app`.
 :::

@@ -1,60 +1,60 @@
 ---
 title: ferris app
-description: Instalar, listar, habilitar y retirar apps del catálogo global apps/, con validación contra el host antes de publicar.
+description: Install, list, enable and remove apps from the global apps/ catalogue, with validation against the host before publishing.
 ---
 
-`ferris app` gestiona el **catálogo global** de apps: el directorio `apps/` de
-un bench, donde `ferris build` deja el paquete y del que `ferris site
-install-app` copia a un sitio. No hay registro ni base de datos: el componente
-`.wasm`, su `plugin.toml` y su plantilla `world/` son la app.
+`ferris app` manages the **global catalogue** of apps: the `apps/` directory of
+a bench, where `ferris build` leaves the package and from which `ferris site
+install-app` copies to a site. There is no registry and no database: the `.wasm`
+component, its `plugin.toml` and its `world/` template are the app.
 
-El comando necesita la feature `wasm`, que está en el conjunto por defecto. En
-una compilación mínima (`--no-default-features --features api`) no existe.
+The command needs the `wasm` feature, which is in the default set. In a minimal
+build (`--no-default-features --features api`) it does not exist.
 
-## Subcomandos
+## Subcommands
 
-| Comando | Efecto |
+| Command | Effect |
 |---|---|
-| `ferris app list [--site <site>]` | Lista el catálogo con su versión y en qué sitios está instalada; con `--site`, añade las instancias de ese sitio. |
-| `ferris app install <paquete\|wasm> [--name <app>]` | Valida e instala en `apps/<app>/`. |
-| `ferris app enable <app>` | Añade la app a `[apps] enabled`. |
-| `ferris app disable <app>` | La retira del conjunto publicado. |
-| `ferris app remove <app> [--purge]` | Borra el paquete del catálogo. |
+| `ferris app list [--site <site>]` | Lists the catalogue with its version and which sites it is installed in; with `--site`, adds that site's instances. |
+| `ferris app install <package\|wasm> [--name <app>]` | Validates and installs into `apps/<app>/`. |
+| `ferris app enable <app>` | Adds the app to `[apps] enabled`. |
+| `ferris app disable <app>` | Removes it from the published set. |
+| `ferris app remove <app> [--purge]` | Deletes the package from the catalogue. |
 
 ```bash
 ferris build --app billing
-ferris app install apps/billing        # el paquete que dejó el build
+ferris app install apps/billing        # the package the build left behind
 ferris app list
 ferris app list --site acme
 ```
 
-## Qué instala `install`
+## What `install` installs
 
-Un **paquete** es un directorio con `plugin.toml`, `<app>.wasm` y `world/`; es
-exactamente lo que escribe `ferris build`. También se acepta un componente
-`.wasm` suelto, que se envuelve en un paquete mínimo: el nombre sale de `--name`
-o del *stem* del fichero, la versión es `0.1.0` y el `world/` se crea vacío. Si
-necesitas versión y `[config]`, instala un paquete real.
+A **package** is a directory with `plugin.toml`, `<app>.wasm` and `world/`; it is
+exactly what `ferris build` writes. A bare `.wasm` component is also accepted,
+wrapped in a minimal package: the name comes from `--name` or from the file's
+*stem*, the version is `0.1.0` and `world/` is created empty. If you need a
+version and `[config]`, install a real package.
 
-Antes de publicar, el comando **instancia el componente** contra un host en
-memoria. `is_component` solo comprueba la forma del binario; un componente
-compilado contra un WIT de otra versión pasa esa comprobación y luego aborta el
-arranque del sitio con un error de linker. Instanciarlo ahora mueve el fallo al
-instante de instalar, antes de tocar el catálogo y de que ningún sitio copie un
-paquete roto. El mensaje lo dice:
+Before publishing, the command **instantiates the component** against an
+in-memory host. `is_component` only checks the shape of the binary; a component
+compiled against a WIT from another version passes that check and then aborts
+the site's boot with a linker error. Instantiating it now moves the failure to
+install time, before touching the catalogue and before any site copies a broken
+package. The message says so:
 
 ```text
 `…/billing.wasm` is not compatible with this ferris binary; rebuild it against
 `wit/ferris.wit` from the same release
 ```
 
-La escritura en el catálogo copia solo ficheros regulares: un symlink dentro del
-paquete no puede arrastrar un fichero de fuera. La copia a la instancia de un
-sitio sí es atómica (fichero temporal y `rename` en el mismo directorio), así que
-un corte a mitad no deja un componente incompleto. Reinstalar reemplaza la
-**plantilla** del catálogo; las instancias de los sitios son copias y no se tocan.
+Writing to the catalogue copies only regular files: a symlink inside the package
+cannot drag in a file from outside. The copy into a site instance is atomic
+(temporary file and `rename` in the same directory), so an interruption halfway
+does not leave an incomplete component. Reinstalling replaces the catalogue's
+**template**; site instances are copies and are not touched.
 
-## Listar
+## Listing
 
 ```text
 global catalogue: /srv/bench/apps
@@ -62,42 +62,43 @@ global catalogue: /srv/bench/apps
   portal      1.2.0      not installed in any site
 ```
 
-`app list --site <site>` añade la ruta de cada instancia del sitio, que es lo
-que el guest monta en `/world`.
+`app list --site <site>` adds the path of each of the site's instances, which is
+what the guest mounts at `/world`.
 
-## Habilitar y deshabilitar
+## Enabling and disabling
 
-`[apps] enabled = []` significa **todas** las apps del directorio. Por eso
-`disable` materializa primero los nombres de las demás: la lista resultante
-describe exactamente lo que se publica desde ese momento. `enable` solo añade el
-nombre; si la lista está vacía, la app ya estaba publicada y el comando lo dice.
+`[apps] enabled = []` means **all** the apps in the directory. That is why
+`disable` first materialises the names of the others: the resulting list
+describes exactly what is published from that point on. `enable` only adds the
+name; if the list was empty, the app was already published and the command says
+so.
 
-Deshabilitar no borra nada. La app deja de cargarse y sus DocTypes, rutas y jobs
-dejan de registrarse en el siguiente arranque.
+Disabling deletes nothing. The app stops loading and its DocTypes, routes and
+jobs stop being registered on the next boot.
 
-## Retirar
+## Removing
 
-`remove` borra `apps/<app>/` del catálogo. Se niega si algún sitio la tiene
-instalada: primero hay que ejecutar `ferris site uninstall-app <app> --site
-<site>` en cada uno, porque el sitio conserva su copia y sus datos.
+`remove` deletes `apps/<app>/` from the catalogue. It refuses if any site has it
+installed: first run `ferris site uninstall-app <app> --site <site>` on each one,
+because the site keeps its copy and its data.
 
-`--purge` solo tiene sentido en una instancia de sitio; el catálogo guarda una
-plantilla, no datos, y el comando lo indica en lugar de fingir que borró algo.
+`--purge` only makes sense on a site instance; the catalogue stores a template,
+not data, and the command says so instead of pretending it deleted something.
 
-## Instalaciones con `[apps] wasm_dir` plano
+## Installations with a flat `[apps] wasm_dir`
 
-Si `wasm_dir` **no** es el catálogo (`wasm_dir = "plugins"`, el layout
-`--standalone`), `install`/`remove`/`list` mantienen el contrato antiguo de un
-solo ámbito: copian `plugins/<app>.wasm`, crean `plugins/<app>/` y no hay
-plantilla `world/` que un sitio pueda instalar. Es el comportamiento de un
-proyecto autocontenido, no el de un bench.
+If `wasm_dir` is **not** the catalogue (`wasm_dir = "plugins"`, the
+`--standalone` layout), `install`/`remove`/`list` keep the old single-scope
+contract: they copy `plugins/<app>.wasm`, create `plugins/<app>/` and there is
+no `world/` template a site could install. That is the behaviour of a
+self-contained project, not of a bench.
 
-## Lo que el comando no hace
+## What the command does not do
 
-- No descarga componentes de un registro: `install` recibe una ruta local.
-- No instala en un sitio: eso es `ferris site install-app`, que copia y fija la
-  versión.
-- No ejecuta migraciones de datos de la app. `ferris migrate` aplica las
-  customizaciones del mundo; los datos propios son responsabilidad de la app.
-- No valida el `describe()` más allá de instanciar el componente; las rutas,
-  capacidades y DocTypes se registran al arrancar el servidor.
+- It does not download components from a registry: `install` takes a local path.
+- It does not install into a site: that is `ferris site install-app`, which
+  copies and pins the version.
+- It does not run the app's data migrations. `ferris migrate` applies the
+  world's customizations; the app's own data is the app's responsibility.
+- It does not validate `describe()` beyond instantiating the component; routes,
+  capabilities and DocTypes are registered when the server boots.

@@ -1,63 +1,61 @@
 ---
-title: Métodos base
-description: Los métodos que el host publica en /api/method, su payload, su permiso y cómo una app los invoca con data.call o los sustituye.
+title: Base methods
+description: The methods the host publishes at /api/method, their payload, their permission and how an app invokes or replaces them with data.call.
 ---
 
-Además del CRUD de `/api/resource`, el host registra un conjunto de **métodos
-base** en `/api/method`. Existen en todo arranque, se ejecutan como el usuario
-ambiente y comprueban el permiso del documento o del DocType. Una app los usa con
-`data::call` y puede sustituirlos declarándolos con `overrides: true` —con la
-capacidad `overrides` aprobada—.
+Besides the CRUD of `/api/resource`, the host registers a set of **base methods**
+at `/api/method`. They exist on every startup, run as the ambient user and check
+the permission of the document or the DocType. An app uses them with `data::call`
+and can replace them by declaring them with `overrides: true` — with the
+`overrides` capability approved.
 
-Todos reciben y devuelven JSON.
+They all receive and return JSON.
 
-| Método | Payload | Permiso |
+| Method | Payload | Permission |
 |---|---|---|
-| `print.formats` | `{ "doctype": string }` | `Print` en el `DocType` |
-| `print.render` | `{ "doctype": string, "name": string, "format"?: string, "print_format"?: string, "output"?: string }` | `Print` en el documento |
-| `email.send` | `{ "to": [string], "subject": string, "body": string, "reference_doctype"?: string, "reference_name"?: string, "attachments"?: [string] }` | `Email` en el documento o `System Manager` sin referencia |
-| `collab.comment` | `{ "doctype": string, "name": string, "body": string, "parent"?: string }` | `Read` en el documento |
-| `collab.comments` | `{ "doctype": string, "name": string }` | `Read` en el documento |
-| `collab.share` | `{ "doctype": string, "name": string, "user": string, "read"?: bool, "write"?: bool, "share"?: bool }` | `Share` en el documento |
-| `collab.assign` | `{ "doctype": string, "name": string, "user": string }` | `Write` en el documento |
-| `collab.attachments` | `{ "doctype": string, "name": string, "action"?: "list" \| "add" \| "remove", "id"?: string, "file_name"?: string, "file_url"?: string, "file_size"?: number }` | `Read` para listar; `Write` para añadir o quitar |
-| `search.query` | `{ "q": string, "limit"?: number }` | `Read` por cada `DocType` visitado |
-| `workspace.list` | `{}` | usuario autenticado |
-| `workspace.get` | `{ "name": string }` | usuario autenticado; una página privada ajena es `not-found` |
-| `data.export` | `{ "doctype": string, "format"?: "csv" \| "json", "limit"?: number, "filters"?: string, "order_by"?: string, "search"?: string }` | `Export` en el `DocType` |
-| `data.import` | `{ "doctype": string, "rows": [object], "mode"?: "insert" \| "upsert" }` | `Import` en el `DocType` |
-| `data.versions` | `{ "doctype": string, "name": string }` | `Read` en el documento |
-| `data.restore` | `{ "doctype": string, "name": string, "version": number }` | `Write` en el documento |
-| `data.activity` | `{ "doctype": string, "name": string }` | `Read` en el documento |
-| `tour.list` | `{ "doctype": string }` | usuario autenticado; devuelve `{ "tours": [...] }` |
-| `report.list` | `{}` o `{ "doctype"?: string }` | usuario autenticado; cada `Report` exige su `allowed_roles` |
-| `report.run` | `{ "name": string, "filters"?: object }` | `allowed_roles` del `Report` y `Report` en su `ref_doctype` |
+| `print.formats` | `{ "doctype": string }` | `Print` on the `DocType` |
+| `print.render` | `{ "doctype": string, "name": string, "format"?: string, "print_format"?: string, "output"?: string }` | `Print` on the document |
+| `email.send` | `{ "to": [string], "subject": string, "body": string, "reference_doctype"?: string, "reference_name"?: string, "attachments"?: [string] }` | `Email` on the document or `System Manager` without a reference |
+| `collab.comment` | `{ "doctype": string, "name": string, "body": string, "parent"?: string }` | `Read` on the document |
+| `collab.comments` | `{ "doctype": string, "name": string }` | `Read` on the document |
+| `collab.share` | `{ "doctype": string, "name": string, "user": string, "read"?: bool, "write"?: bool, "share"?: bool }` | `Share` on the document |
+| `collab.assign` | `{ "doctype": string, "name": string, "user": string }` | `Write` on the document |
+| `collab.attachments` | `{ "doctype": string, "name": string, "action"?: "list" \| "add" \| "remove", "id"?: string, "file_name"?: string, "file_url"?: string, "file_size"?: number }` | `Read` to list; `Write` to add or remove |
+| `search.query` | `{ "q": string, "limit"?: number }` | `Read` for every `DocType` visited |
+| `workspace.list` | `{}` | authenticated user |
+| `workspace.get` | `{ "name": string }` | authenticated user; someone else's private page is `not-found` |
+| `data.export` | `{ "doctype": string, "format"?: "csv" \| "json", "limit"?: number, "filters"?: string, "order_by"?: string, "search"?: string }` | `Export` on the `DocType` |
+| `data.import` | `{ "doctype": string, "rows": [object], "mode"?: "insert" \| "upsert" }` | `Import` on the `DocType` |
+| `data.versions` | `{ "doctype": string, "name": string }` | `Read` on the document |
+| `data.restore` | `{ "doctype": string, "name": string, "version": number }` | `Write` on the document |
+| `data.activity` | `{ "doctype": string, "name": string }` | `Read` on the document |
+| `tour.list` | `{ "doctype": string }` | authenticated user; returns `{ "tours": [...] }` |
+| `report.list` | `{}` or `{ "doctype"?: string }` | authenticated user; each `Report` requires its `allowed_roles` |
+| `report.run` | `{ "name": string, "filters"?: object }` | the `Report`'s `allowed_roles` and `Report` on its `ref_doctype` |
 
-`report.list` es el mismo listado que `GET /api/report`: un array con `name`,
-`report_name`, `ref_doctype`, `report_type` y los `filters` que declara la
-consulta. El `doctype` opcional filtra por `ref_doctype`; no amplía el permiso,
-solo recorta lo que el usuario ya podía ver.
+`report.list` is the same listing as `GET /api/report`: an array with `name`,
+`report_name`, `ref_doctype`, `report_type` and the `filters` the query declares.
+The optional `doctype` filters by `ref_doctype`; it does not widen the permission,
+it only narrows what the user could already see.
 
-`report.run` devuelve el mismo cuerpo que `POST /api/report/{name}/run`
-(`columns` y `rows`) y pasa por el mismo motor de `ferris-report`: el informe
-debe admitir al usuario en `allowed_roles` (vacío = solo `System Manager`;
-`All` = cualquier autenticado) y el usuario necesita `Report` en el
-`ref_doctype`. Un informe inexistente es `not-found`; una clave de `filters` que
-la consulta no declara es `validation-failed`. Ni el SQL guardado ni el script
-Rhai salen en la respuesta.
+`report.run` returns the same body as `POST /api/report/{name}/run` (`columns` and
+`rows`) and goes through the same `ferris-report` engine: the report must admit the
+user in `allowed_roles` (empty = `System Manager` only; `All` = any authenticated
+user) and the user needs `Report` on the `ref_doctype`. A nonexistent report is
+`not-found`; a `filters` key the query does not declare is `validation-failed`.
+Neither the stored SQL nor the Rhai script appears in the response.
 
-En `print.render`, `output` es el formato de salida (`pdf`, `svg`, `png`,
-`html`); cuando está presente, `format` es la fila de `Print Format` (y
-`print_format` sigue siendo el nombre explícito). Sin `output`, `format` es el
-formato de salida, como en la ruta HTTP. Sin layout se usa la primera fila
-habilitada o el genérico. El resultado lleva `bytes_base64`, `content_type`,
-`extension` y `size`.
+In `print.render`, `output` is the output format (`pdf`, `svg`, `png`, `html`);
+when present, `format` is the `Print Format` row (and `print_format` remains the
+explicit name). Without `output`, `format` is the output format, as in the HTTP
+route. With no layout, the first enabled row or the generic one is used. The
+result carries `bytes_base64`, `content_type`, `extension` and `size`.
 
-`data.export` devuelve `{ "format", "columns", "rows" }` y, para `csv`, además
-`"csv"` con el texto ya escapado. `data.import` devuelve el mismo informe que
-`POST /api/data/import/<doctype>`: `inserted`, `updated` y `errors`.
+`data.export` returns `{ "format", "columns", "rows" }` and, for `csv`, also
+`"csv"` with the already escaped text. `data.import` returns the same report as
+`POST /api/data/import/<doctype>`: `inserted`, `updated` and `errors`.
 
-`data.versions` devuelve el mismo cuerpo que
+`data.versions` returns the same body as
 `GET /api/resource/<doctype>/<name>/versions`:
 
 ```json
@@ -79,13 +77,12 @@ habilitada o el genérico. El resultado lleva `bytes_base64`, `content_type`,
 }
 ```
 
-Las versiones llegan de la más nueva a la más antigua. Cada entrada solo incluye
-los campos que el usuario puede leer: un `permlevel` sin `Read` se omite y un
-`Password`/`Secret` se enmascara. `can_write` es la misma comprobación de `Write`
-que aplica la restauración.
+Versions arrive from newest to oldest. Each entry only includes the fields the
+user can read: a `permlevel` without `Read` is omitted and a `Password`/`Secret`
+is masked. `can_write` is the same `Write` check that the restore applies.
 
-`data.restore` aplica un snapshot antiguo **a través del motor** y devuelve el
-mismo cuerpo que `POST …/versions/<version>/restore`:
+`data.restore` applies an old snapshot **through the engine** and returns the same
+body as `POST …/versions/<version>/restore`:
 
 ```json
 {
@@ -97,20 +94,20 @@ mismo cuerpo que `POST …/versions/<version>/restore`:
 }
 ```
 
-`restored_version` es la versión cuyo snapshot se aplicó y `version` es la fila
-nueva que el motor acaba de escribir: restaurar **crea una versión**, nunca
-reescribe el historial. El payload solo lleva campos declarados y editables; los
-campos que no existían en la versión antigua conservan su valor actual. Una
-versión inexistente es `validation-failed`; un documento ausente es `not-found`.
+`restored_version` is the version whose snapshot was applied and `version` is the
+new row the engine has just written: restoring **creates a version**, it never
+rewrites the history. The payload only carries declared, editable fields; fields
+that did not exist in the old version keep their current value. A nonexistent
+version is `validation-failed`; a missing document is `not-found`.
 
-`data.activity` devuelve el mismo feed que
-`GET /api/activity/<doctype>/<name>`: una lista en orden cronológico de
-`{ "kind", "actor", "at", "detail", "fields" }`, donde `kind` es `Create`,
-`Update`, `Submit`, `Cancel`, `Amend`, `Delete`, `Comment`, `Reply`, `Like` o
-`Email`. Los campos read-only y virtuales se eliminan de cada `Update`; el feed no
-mezcla contadores de login ni valores derivados con las ediciones del usuario.
+`data.activity` returns the same feed as
+`GET /api/activity/<doctype>/<name>`: a chronologically ordered list of
+`{ "kind", "actor", "at", "detail", "fields" }`, where `kind` is `Create`,
+`Update`, `Submit`, `Cancel`, `Amend`, `Delete`, `Comment`, `Reply`, `Like` or
+`Email`. Read-only and virtual fields are removed from each `Update`; the feed
+does not mix login counters or derived values with the user's edits.
 
-Un método que no exista es `not-found`; un permiso insuficiente o un documento
-que el usuario no puede leer es `permission-denied` (HTTP `403`); una referencia
-ausente es `not-found` (HTTP `404`). La app no recibe datos que el usuario no
-pueda leer: filtros, exportación y búsqueda pasan por el mismo motor.
+A method that does not exist is `not-found`; an insufficient permission or a
+document the user cannot read is `permission-denied` (HTTP `403`); a missing
+reference is `not-found` (HTTP `404`). The app does not receive data the user
+cannot read: filters, export and search go through the same engine.

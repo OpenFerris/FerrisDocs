@@ -1,19 +1,19 @@
 ---
 title: Rust
-description: Scaffold, wit-bindgen 0.62, build para wasm32-wasip3 y ejemplos async de describe y doctype-event, con los errores más comunes.
+description: Scaffold, wit-bindgen 0.62, build for wasm32-wasip3 and async examples of describe and doctype-event, with the most common errors.
 ---
 
-Rust produce el componente más pequeño y con menos runtime: el compilador conoce
-el WIT y no hay intérprete embebido.
+Rust produces the smallest component with the least runtime: the compiler knows
+the WIT and there is no embedded interpreter.
 
 ## Scaffold
 
 ```bash
 ferris new mi-app
-ferris dev --app mi-app      # desde la raíz del bench
+ferris dev --app mi-app      # from the bench root
 ```
 
-El scaffold crea el bench y la app:
+The scaffold creates the bench and the app:
 
 ```text
 bench/
@@ -21,23 +21,23 @@ bench/
   apps/mi-app/
     .cargo/config.toml     # target = wasm32-wasip3
     Cargo.toml             # cdylib + wit-bindgen 0.62 + [profile.dev]
-    rust-toolchain.toml    # canal y targets wasip3/wasip2 fijados
-    wit/ferris.wit         # copia del contrato
-    src/lib.rs             # describe + exports async del world
+    rust-toolchain.toml    # pinned channel and wasip3/wasip2 targets
+    wit/ferris.wit         # copy of the contract
+    src/lib.rs             # describe + async exports of the world
 ```
 
-El scaffold fija `[profile.dev] opt-level = 1`, para que el perfil de desarrollo
-no compile el componente sin optimizar. También activa `async-spawn` en
-`wit-bindgen` y trae un helper de respuesta que crea el `stream<u8>` con
-`wit_stream::new` y lo escribe desde `spawn_local`. Una app creada antes de
-`0.4.0` conserva `target = "wasm32-wasip2"` y sigue compilando ahí; la
-declaración de la app manda.
+The scaffold sets `[profile.dev] opt-level = 1`, so the development profile does
+not compile the component unoptimised. It also enables `async-spawn` in
+`wit-bindgen` and brings a response helper that creates the `stream<u8>` with
+`wit_stream::new` and writes it from `spawn_local`. An app created before `0.4.0`
+keeps `target = "wasm32-wasip2"` and keeps compiling there; the app's declaration
+rules.
 
-Con `ferris new --standalone mi-app` obtienes el layout antiguo
+With `ferris new --standalone mi-app` you get the old layout
 (`mi-app/config/ferris.toml`, `wasm_dir = "plugins"`).
 
-`ferris new` es opcional: puedes montar el proyecto a mano. Lo que no es
-opcional es el WIT exacto.
+`ferris new` is optional: you can assemble the project by hand. What is not
+optional is the exact WIT.
 
 ## Cargo
 
@@ -47,13 +47,12 @@ crate-type = ["cdylib"]
 
 [dependencies]
 wit-bindgen = { version = "0.62", features = ["async-spawn"] }
-serde_json = "1"        # solo si analizas el JSON de `doc.data`
+serde_json = "1"        # only if you parse the JSON of `doc.data`
 ```
 
-`async-spawn` habilita `wit_bindgen::spawn_local`: la respuesta se escribe en
-una tarea hija porque el writer no puede vaciarse antes de devolver el export.
-Sin esa feature, un `stream<u8>` de respuesta no se puede construir sin
-bloquearse.
+`async-spawn` enables `wit_bindgen::spawn_local`: the response is written in a
+child task because the writer cannot be drained before returning the export.
+Without that feature, a response `stream<u8>` cannot be built without blocking.
 
 ```toml
 # .cargo/config.toml
@@ -61,10 +60,10 @@ bloquearse.
 target = "wasm32-wasip3"
 ```
 
-El target `wasm32-wasip3` produce un componente directamente; no hace falta
-`wasm-tools`. La superficie p3 de `wasmtime-wasi` 49 es experimental e
-incompleta (el host enlaza relojes, aleatoriedad, consola y sistema de ficheros,
-nunca sockets); ver [asincronía e hilos](/apps/async-y-hilos/).
+The `wasm32-wasip3` target produces a component directly; `wasm-tools` is not
+needed. The p3 surface of `wasmtime-wasi` 49 is experimental and incomplete (the
+host links clocks, randomness, console and the filesystem, never sockets); see
+[asynchrony and threads](/apps/async-y-hilos/).
 
 ## Bindings
 
@@ -77,15 +76,14 @@ wit_bindgen::generate!({
 use ferris::framework::{descriptor, descriptor_network, types};
 ```
 
-La macro genera los tipos del contrato (`descriptor::Descriptor`,
-`types::Error`, `data::Document`, los records de cada `descriptor-*`, …) y un
-trait `Guest` con los nueve exports, declarados **`async fn`**. También genera
-las 62 funciones importadas como `async fn`: cada llamada se espera con
-`.await`. El `impl Guest` debe escribir los exports como `async fn` y no se pasa
-`async: true` a la macro: el WIT ya fija el lift asíncrono de exports e
-imports.
+The macro generates the contract's types (`descriptor::Descriptor`,
+`types::Error`, `data::Document`, the records of each `descriptor-*`, …) and a
+`Guest` trait with the nine exports, declared **`async fn`**. It also generates
+the 62 imported functions as `async fn`: every call is awaited with `.await`. The
+`impl Guest` must write the exports as `async fn` and `async: true` is not passed
+to the macro: the WIT already fixes the asynchronous lift of exports and imports.
 
-## `describe()` mínimo
+## Minimal `describe()`
 
 ```rust
 struct App;
@@ -93,7 +91,7 @@ struct App;
 impl Guest for App {
     async fn describe() -> Result<descriptor::Descriptor, types::Error> {
         Ok(descriptor::Descriptor {
-            // Solo las específicas: las primordiales ya están concedidas.
+            // Only the specific ones: the primordial ones are already granted.
             capabilities: vec![],
             declarations: vec![
                 descriptor::Declaration::Route(descriptor_network::Route {
@@ -111,16 +109,16 @@ impl Guest for App {
         })
     }
 
-    // Aquí van los otros ocho exports del trait (handle-request, …, ui-widget).
+    // The other eight exports of the trait go here (handle-request, …, ui-widget).
 }
 ```
 
-Los records generados no implementan `Default`: cada campo se escribe. Un
-DocType **no** es una `declaration`: vive en `plugins/<app>/doctypes/*.json` y
-el host lo aplica desde el mundo. Cada variante de `declaration` es opcional; si
-no la usas, no aparece.
+The generated records do not implement `Default`: every field is written. A
+DocType is **not** a `declaration`: it lives in `plugins/<app>/doctypes/*.json`
+and the host applies it from the world. Each `declaration` variant is optional; if
+you do not use it, it does not appear.
 
-## Un `doctype-event` en el mismo `impl`
+## A `doctype-event` in the same `impl`
 
 ```rust
 async fn doctype_event(
@@ -134,9 +132,9 @@ async fn doctype_event(
             .map_err(|e| types::Error::ValidationFailed(e.to_string()))?;
         let titulo = doc["titulo"].as_str().unwrap_or_default();
         if titulo.trim().is_empty() {
-            // 422 y la fila no se escribe.
+            // 422 and the row is not written.
             return Err(types::Error::ValidationFailed(
-                "el título es obligatorio".to_string(),
+                "the title is required".to_string(),
             ));
         }
     }
@@ -144,22 +142,22 @@ async fn doctype_event(
 }
 ```
 
-En un punto `before-*`, devolver `Err` aborta; en el resto, el documento ya está
-persistido. Si el handler llama al host —`data`, `platform`, `events`—, la
-llamada también es asíncrona y se espera: `data::get(doctype, vec![name]).await?`.
-La tabla completa está en [ciclo de vida](/apps/ciclo-de-vida/).
+At a `before-*` point, returning `Err` aborts; everywhere else, the document is
+already persisted. If the handler calls the host — `data`, `platform`, `events` —
+the call is also asynchronous and awaited: `data::get(doctype, vec![name]).await?`.
+The full table is in [lifecycle](/apps/ciclo-de-vida/).
 
-## Los cuerpos son streams
+## Bodies are streams {#los-cuerpos-son-streams}
 
-`types.request.body` y `types.response.body` son `stream<u8>`. Para responder,
-crea un par con `wit_stream::new::<u8>()`, quédate el writer y devuelve el
-reader; la escritura va en una tarea hija:
+`types.request.body` and `types.response.body` are `stream<u8>`. To answer, create
+a pair with `wit_stream::new::<u8>()`, keep the writer and return the reader; the
+write goes in a child task:
 
 ```rust
 fn response(status: u16, headers: Vec<(String, String)>, body: Vec<u8>) -> Response {
     let (mut writer, reader) = wit_stream::new::<u8>();
     wit_bindgen::spawn_local(async move {
-        // Un corte es una cancelación del host; se descarta el resto.
+        // A cut is a host cancellation; the rest is discarded.
         let _leftover = writer.write_all(body).await;
         drop(writer);
     });
@@ -167,14 +165,14 @@ fn response(status: u16, headers: Vec<(String, String)>, body: Vec<u8>) -> Respo
 }
 ```
 
-El writer **no** puede escribir todo y luego devolver: `write_all` solo progresa
-cuando el host lee, y el host no recibe el stream hasta que el export retorna.
-Ese es el deadlock que evita `spawn_local`; `drop(writer)` cierra el stream. Si
-el guest devuelve el reader sin escribir ni soltar el writer, el host espera
-para siempre: wasmtime no ejecuta el temporizador de época mientras el guest
-está suspendido en un stream.
+The writer **cannot** write everything and then return: `write_all` only makes
+progress when the host reads, and the host does not receive the stream until the
+export returns. That is the deadlock `spawn_local` avoids; `drop(writer)` closes
+the stream. If the guest returns the reader without writing or releasing the
+writer, the host waits forever: wasmtime does not run the epoch timer while the
+guest is suspended on a stream.
 
-## Un `handle-request` en el mismo `impl`
+## A `handle-request` in the same `impl`
 
 ```rust
 async fn handle_request(
@@ -184,7 +182,7 @@ async fn handle_request(
     if route_id != "api" {
         return Err(Error::NotFound(route_id));
     }
-    // El cuerpo entrante también es un stream: hay que consumirlo.
+    // The incoming body is also a stream: it has to be consumed.
     let _body = req.body.collect().await;
     if req.method != "GET" {
         return Ok(response(
@@ -193,7 +191,7 @@ async fn handle_request(
             Vec::new(),
         ));
     }
-    // Cualquier import es asíncrono: se espera con `.await`.
+    // Any import is asynchronous: it is awaited with `.await`.
     let user = platform::current_user().await?;
     Ok(response(
         200,
@@ -203,14 +201,14 @@ async fn handle_request(
 }
 ```
 
-`req.path` es lo que sigue al prefijo; `req.query` llega sin `?`. El host filtra
-las cabeceras que no debe devolver el guest.
+`req.path` is what follows the prefix; `req.query` arrives without `?`. The host
+filters the headers the guest must not return.
 
-El streaming no llega de extremo a extremo: el servidor bufferiza la petición
-antes de cruzar el límite y el host drena la respuesta a `Vec<u8>` dentro del
-lock de la instancia antes de entregarla a axum. Los streams están en el
-contrato, pero no son zero-copy ni un reenvío en vivo. Detalle en
-[asincronía e hilos](/apps/async-y-hilos/#el-límite-del-host).
+Streaming does not reach end to end: the server buffers the request before
+crossing the boundary and the host drains the response to `Vec<u8>` inside the
+instance lock before handing it to axum. The streams are in the contract, but they
+are not zero-copy or a live forward. Details in
+[asynchrony and threads](/apps/async-y-hilos/#el-límite-del-host).
 
 ## Build
 
@@ -218,40 +216,40 @@ contrato, pero no son zero-copy ni un reenvío en vivo. Detalle en
 cargo build --target wasm32-wasip3 --release
 ```
 
-Salida: `target/wasm32-wasip3/release/<nombre_del_crate>.wasm`. El crate usa
-guiones bajos (`mi-app` → `mi_app.wasm`); la app se llama como el paquete que
-publiques. Una app legacy que declara `wasm32-wasip2` mantiene la ruta
-`target/wasm32-wasip2/…`.
+Output: `target/wasm32-wasip3/release/<nombre_del_crate>.wasm`. The crate uses
+underscores (`mi-app` → `mi_app.wasm`); the app is named like the package you
+publish. A legacy app that declares `wasm32-wasip2` keeps the
+`target/wasm32-wasip2/…` path.
 
 ```bash
-ferris dev --app mi-app    # desarrolla: compila, carga y recarga al cambiar
-ferris build --app mi-app  # paquete de catálogo en apps/mi-app/
+ferris dev --app mi-app    # develop: builds, loads and reloads on change
+ferris build --app mi-app  # catalogue package in apps/mi-app/
 ```
 
-No necesitas `ferris build` antes de `ferris dev`: el servidor de desarrollo
-compila el componente que carga.
+You do not need `ferris build` before `ferris dev`: the development server builds
+the component it loads.
 
-## Errores comunes
+## Common errors
 
-| Error | Causa | Arreglo |
+| Error | Cause | Fix |
 |---|---|---|
-| `can't find crate for core` | falta el target | `rustup target add wasm32-wasip3` (o el declarado) |
-| el `.wasm` no es un componente | compilaste sin el target de componente | usa `wasm32-wasip3`/`wasm32-wasip2` o `ferris build` |
-| `not a cdylib` / no hay `.wasm` | falta `crate-type` | añade `crate-type = ["cdylib"]` |
-| falta un export | el trait `Guest` no está completo | implementa los nueve o devuelve error en los que no uses |
-| una firma `fn` no compila | los exports son `async fn` | escribe los nueve como `async fn`; no pongas `async: true` |
-| una llamada al host no compila | los imports son `async fn` | espera la llamada con `.await` |
-| el export se queda colgado | el cuerpo de respuesta no se cerró o el entrante no se leyó | usa `wit_stream` + `spawn_local` y consume `req.body` |
-| el host no instancia | `wit/ferris.wit` no es el contrato | cópialo de nuevo, sin editar |
-| `permission-denied` | capacidad específica sin declarar | añádela a `capabilities` |
+| `can't find crate for core` | missing target | `rustup target add wasm32-wasip3` (or the declared one) |
+| the `.wasm` is not a component | you built without the component target | use `wasm32-wasip3`/`wasm32-wasip2` or `ferris build` |
+| `not a cdylib` / no `.wasm` | missing `crate-type` | add `crate-type = ["cdylib"]` |
+| a missing export | the `Guest` trait is incomplete | implement all nine or return an error for the ones you do not use |
+| an `fn` signature does not compile | the exports are `async fn` | write all nine as `async fn`; do not set `async: true` |
+| a host call does not compile | the imports are `async fn` | await the call with `.await` |
+| the export hangs | the response body was not closed or the incoming one was not read | use `wit_stream` + `spawn_local` and consume `req.body` |
+| the host does not instantiate | `wit/ferris.wit` is not the contract | copy it again, unedited |
+| `permission-denied` | a specific capability not declared | add it to `capabilities` |
 
-:::caution[No implementes `Guest` a medias]
-El trait tiene un método por export. Si falta uno, el crate no compila; si tu
-editor solo te muestra dos, es que el resto está en otra parte del `impl`. Los
-que no uses deben devolver un error tipado, no quedar vacíos.
+:::caution[Do not implement `Guest` halfway]
+The trait has one method per export. If one is missing, the crate does not
+compile; if your editor only shows two, the rest are elsewhere in the `impl`. The
+ones you do not use must return a typed error, not be left empty.
 :::
 
-## Comprobarlo
+## Check it
 
 ```bash
 wasm-tools validate target/wasm32-wasip3/release/mi_app.wasm

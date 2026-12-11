@@ -1,11 +1,11 @@
 ---
-title: Ciclo de vida
-description: Los veinte puntos del contrato, cuáles abortan la escritura, el outbox duradero de los after-*, hooks.json y los hooks de instalación.
+title: Lifecycle
+description: The contract's twenty points, which ones abort the write, the durable outbox of the after-* points, hooks.json and the installation hooks.
 ---
 
-Cuando un documento cambia, el motor recorre sus puntos de ciclo de vida. Hay dos
-formas de reaccionar: el export `doctype-event` de la app **dueña** del DocType y
-una entrada de `hooks.json`, que puede suscribirse a cualquier DocType.
+When a document changes, the engine walks its lifecycle points. There are two
+ways to react: the `doctype-event` export of the app that **owns** the DocType and
+an entry in `hooks.json`, which can subscribe to any DocType.
 
 ```wit
 export doctype-event: async func(
@@ -16,36 +16,36 @@ export doctype-event: async func(
 ) -> result<_, error>;
 ```
 
-`data` es el documento en JSON canónico (claves ordenadas), la misma forma que
-devuelve `data::get`. `name` puede ser la cadena vacía en los puntos anteriores
-al naming. La app recibe los eventos de **sus** DocTypes, no los de otra app.
+`data` is the document in canonical JSON (sorted keys), the same shape that
+`data::get` returns. `name` can be the empty string at the points before naming.
+The app receives the events of **its** DocTypes, not another app's.
 
-## Los veinte eventos
+## The twenty events
 
-| `event` | ¿Aborta la escritura? | ¿Lo emite el host? |
+| `event` | Does it abort the write? | Does the host emit it? |
 |---|---|---|
-| `before-naming` | sí | sí |
-| `before-validate` | sí | sí |
-| `validate` | sí | sí |
-| `before-insert` | sí | sí |
-| `created` | no | sí |
-| `before-save` | sí | sí |
-| `after-save` | no | sí |
-| `on-update` | no | sí |
-| `before-submit` | sí | sí |
-| `submitted` | no | sí |
-| `before-cancel` | sí | sí |
-| `cancelled` | no | sí |
-| `before-update-after-submit` | sí | sí |
-| `on-update-after-submit` | no | sí |
-| `on-change` | no | sí |
-| `before-delete` | sí | sí |
-| `trashed` | no | sí |
-| `after-delete` | no | sí |
-| `before-rename` | sí | sí |
-| `after-rename` | no | sí |
+| `before-naming` | yes | yes |
+| `before-validate` | yes | yes |
+| `validate` | yes | yes |
+| `before-insert` | yes | yes |
+| `created` | no | yes |
+| `before-save` | yes | yes |
+| `after-save` | no | yes |
+| `on-update` | no | yes |
+| `before-submit` | yes | yes |
+| `submitted` | no | yes |
+| `before-cancel` | yes | yes |
+| `cancelled` | no | yes |
+| `before-update-after-submit` | yes | yes |
+| `on-update-after-submit` | no | yes |
+| `on-change` | no | yes |
+| `before-delete` | yes | yes |
+| `trashed` | no | yes |
+| `after-delete` | no | yes |
+| `before-rename` | yes | yes |
+| `after-rename` | no | yes |
 
-## Orden por operación
+## Order per operation
 
 ```text
 insert  before-naming → before-validate → before-insert → validate → created → on-update
@@ -58,67 +58,65 @@ rename  before-rename → after-rename
 amend   before-save → after-save
 ```
 
-Tres consecuencias que suelen sorprender:
+Three consequences that often surprise:
 
-- **Un `create` no emite `after-save`.** Recorre sus puntos previos, luego
-  `created` y `on-update`; tampoco emite `on-change`, porque no hay estado
-  anterior que comparar.
-- **Un `update` no emite `created`.** Emite `after-save` y `on-update`, y si el
-  documento estaba enviado, también `before-update-after-submit` y
+- **A `create` does not emit `after-save`.** It walks its earlier points, then
+  `created` and `on-update`; it does not emit `on-change` either, because there is
+  no previous state to compare.
+- **An `update` does not emit `created`.** It emits `after-save` and `on-update`,
+  and if the document was submitted, also `before-update-after-submit` and
   `on-update-after-submit`.
-- **Un submit es un save.** Vuelve a validar antes de la transición y emite
-  `on-update` y `on-change`; un cancel emite `on-change`.
+- **A submit is a save.** It validates again before the transition and emits
+  `on-update` and `on-change`; a cancel emits `on-change`.
 
-## Puntos síncronos y duraderos
+## Synchronous and durable points {#puntos-síncronos-y-duraderos}
 
-Los diez puntos que abortan (`before-naming`, `before-validate`, `validate`,
+The ten points that abort (`before-naming`, `before-validate`, `validate`,
 `before-insert`, `before-save`, `before-submit`, `before-cancel`,
-`before-update-after-submit`, `before-delete`, `before-rename`) se entregan **en
-línea**: tu app decide antes de que la fila se escriba. «En línea» describe el
-orden, no la firma: `doctype-event` es `async func` y el host lo espera; un
-`error` devuelto aborta la escritura.
+`before-update-after-submit`, `before-delete`, `before-rename`) are delivered
+**inline**: your app decides before the row is written. "Inline" describes the
+order, not the signature: `doctype-event` is `async func` and the host awaits it;
+a returned `error` aborts the write.
 
-Los demás observan una escritura que ya ocurrió. Cada uno se escribe como una
-fila en `app_event_outbox` **antes** de intentar entregarlo, así que sobrevive a
-un reinicio, a una recarga y a un trap. El drenaje reclama la fila
-atómicamente (`pending → delivering`), la entrega a una instancia de la app y
-registra el resultado:
+The rest observe a write that already happened. Each one is written as a row in
+`app_event_outbox` **before** delivery is attempted, so it survives a restart, a
+reload and a trap. The drain claims the row atomically (`pending → delivering`),
+delivers it to an instance of the app and records the result:
 
-| Estado | Significado |
+| State | Meaning |
 |---|---|
-| `pending` | duradero, esperando su `next_attempt_at` |
-| `delivering` | reclamado por un drenaje |
-| `delivered` | el guest lo aceptó |
-| `dead` | intentos agotados; se puede reprocesar |
-| `failed` | irrecuperable: la identidad guardada en la fila no se puede decodificar |
+| `pending` | durable, waiting for its `next_attempt_at` |
+| `delivering` | claimed by a drain |
+| `delivered` | the guest accepted it |
+| `dead` | attempts exhausted; it can be reprocessed |
+| `failed` | unrecoverable: the identity stored in the row cannot be decoded |
 
-La aceptación es **ilimitada**: un enqueue nunca descarta el evento de una
-escritura ya confirmada. Los límites son de entrega, no de admisión: un lote por
-app y pasada, un máximo de filas `delivering` por app y un aviso de backlog. Un
-fallo se reintenta con backoff y, tras el máximo de intentos, pasa a `dead` con
-su `last_error` consultable. No se pierde en silencio.
+Acceptance is **unlimited**: an enqueue never discards the event of an already
+confirmed write. The limits are on delivery, not on admission: one batch per app
+and pass, a maximum of `delivering` rows per app and a backlog warning. A failure
+is retried with backoff and, after the maximum number of attempts, moves to `dead`
+with its `last_error` queryable. It is not lost silently.
 
-Con un pool de instancias, una fila se entrega **exactamente una vez**, pero dos
-instancias pueden entregar eventos de la misma app fuera de orden. Un guest que
-necesite orden por documento debe claves propias en sus filas; el outbox
-garantiza exactly-once, no FIFO por app.
+With an instance pool, a row is delivered **exactly once**, but two instances can
+deliver events of the same app out of order. A guest that needs per-document order
+must key its own rows; the outbox guarantees exactly-once, not per-app FIFO.
 
-En `data::apply`, los `after-*` de todas las operaciones se recogen y se
-entregan **una vez, tras el commit**. Un lote revertido no emite el evento de una
-fila que no existe.
+In `data::apply`, the `after-*` points of all operations are collected and
+delivered **once, after the commit**. A reverted batch does not emit the event of
+a row that does not exist.
 
-## Abortar una escritura
+## Aborting a write
 
-En un punto que aborta, devolver un `error` cancela la operación y el host
-propaga el status del variante:
+At a point that aborts, returning an `error` cancels the operation and the host
+propagates the variant's status:
 
-| Variante devuelto | Status |
+| Returned variant | Status |
 |---|---|
 | `validation-failed` | 422 |
 | `permission-denied` | 403 |
 | `not-found` | 404 |
 | `conflict` | 409 |
-| `rate-limited(segundos)` | 429 |
+| `rate-limited(seconds)` | 429 |
 | `timeout` | 504 |
 | `internal` | 500 |
 
@@ -127,35 +125,35 @@ func doctype-event(event, doctype, name, data):
     if event == "validate" and doctype == "Nota":
         doc = parse_json(data)
         if trim(doc["titulo"]) == "":
-            return error.validation-failed("el título es obligatorio")
+            return error.validation-failed("the title is required")
     return ok
 ```
 
-Un trap (excepción no capturada, plazo de CPU agotado) no es un `error`: es un
-fallo del host y se reporta como 500 sin mensaje del guest. No uses excepciones
-para validar.
+A trap (uncaught exception, CPU deadline exhausted) is not an `error`: it is a
+host failure and is reported as 500 without a guest message. Do not use
+exceptions to validate.
 
-## `write-disposition`: escribir sin reentrar
+## `write-disposition`: write without re-entering
 
-Una app que reacciona a su propio DocType y escribe en él se llamaría a sí misma.
-`data::write` lleva la decisión explícita:
+An app that reacts to its own DocType and writes to it would call itself.
+`data::write` carries the explicit decision:
 
 ```wit
 enum write-disposition {
-    emit-events,  // valida y encola los puntos posteriores
-    silent,       // persiste y sella, sin reentrar en los handlers de la app
+    emit-events,  // validates and enqueues the later points
+    silent,       // persists and stamps, without re-entering the app's handlers
 }
 ```
 
-`silent` no desactiva los eventos de otras apps ni los del host: solo evita que
-**esta** app vuelva a entrar en su propio evento. Se honra en `create`, `update`,
-`upsert`, `delete`, `submit` y `cancel` de `data::write` y en cada op de
+`silent` does not disable other apps' events or the host's: it only stops **this**
+app from re-entering its own event. It is honoured in `create`, `update`,
+`upsert`, `delete`, `submit` and `cancel` of `data::write` and in every op of
 `data::apply`.
 
-## Hooks de documento
+## Document hooks {#hooks-de-documento}
 
-Una app puede suscribirse a eventos de DocTypes que no son suyos —incluidos los
-del framework— con `hooks.json`, en la raíz de su mundo:
+An app can subscribe to events of DocTypes that are not its own — including the
+framework's — with `hooks.json`, at the root of its world:
 
 ```json
 {
@@ -175,135 +173,136 @@ del framework— con `hooks.json`, en la raíz de su mundo:
 }
 ```
 
-- La clave del evento es el nombre `snake_case` del punto del motor
-  (`before_insert`, `validate`, `before_save`, `after_save`, `before_submit`,
-  `on_submit`, `before_cancel`, `on_cancel`, `on_trash`, `after_delete`, …). Un
-  DocType que no existe o una clave que el motor no emite es un error de carga,
-  no un no-op.
-- Un handler `app.modulo.funcion` debe ser un **método publicado** por la app en
-  `describe()`. El host lo invoca con el mismo despachador de `/api/method` y le
-  pasa `{event, doctype, name, user, is_new, docstatus, doc, request_id?,
-  context?}`. Un error del método aborta la escritura. El método ve el documento
-  pero **no reescribe campos en vuelo**: para transformar la fila en la misma
-  escritura usa la tabla `patch`, que sí recibe el documento mutable, o escribe
-  la fila él mismo.
-- Un handler `server_script:<name>` solo se **valida**: la fila existe (en el
-  bundle o ya almacenada) y se cablea desde su propio `doctype_event`. El host no
-  registra un segundo hook, así que el script no corre dos veces.
-- `scheduler` admite métodos publicados, nunca `server_script:`. Cada entrada se
-  registra como una fila de `schedules` con id determinista `(app, handler,
-  cadencia)`, cola por defecto y tags de la app; el tick encola un job que corre
-  bajo `app:<name>`. Reinstalar no duplica y quitar la entrada la poda. El
-  detalle está en [trabajos y scheduler](/guias/trabajos-y-scheduler/#scheduler-declarado-en-hooksjson).
+- The event key is the `snake_case` name of the engine point (`before_insert`,
+  `validate`, `before_save`, `after_save`, `before_submit`, `on_submit`,
+  `before_cancel`, `on_cancel`, `on_trash`, `after_delete`, …). A DocType that
+  does not exist or a key the engine does not emit is a load error, not a no-op.
+- An `app.module.function` handler must be a **method published** by the app in
+  `describe()`. The host invokes it with the same dispatcher as `/api/method` and
+  passes `{event, doctype, name, user, is_new, docstatus, doc, request_id?,
+  context?}`. A method error aborts the write. The method sees the document but
+  **does not rewrite fields in flight**: to transform the row in the same write,
+  use the `patch` table, which does receive the mutable document, or write the row
+  yourself.
+- A `server_script:<name>` handler is only **validated**: the row exists (in the
+  bundle or already stored) and is wired from its own `doctype_event`. The host
+  does not register a second hook, so the script does not run twice.
+- `scheduler` accepts published methods, never `server_script:`. Each entry is
+  registered as a `schedules` row with a deterministic id `(app, handler,
+  cadence)`, the default queue and the app's tags; the tick enqueues a job that
+  runs under `app:<name>`. Reinstalling does not duplicate and removing the entry
+  prunes it. The details are in
+  [jobs and scheduler](/guias/trabajos-y-scheduler/#scheduler-declarado-en-hooksjson).
 
-### Identidad del handler
+### Handler identity
 
-El handler corre con el **usuario completo de la escritura** —el de HTTP o el
-principal que el worker resolvió para un job (`created_by`)—, con sus roles, no
-con un id suelto ni un anónimo por defecto. Un write anónimo ejecuta el handler
-como invitado y el motor aplica su política normal. Un principal de job que ya
-no existe falla el job con un error tipado; no se degrada a invitado. El host
-atribuye además la app y el `job_id` al contexto de auditoría.
+The handler runs with the **full user of the write** — the HTTP one or the
+principal the worker resolved for a job (`created_by`) — with its roles, not with
+a bare id or an anonymous default. An anonymous write runs the handler as a guest
+and the engine applies its normal policy. A job principal that no longer exists
+fails the job with a typed error; it does not degrade to guest. The host also
+attributes the app and the `job_id` to the audit context.
 
-### Pool mínimo para hooks
+### Minimum pool for hooks {#pool-mínimo-para-hooks}
 
-Un handler de `doc_events` o `patch` corre **dentro** de una escritura y puede
-volver a entrar en la app. El arranque eleva su pool a un mínimo de **dos
-instancias** (sin bajar un override mayor); si una llamada reentrante no
-encuentra una libre, responde `503 plugin-busy` en vez de esperar al store
-ocupado. El detalle está en
-[asincronía e hilos](/apps/async-y-hilos/#pool-de-instancias-por-app).
+A `doc_events` or `patch` handler runs **inside** a write and can re-enter the
+app. Startup raises its pool to a minimum of **two instances** (without lowering a
+larger override); if a re-entrant call finds none free, it answers `503
+plugin-busy` instead of waiting for the busy store. The details are in
+[asynchrony and threads](/apps/async-y-hilos/#pool-de-instancias-por-app).
 
-### Auditoría de escrituras
+### Write auditing
 
-En un proceso de servidor, el host instala un observador global que deja una
-fila `Audit Event` por cada insert/update/submit/cancel/trash confirmado, con
-actor, app, DocType, nombre, acción y `request_id`/`job_id`. La escribe como
-sistema, así que el cuerpo de la petición no elige esos valores; es append-only
-y una escritura `silent` también deja traza. El detalle está en
-[seguridad](/operaciones/seguridad/#auditoría-de-escrituras).
+In a server process, the host installs a global observer that leaves one `Audit
+Event` row per confirmed insert/update/submit/cancel/trash, with actor, app,
+DocType, name, action and `request_id`/`job_id`. It writes it as the system, so the
+request body does not choose those values; it is append-only and a `silent` write
+also leaves a trace. The details are in
+[security](/operaciones/seguridad/#auditoría-de-escrituras).
 
-### Campos derivados con `patch`
+### Derived fields with `patch`
 
-`patch` asocia un DocType a métodos publicados que calculan campos antes de
-validar. El host registra un hook en `before_validate` con prioridad 100: llama
-al método con los mismos parámetros que un doc event (con `event: "patch"`) y
-espera un objeto JSON `{campo: valor}`.
+`patch` associates a DocType with published methods that compute fields before
+validating. The host registers a hook in `before_validate` with priority 100: it
+calls the method with the same parameters as a doc event (with `event: "patch"`)
+and expects a JSON object `{field: value}`.
 
-El objeto se valida **entero** antes de tocar el documento: ningún campo de
-sistema (`name`, `owner`, `docstatus`, `creation`, `modified`, `modified_by`,
-`amended_from`) y ningún campo que el DocType no declare. Un valor inválido o un
-error del método aborta la escritura con el error tipado, sin persistir un
-documento a medio parchear. Después el motor hace su validación normal, así que
-el valor derivado sigue sujeto a `reqd`, tipos, Links y permisos.
+The object is validated **whole** before touching the document: no system fields
+(`name`, `owner`, `docstatus`, `creation`, `modified`, `modified_by`,
+`amended_from`) and no field the DocType does not declare. An invalid value or a
+method error aborts the write with the typed error, without persisting a
+half-patched document. Then the engine runs its normal validation, so the derived
+value is still subject to `reqd`, types, Links and permissions.
 
-Corre en toda escritura que pase por el motor: el formulario genérico del Desk,
-`/api/resource`, la importación masiva de `/api/data/*`, `data::apply` y los jobs
-que escriben con `DocStore`. No corre en una importación SQL cruda ni en
-`rename`/`delete`, que no pasan por ese punto. Un `server_script:` no vale como
-patch: la fila del script se cablea en su propio evento y no puede devolver un
-objeto de campos.
+It runs on every write that goes through the engine: the Desk's generic form,
+`/api/resource`, the bulk import of `/api/data/*`, `data::apply` and the jobs
+that write with `DocStore`. It does not run on a raw SQL import or on
+`rename`/`delete`, which do not go through that point. A `server_script:` is not
+valid as a patch: the script row is wired in its own event and cannot return an
+object of fields.
 
-Cada hook se registra con una etiqueta `(app, doctype, event, handler)`, así que
-un reinicio, una reinstalación o una recarga sustituyen su entrada en vez de
-apilar otra copia. Un handler que desaparece de `hooks.json` deja de instalarse en
-el siguiente arranque; no se desregistra en caliente.
+Each hook is registered with a tag `(app, doctype, event, handler)`, so a restart,
+a reinstall or a reload replaces its entry instead of stacking another copy. A
+handler that disappears from `hooks.json` stops being installed on the next
+startup; it is not unregistered live.
 
-`hooks.json` se valida contra el componente ya publicado: un método que la app no
-declara aborta la carga y deja la app sin publicar. En `ferris dev` una recarga
-vuelve a aplicar el bundle y recablea los hooks contra el registro vivo.
+`hooks.json` is validated against the already published component: a method the
+app does not declare aborts the load and leaves the app unpublished. In `ferris
+dev` a reload reapplies the bundle and rewires the hooks against the live
+registry.
 
-## Fixtures: crear por defecto
+## Fixtures: create by default
 
-Los `fixtures/*.json` se aplican al instalar en un sitio, al migrar y al arrancar
-`serve`. La forma agrupada admite `"mode": "create" | "upsert"`: **`create` es
-el default** y no toca una fila existente, mientras que `upsert` es el opt-in
-para datos de referencia que deben seguir al fichero. La forma plana (un array)
-no puede declarar modo y siempre crea. Un `mode` desconocido es un error de
-carga. Los ejemplos y el formato están en
-[apps en disco](/configuracion/apps/#fixtures-create-por-defecto).
+`fixtures/*.json` is applied when installing into a site, when migrating and when
+`serve` starts. The grouped form accepts `"mode": "create" | "upsert"`:
+**`create` is the default** and does not touch an existing row, while `upsert` is
+the opt-in for reference data that must follow the file. The flat form (an array)
+cannot declare a mode and always creates. An unknown `mode` is a load error. The
+examples and the format are in
+[apps on disk](/configuracion/apps/#fixtures-create-por-defecto).
 
-## Hooks de instalación
+## Installation hooks
 
-Además de los eventos de documento, el host llama a `handle-request` con tres
-route ids reservados cuando la app se instala, migra o desinstala:
+Besides document events, the host calls `handle-request` with three reserved
+route ids when the app is installed, migrated or uninstalled:
 
-| Route id | Cuándo | Identidad |
+| Route id | When | Identity |
 |---|---|---|
-| `app-install` | tras copiar el mundo en `ferris app install` / `site install-app` | `site-operator` |
-| `app-migrate` | en `ferris migrate` / `site migrate` | `site-operator` |
-| `app-uninstall` | antes de `ferris app remove` / `site uninstall-app` (best effort) | `site-operator` |
+| `app-install` | after copying the world in `ferris app install` / `site install-app` | `site-operator` |
+| `app-migrate` | in `ferris migrate` / `site migrate` | `site-operator` |
+| `app-uninstall` | before `ferris app remove` / `site uninstall-app` (best effort) | `site-operator` |
 
-La petición es `POST /<id>` con `{"app","from_version","to_version"}`. `2xx`
-significa que el hook corrió; cualquier otro estado hace fallar install/migrate
-(con uninstall solo se registra). Una app que no implementa el id responde `404`
-y el host sigue. El principal es el operador que lanzó el comando, no el
-principal de servicio `app:<name>`, y cada acción deja un evento
-`AppLifecycle` con la app, la acción y `site-operator`.
+The request is `POST /<id>` with `{"app","from_version","to_version"}`. `2xx`
+means the hook ran; any other status makes install/migrate fail (with uninstall it
+is only logged). An app that does not implement the id answers `404` and the host
+continues. The principal is the operator who launched the command, not the
+`app:<name>` service principal, and each action leaves an `AppLifecycle` event
+with the app, the action and `site-operator`.
 
-## Cuando un `before-*` no puede ejecutarse
+## When a `before-*` cannot run
 
-Si la escritura nace **dentro** de una llamada de tu propia app (por ejemplo, un
-`data::write` durante `handle-request`), la instancia no puede reentrar. El host
-**rechaza** la escritura con un `validation-failed` (422) que nombra el punto que
-no pudo ejecutar y te recuerda la salida explícita: `write-disposition: silent`.
+If the write starts **inside** a call of your own app (for example, a
+`data::write` during `handle-request`), the instance cannot re-enter. The host
+**rejects** the write with a `validation-failed` (422) that names the point it
+could not run and reminds you of the explicit way out: `write-disposition:
+silent`.
 
-La alternativa —dejar pasar la escritura sin la validación que la app declaró—
-convertiría un bloqueo en corrupción silenciosa. Por eso el fallo es explícito y
-nombra el opt-out.
+The alternative — letting the write through without the validation the app
+declared — would turn a block into silent corruption. That is why the failure is
+explicit and names the opt-out.
 
-Ese `422` es el `doctype-event` del DocType **propio** de la app, que no puede
-ejecutarse desde dentro de su propia llamada. Un handler de `hooks.json` es otra
-ruta: el host lo mueve a una instancia libre del pool y, si no queda ninguna,
-devuelve el `503 plugin-busy` descrito en [pool mínimo](#pool-mínimo-para-hooks).
+That `422` is the `doctype-event` of the app's **own** DocType, which cannot run
+from inside its own call. A `hooks.json` handler is another path: the host moves
+it to a free instance in the pool and, if none is left, returns the `503
+plugin-busy` described in [minimum pool](#pool-mínimo-para-hooks).
 
-## Qué no hacer
+## What not to do
 
-- No devuelvas éxito desde un validador que no valida: el host lo trata como
-  aprobación.
-- No uses `doctype-event` para trabajo largo. Encola un job con
-  `jobs::enqueue` y responde: el presupuesto de CPU por llamada es finito.
-- No supongas que una clave ausente llega como `null`; ausente significa «no está
-  en el documento».
-- No escribas el mismo DocType desde su propio `after-save` con
-  `emit-events`: usa `silent` o encola el trabajo.
+- Do not return success from a validator that does not validate: the host treats
+  it as approval.
+- Do not use `doctype-event` for long work. Enqueue a job with `jobs::enqueue` and
+  answer: the CPU budget per call is finite.
+- Do not assume an absent key arrives as `null`; absent means "it is not in the
+  document".
+- Do not write the same DocType from its own `after-save` with `emit-events`: use
+  `silent` or enqueue the work.

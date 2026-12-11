@@ -1,19 +1,18 @@
 ---
-title: ferris init y contexto
-description: El modelo bench, la estructura de un sitio y los comandos que están disponibles según dónde ejecutes la CLI.
+title: ferris init and context
+description: The bench model, the structure of a site and the commands available depending on where you run the CLI.
 ---
 
-Ferris organiza el trabajo como un **bench** de Frappe: una carpeta con una
-configuración, un catálogo de apps y un árbol de sitios. La CLI es sensible al
-directorio desde el que se ejecuta: `ferris --help` muestra lo que de verdad
-puede hacerse ahí, y un comando de otra zona falla antes de abrir ninguna base
-de datos.
+Ferris organises work as a Frappe-style **bench**: a folder with one
+configuration, an app catalogue and a sites tree. The CLI is sensitive to the
+directory it runs from: `ferris --help` shows what can really be done there, and
+a command from another zone fails before opening any database.
 
-## Inicializar el bench
+## Initialising the bench
 
-`ferris init` toma una carpeta **que ya existe** y la convierte en bench. No
-crea un proyecto de aplicación ni borra nada: si la carpeta ya tiene un
-`README`, un `.git` o un editor, se conservan.
+`ferris init` takes a folder **that already exists** and turns it into a bench.
+It does not create an application project or delete anything: if the folder
+already has a `README`, a `.git` or an editor, they are kept.
 
 ```bash
 mkdir acme && cd acme
@@ -22,96 +21,96 @@ ferris init
 
 ```text
 acme/
-├── config/ferris.toml          # una configuración para todas las apps y sitios
-├── apps/                       # catálogo de apps (`ferris new <nombre>`)
-├── logs/                       # destino para supervisor/systemd
-├── Procfile                    # web, worker y scheduler documentados
+├── config/ferris.toml          # one configuration for all apps and sites
+├── apps/                       # app catalogue (`ferris new <name>`)
+├── logs/                       # destination for supervisor/systemd
+├── Procfile                    # documented web, worker and scheduler
 └── sites/
-    └── common_site_config.json # defaults compartidos por los sitios
+    └── common_site_config.json # defaults shared by the sites
 ```
 
-No hay `env/` ni virtualenv: el binario es Rust y no necesita Python. Tampoco
-hay gestor de procesos: el `Procfile` documenta los comandos y `ferris` no los
-arranca.
+There is no `env/` or virtualenv: the binary is Rust and does not need Python.
+There is no process manager either: the `Procfile` documents the commands and
+`ferris` does not start them.
 
-`ferris init` es idempotente con la estructura, pero se niega a ejecutarse en
-una carpeta que ya es un bench: allí lo que toca es crear una app o un sitio.
+`ferris init` is idempotent with the structure, but it refuses to run in a folder
+that is already a bench: there the right move is to create an app or a site.
 
 ```bash
-ferris init /ruta/a/carpeta     # sin cambiar de directorio
-ferris --dir /ruta/a/carpeta init
+ferris init /path/to/folder     # without changing directory
+ferris --dir /path/to/folder init
 ```
 
-## Dónde estás: las cuatro zonas
+## Where you are: the four zones
 
-La zona se calcula desde el directorio actual, antes de interpretar el comando.
+The zone is computed from the current directory, before interpreting the command.
 
-| Zona | Cómo se reconoce | Qué puedes hacer |
+| Zone | How it is recognised | What you can do |
 |---|---|---|
-| **Bench** | `config/ferris.toml` + `apps/` o `sites/` | Crear apps (`new`), crear y gestionar sitios (`site`), instalar apps (`app`), construir (`build`), servir (`serve --site`, `serve --all-sites`), migrar, backup, doctor, config… |
-| **Sitio** | estás dentro de `sites/<sitio>/` (con `site_config.json`) | `serve`, `run`, `migrate`, `backup`, `restore`, `site info/enable/disable/install-app/migrate`, `shell`, `info`, `doctor`, `config`… |
-| **App** | estás dentro de `apps/<app>/` (con `Cargo.toml` o `plugin.toml`), o en un proyecto standalone | `dev`, `build`, `generate`, `shell`, `info`, `doctor`, `config` |
-| **Fuera** | no hay bench hacia arriba | `init`, `new --standalone`, `info`, `doctor`, `config` |
+| **Bench** | `config/ferris.toml` + `apps/` or `sites/` | Create apps (`new`), create and manage sites (`site`), install apps (`app`), build (`build`), serve (`serve --site`, `serve --all-sites`), migrate, backup, doctor, config… |
+| **Site** | you are inside `sites/<site>/` (with `site_config.json`) | `serve`, `run`, `migrate`, `backup`, `restore`, `site info/enable/disable/install-app/migrate`, `shell`, `info`, `doctor`, `config`… |
+| **App** | you are inside `apps/<app>/` (with `Cargo.toml` or `plugin.toml`), or in a standalone project | `dev`, `build`, `generate`, `shell`, `info`, `doctor`, `config` |
+| **Outside** | there is no bench upwards | `init`, `new --standalone`, `info`, `doctor`, `config` |
 
-Reglas que se aplican en todas las zonas:
+Rules that apply in every zone:
 
-- `ferris init` solo funciona fuera de un bench.
-- `ferris new` crea una app en `apps/<nombre>`; fuera de un bench exige
-  `--standalone` (proyecto de una sola app con su propio `config/ferris.toml`).
-- `ferris dev` en la raíz del bench necesita `--app <nombre>`; dentro de
-  `apps/<app>/` elige la app solo.
-- Los subcomandos de `ferris site` que crean o borran (`new`, `list`, `delete`)
-  son de la raíz del bench; `info`, `enable`, `disable`, `migrate`,
-  `install-app` y `uninstall-app` funcionan también dentro del sitio.
-- `ferris site use <sitio>` (y su alias `ferris use <sitio>`) fija el sitio que
-  usa un `ferris serve` sin `--site`. Es una decisión del bench, así que se
-  ejecuta desde la raíz.
+- `ferris init` only works outside a bench.
+- `ferris new` creates an app in `apps/<name>`; outside a bench it requires
+  `--standalone` (a single-app project with its own `config/ferris.toml`).
+- `ferris dev` at the bench root needs `--app <name>`; inside `apps/<app>/` it
+  picks the app by itself.
+- The `ferris site` subcommands that create or delete (`new`, `list`, `delete`)
+  belong to the bench root; `info`, `enable`, `disable`, `migrate`,
+  `install-app` and `uninstall-app` also work inside the site.
+- `ferris site use <site>` (and its alias `ferris use <site>`) sets the site a
+  `ferris serve` without `--site` uses. It is a bench decision, so it runs from
+  the root.
 
-El binario compilado sin la feature `wasm` no tiene `dev`, `build`, `app` ni
-`deploy`; tampoco aparecen en la ayuda.
+A binary compiled without the `wasm` feature does not have `dev`, `build`, `app`
+or `deploy`; they do not appear in the help either.
 
-## El sitio manda
+## The site takes over
 
-Dentro de `sites/<sitio>/` no hace falta repetir el nombre:
+Inside `sites/<site>/` you do not need to repeat the name:
 
 ```bash
 cd sites/acme
 ferris serve            # = ferris serve --site acme
-ferris migrate          # migra la base de datos de acme
-ferris backup           # copia la base y los ficheros de acme
+ferris migrate          # migrates acme's database
+ferris backup           # copies acme's database and files
 ferris site info        # = ferris site info acme
 ferris site install-app shop   # = ferris site install-app shop --site acme
 ```
 
-Los comandos que abren la base de datos aplican la configuración del sitio
-antes de hacerlo, así que `migrate`, `backup`, `restore`, `shell` y
-`role-permissions` trabajan sobre el sitio, nunca sobre la base del bench.
+Commands that open the database apply the site's configuration before doing so,
+so `migrate`, `backup`, `restore`, `shell` and `role-permissions` work on the
+site, never on the bench database.
 
-## Todo el sitio vive en su carpeta
+## The whole site lives in its folder
 
-Un sitio es un directorio autocontenido:
+A site is a self-contained directory:
 
 ```text
 sites/acme/
-├── site_config.json        # host, base de datos, apps, idiomas…
-├── apps.txt                # apps instaladas en este sitio
-├── plugins/                # una copia del mundo de cada app
-├── private/                # 0700: nada de esto se publica
-│   ├── acme                # base de datos SQLite del sitio
-│   └── files/              # adjuntos privados
-└── public/files/           # ficheros públicos del sitio
+├── site_config.json        # host, database, apps, languages…
+├── apps.txt                # apps installed in this site
+├── plugins/                # one copy of each app's world
+├── private/                # 0700: none of this is published
+│   ├── acme                # the site's SQLite database
+│   └── files/              # private attachments
+└── public/files/           # the site's public files
 ```
 
-La base SQLite de un sitio vive en `private/<nombre>`, no en la raíz del bench:
-se mueve con el sitio, queda fuera del alcance público y `ferris site delete`
-no deja un fichero huérfano. `site_config.json` guarda solo el nombre; la ruta
-se resuelve al abrir la base.
+A site's SQLite database lives in `private/<name>`, not at the bench root: it
+moves with the site, stays out of public reach and `ferris site delete` does not
+leave an orphan file behind. `site_config.json` stores only the name; the path is
+resolved when the database is opened.
 
-Un sitio creado con un layout anterior (con la base en la raíz del bench) la
-adopta automáticamente la primera vez que un comando lo abre: el fichero y sus
-`-wal`/`-shm` se mueven a `private/` una sola vez y se registra en el log.
+A site created with an older layout (with the database at the bench root) adopts
+it automatically the first time a command opens it: the file and its `-wal`/`-shm`
+move to `private/` once and the move is recorded in the log.
 
-## Ejemplo completo
+## Complete example
 
 ```bash
 mkdir acme && cd acme
@@ -131,15 +130,15 @@ ferris migrate
 ferris serve --api --web --port 8000
 ```
 
-Para servir todos los sitios a la vez, desde la raíz del bench:
+To serve all sites at once, from the bench root:
 
 ```bash
 ferris serve --all-sites
 ```
 
-## Ver también
+## See also
 
-- [ferris new](/cli/new/): el scaffold de una app y el layout standalone.
-- [Sitios](/configuracion/sites/): `site_config.json`, apps por sitio y el
-  proceso por sitio.
-- [ferris serve y run](/cli/serve-y-run/): roles, puertos y multi-sitio.
+- [ferris new](/cli/new/): the scaffold of an app and the standalone layout.
+- [Sites](/configuracion/sites/): `site_config.json`, per-site apps and the
+  process per site.
+- [ferris serve and run](/cli/serve-y-run/): roles, ports and multi-site.
