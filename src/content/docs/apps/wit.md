@@ -86,7 +86,7 @@ besides `data/`, `files/` and `secrets/`:
 ```text
 plugins/<app>/
   doctypes/*.json         one complete DoctypeMeta per file
-  fixtures/*.json         reference rows, create by default and opt-in upsert
+  fixtures/*.json         reference rows, create by default and opt-in upsert (Workflow rows go here, grouped)
   hooks.json              doc_events, scheduler and patch
   reports/*.json          Report rows
   print_formats/*.json    Print Format rows
@@ -496,7 +496,7 @@ type is not in the `.wit`, it does not exist.
 | You want to… | Read |
 |---|---|
 | declare routes, methods and UI | [descriptor](/apps/descriptor/) |
-| declare DocTypes, fixtures and hooks in files | [apps on disk](/configuracion/apps/#metadata-en-archivos) |
+| declare DocTypes, Workflow rows (as fixtures), hooks in files | [apps on disk](/configuracion/apps/#metadata-en-archivos) |
 | declare document, collection or global actions | [Actions](/apps/acciones/) |
 | know what the host grants you | [capabilities](/apps/capacidades/) |
 | react to document changes | [lifecycle](/apps/ciclo-de-vida/) |

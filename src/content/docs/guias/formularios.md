@@ -39,6 +39,11 @@ language of their own, not JavaScript: `===`, `.length`, `.includes(...)`,
 `parent.<field>` and `__islocal` are supported, and what is not supported fails
 instead of disabling the rule. See [metadata rules](/referencia/reglas/).
 
+`__islocal` is true while the document has no stored row, so an app can show a
+field only while creating a document (`depends_on = "__islocal"`) or only after
+the first save (`depends_on = "!__islocal"`). The form supplies both that fact
+and `__unsaved` (new or with unsaved changes); no JavaScript is involved.
+
 :::tip
 `ferris migrate` applies the metadata to the schema. Do not write SQL by hand to
 add a column.

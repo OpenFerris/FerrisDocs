@@ -26,7 +26,7 @@ declares:
   files/            blobs it attaches
   secrets/          secret material (never served)
   doctypes/         one DoctypeMeta JSON per file
-  fixtures/         reference rows (create by default; opt-in upsert)
+  fixtures/         reference rows (create by default; opt-in upsert; Workflow rows go here)
   hooks.json        doc_events, scheduler and patch
   reports/          Report rows
   print_formats/    Print Format rows
@@ -115,15 +115,17 @@ not exported must not be reverted because the process restarted.
 
 The rest of the durable metadata lives in the same world and is applied in
 `ferris migrate` and when `serve` starts, in a fixed order: `doctypes/`,
-`customizations/`, `fixtures/`, `reports/`, `print_formats/`, `actions/`,
-`server_scripts/`, `client_scripts/` and `hooks.json`. The bundle is parsed and
-validated **whole** before touching the database: an invalid JSON, a duplicate or
-reserved DocType, or a handler that does not exist aborts without leaving
-half-applied metadata.
+`customizations/`, `fixtures/` (including `Workflow` rows), `reports/`,
+`print_formats/`, `actions/`, `server_scripts/`, `client_scripts/` and
+`hooks.json`. The bundle is
+parsed and validated **whole** before touching the database: an invalid JSON, a
+duplicate or reserved DocType, a workflow for an unknown DocType, or a handler
+that does not exist aborts without leaving half-applied metadata.
 
 ```text
 plugins/mi-app/
   doctypes/Factura.json       { "name": "Factura", "fields": [ … ] }
+  fixtures/workflows.json     { "doctype": "Workflow", "mode": "upsert", "records": [ … ] }
   fixtures/paises.json        [{ "doctype": "Country", "name": "ES" }]
   fixtures/divisas.json       { "doctype": "Currency", "mode": "upsert", "records": […] }
   hooks.json                  { "doc_events": { … }, "scheduler": { … }, "patch": { … } }

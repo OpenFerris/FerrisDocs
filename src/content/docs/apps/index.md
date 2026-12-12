@@ -59,10 +59,10 @@ compile in your language. With it the app declares its **runtime** surface:
 | `version` | the app's version |
 
 **DocTypes are not declared here.** They live in
-`plugins/<app>/doctypes/*.json`, next to `fixtures/`, `hooks.json`, `reports/`,
-`print_formats/`, `actions/`, `server_scripts/` and `client_scripts/`. The host
-reads the world tree, validates it in full and applies it; `describe()` is
-runtime only. The details, field by field, are in
+`plugins/<app>/doctypes/*.json`, next to `fixtures/` (including `Workflow` rows),
+`hooks.json`, `reports/`, `print_formats/`, `actions/`, `server_scripts/` and
+`client_scripts/`. The host reads the world tree, validates it in full and
+applies it; `describe()` is runtime only. The details, field by field, are in
 [descriptor and describe()](/apps/descriptor/) and in
 [apps on disk](/configuracion/apps/#metadata-en-archivos).
 
@@ -85,7 +85,7 @@ plugins/
     data/
     files/
     secrets/
-    doctypes/          # durable metadata: DocTypes, fixtures, hooks, …
+    doctypes/          # durable metadata: DocTypes, Workflow rows (as fixtures), hooks, …
     hooks.json
 ```
 

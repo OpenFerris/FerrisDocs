@@ -5,7 +5,7 @@ description: WASM components in the apps/ catalogue or in plugins/, their world,
 
 A Ferris **app** is a WebAssembly component that declares its runtime surface
 —routes, methods, widgets, dashboards and capabilities— in `describe()`, and its
-durable metadata —DocTypes, fixtures, hooks, reports and scripts— in files inside
+durable metadata —DocTypes, workflows, fixtures, hooks, reports and scripts— in files inside
 its world. It implements the host's `ferris:framework@<version>` contract (see
 [The WIT contract](/apps/wit/)). The server discovers it on disk, publishes it and
 isolates it in its own directory, called the **world**.
@@ -115,7 +115,7 @@ declares metadata, the bundle of files:
 | `files/` | Blobs it attaches. |
 | `secrets/` | Sensitive material; never served over HTTP. |
 | `doctypes/` | One `DoctypeMeta` JSON per file. |
-| `fixtures/` | Reference rows, `create` by default and `upsert` opt-in per file. |
+| `fixtures/` | Reference rows, `create` by default and `upsert` opt-in per file. `Workflow` rows (the DocType) go here, in grouped form. |
 | `hooks.json` | `doc_events`, `scheduler` and `patch`. |
 | `reports/`, `print_formats/`, `actions/`, `server_scripts/`, `client_scripts/` | One row of the same-named DocType per file; `actions/` reconciles the app's `managed` rows. |
 
@@ -180,6 +180,7 @@ the world, one file per record:
 ```text
 plugins/mi-app/
   doctypes/Factura.json
+  fixtures/workflows.json
   fixtures/divisas.json
   hooks.json
   reports/ventas.json
@@ -192,15 +193,17 @@ plugins/mi-app/
 | File | Content |
 |---|---|
 | `doctypes/*.json` | The complete JSON `DoctypeMeta` accepts: `name`, `fields`, `permissions`, `is_submittable`, `is_child_table`, `is_single`, `is_virtual`, naming, indexes. |
-| `fixtures/*.json` | An array `[{ "doctype", "name", … }]` or `{ "doctype", "mode", "records": [ … ] }`; identity by `name`, `create` by default and `upsert` opt-in. |
+| `fixtures/*.json` | An array `[{ "doctype", "name", … }]` or `{ "doctype", "mode", "records": [ … ] }`; identity by `name`, `create` by default and `upsert` opt-in. `Workflow` rows must use the grouped form `{ "doctype": "Workflow", "records": [ … ] }`, because each row carries its own `doctype` (the governed DocType). |
+| `Workflow` (DocType) | Declared through `fixtures/*.json` rows of `doctype: "Workflow"`; there is no `workflows` folder. |
 | `hooks.json` | `{ "doc_events": { "<DocType>": { "<event>": ["app.mod.fn"] } }, "scheduler": { "daily": ["app.mod.fn"] }, "patch": { "<DocType>": ["app.mod.fn"] } }`. |
 | `reports/*.json` and the rest | One row of the same-named DocType (`Report`, `Print Format`, `DocType Action`, `Server Script`, `Client Script`). |
 
-The application order is fixed: `doctypes/`, `customizations/`, `fixtures/`,
-`reports/`, `print_formats/`, `actions/`, `server_scripts/`, `client_scripts/` and
-`hooks.json`. The whole bundle is parsed and validated **before** anything is
-applied; an invalid JSON, a duplicated, reserved or foreign DocType, or a
-nonexistent `server_script:` aborts and names the file and the field. Reapplying
+The application order is fixed: `doctypes/`, `customizations/`,
+`fixtures/` (including `Workflow` rows), `reports/`, `print_formats/`, `actions/`,
+`server_scripts/`, `client_scripts/` and `hooks.json`. The whole bundle is parsed and validated
+**before** anything is applied; an invalid JSON, a duplicated, reserved or foreign
+DocType, a workflow for an unknown DocType, or a nonexistent `server_script:`
+aborts and names the file and the field. Reapplying
 is idempotent and removing a file stops managing the row without deleting it; the
 exception is `actions/`, which reconciles its `managed` rows and deletes the ones
 the app no longer declares. The `scheduler` entries of `hooks.json` are registered

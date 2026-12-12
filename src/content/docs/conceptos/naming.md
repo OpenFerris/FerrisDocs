@@ -52,6 +52,29 @@ pub fn is_engine_owned(self) -> bool {
 Written as a list of exceptions on purpose: a new method is read-only by default,
 which is the safe side for an identifier.
 
+## `Field`: one identifier, not two
+
+`NamingType::Field` makes `name` equal to the value of `naming_field` **when the
+engine mints it at insert**. The field is not a second identifier next to the
+primary key; it is the source the engine copies into it. (A trusted importer may
+still supply an explicit `name`, exactly as with the other strategies that accept
+one.) Once the two coincide, Ferris keeps them in step:
+
+- The Desk does not paint a synthetic `ID` on a new form for `Field`: the source
+  field is the identifier the user fills.
+- A list hides the implicit `name` column when the naming field is already a
+  visible column, so the same value is not painted twice.
+- Once `name == naming_field`, an update that changes the field is refused with
+  a validation error; rename the document instead. `rename` moves `name` and the
+  field in the same transaction, and an amended copy (`NAME-1`) moves its field
+  with the new key.
+- A legacy row whose `name` is not the field value (for example a UUID minted
+  before the DocType declared `Field`) keeps its field as ordinary data and
+  remains editable; only the coincident pair is locked.
+- To freeze the value at the schema level as well, mark the field
+  `set_only_once`; the engine then rejects any later change even if the row is
+  not the current naming pair.
+
 ## Real priority on insert
 
 ```text
@@ -142,7 +165,9 @@ transaction is exactly what this design avoids.
 ## Template formats
 
 **`Series`** (`TASK-.#####`) understands, after a dot: a run of `#`, `YY`,
-`YYYY`, `MM` and `DD`. Everything else is literal.
+`YYYY`, `MM` and `DD`. Everything else is literal. The dot that introduces a
+token is **not** emitted: `PT-2026-0001` is `PT-.YYYY-.####`, not
+`PT-.YYYY.-.####` (the latter prints a dot after the year).
 
 **`Expression`** splits by `.` and concatenates without a separator, so the
 pattern brings its own hyphens. Each part can be: a run of `#` → the counter,

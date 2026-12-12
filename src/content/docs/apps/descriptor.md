@@ -9,7 +9,7 @@ registers, which widgets it provides and which capabilities it asks for. It is
 returned as the typed `descriptor` record; the host does not decode guest JSON for
 this.
 
-Durable metadata — DocTypes, fixtures, hooks, reports, formats, actions and
+Durable metadata — DocTypes, Workflow rows (as fixtures), hooks, reports, formats, actions and
 scripts — is not declared here: it lives in files inside the app's world
 (`plugins/<app>/`) and the host reads and applies it. `describe()` has no
 `doctype` variant and the `schema` interface does not exist.
@@ -195,7 +195,10 @@ plugins/<app>/
 
 A `doctypes/*.json` is the full JSON that `DoctypeMeta` accepts (fields,
 permissions, `is_submittable`, `is_child_table`, `is_single`, `is_virtual`,
-naming, indexes…). A `fixtures/*.json` is a flat array or
+naming, indexes…). A `Workflow` is a DocType: its rows live in
+`fixtures/*.json` in grouped form (`{ "doctype": "Workflow", "records": [ … ] }`),
+because each row carries its own `doctype` (the governed DocType). A
+`fixtures/*.json` is otherwise a flat array or
 `{ "doctype", "mode", "records" }`; `mode` is `create` (default) or `upsert`.
 `hooks.json` declares `doc_events`, `scheduler` and `patch`. The other folders are
 rows of the homonymous DocType; `actions/` additionally reconciles its `managed`

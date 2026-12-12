@@ -20,7 +20,7 @@ apps/mi-app/                 # global catalogue
 │   ├── files/
 │   ├── secrets/
 │   ├── doctypes/            # DocTypes and durable metadata
-│   ├── fixtures/
+│   ├── fixtures/            # reference rows, including Workflow rows
 │   ├── hooks.json
 │   ├── reports/
 │   ├── print_formats/

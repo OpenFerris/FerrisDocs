@@ -133,6 +133,11 @@ A trap (uncaught exception, CPU deadline exhausted) is not an `error`: it is a
 host failure and is reported as 500 without a guest message. Do not use
 exceptions to validate.
 
+A `validate` hook may read the same DocType (`data::list`) and return
+`conflict` when a natural key already exists. It sees the document but cannot
+rewrite it in flight; use `patch` if a field must be computed. A Client Script
+can improve the form, but the server hook is the rule.
+
 ## `write-disposition`: write without re-entering
 
 An app that reacts to its own DocType and writes to it would call itself.

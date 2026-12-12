@@ -187,8 +187,9 @@ The owner shortcut grants `Read`, `Write` and `Amend` on one's own document, but
 
 ## Interaction with workflows
 
-If the DocType has a registered workflow, `set_docstatus` is not enough: the
+If the DocType has a `Workflow`, `set_docstatus` is not enough: the
 workflow decides whether the action is legal for the caller's roles and the
-resulting state must declare exactly the requested `doc_status`. If the workflow
-says the transition lands in draft, it cannot be used to reach submitted. Detail
-in [Workflows](/conceptos/workflows/).
+current state must advertise the matching capability (`submit`, `cancel` or
+`amend`). The resulting state must declare exactly the requested `doc_status`.
+If the workflow says the transition lands in draft, it cannot be used to reach
+submitted. Detail in [Workflows](/conceptos/workflows).

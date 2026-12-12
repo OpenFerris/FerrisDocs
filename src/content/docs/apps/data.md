@@ -310,11 +310,11 @@ name minted in the transaction.
 
 The host's path on create (`data::write` with `kind: create` and every
 `create`/`upsert` of `data::apply`) **respects the DocType declaration** just like
-`/api/resource`: it copies `naming_type` and `naming_field` into the engine
-context. A DocType with `naming_type: field` mints the name with its
-`naming_field`'s value, not with an implicit series or a UUID. Do not pass a
-`name` to "fix it": let the engine apply the declared rule, or the explicit `name`
-will be rejected if the method does not allow it.
+`/api/resource`: it copies `naming_type`, `naming_field` and the declared
+`naming_series` into the engine context. A DocType with `naming_type: field` mints
+the name with its `naming_field`'s value, not with an implicit series or a UUID.
+Do not pass a `name` to "fix it": let the engine apply the declared rule, or the
+explicit `name` will be rejected if the method does not allow it.
 
 ### Write without a loop
 

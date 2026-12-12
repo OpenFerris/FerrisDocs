@@ -24,7 +24,7 @@ What a reload does **not** do:
 | Change | Does it need a restart? |
 |---|---|
 | the body of `handle-request`, `doctype-event` or `handle-job` | no |
-| `doctypes/`, `fixtures/`, `hooks.json`, reports and scripts of the world | not in `dev`; in `serve`, startup or `ferris migrate` |
+| `doctypes/`, `fixtures/` (including `Workflow` rows), `hooks.json`, reports and scripts of the world | not in `dev`; in `serve`, startup or `ferris migrate` |
 | methods, themes, workspaces, widgets | no |
 | declared capabilities | no (but a specific one needs `grants.toml`) |
 | a **new route** in `routes` | **yes** |
