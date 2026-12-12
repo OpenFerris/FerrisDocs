@@ -1,140 +1,139 @@
 ---
 title: Apps
-description: Componentes WASM en el catálogo apps/ o en plugins/, su mundo, las rutas que publica el host y las customizaciones.
+description: WASM components in the apps/ catalogue or in plugins/, their world, the routes the host publishes and the customizations.
 ---
 
-Una **app** de Ferris es un componente WebAssembly que declara su superficie de
-runtime —rutas, métodos, widgets, dashboards y capacidades— en `describe()`, y su
-metadata durable —DocTypes, fixtures, hooks, informes y scripts— en archivos
-dentro de su mundo. Implementa el contrato `ferris:framework@<version>` del host
-(ver [El contrato WIT](/apps/wit/)). El servidor lo descubre en disco, lo publica
-y lo aísla en su propio directorio, llamado **mundo**.
+A Ferris **app** is a WebAssembly component that declares its runtime surface
+—routes, methods, widgets, dashboards and capabilities— in `describe()`, and its
+durable metadata —DocTypes, workflows, fixtures, hooks, reports and scripts— in files inside
+its world. It implements the host's `ferris:framework@<version>` contract (see
+[The WIT contract](/apps/wit/)). The server discovers it on disk, publishes it and
+isolates it in its own directory, called the **world**.
 
 ```toml
 [apps]
-wasm_dir = "apps"        # bench; un --standalone usa "plugins"
+wasm_dir = "apps"        # bench; a --standalone uses "plugins"
 enabled = []
 ```
 
-| Clave | Por defecto | Qué hace |
+| Key | Default | What it does |
 |---|---|---|
-| `wasm_dir` | `"./plugins"` | Directorio del que se leen los componentes. El scaffold de bench escribe `"apps"`. |
-| `enabled` | `[]` | Lista blanca de apps; vacío significa "todas las del directorio". |
-| `plugin_tls_port` | sin definir | Puerto para rutas `tls-server` de una app. |
-| `plugin_tls_ports` | `{}` | Puerto por app, con prioridad sobre el anterior. |
+| `wasm_dir` | `"./plugins"` | Directory the components are read from. The bench scaffold writes `"apps"`. |
+| `enabled` | `[]` | App allowlist; empty means "all in the directory". |
+| `plugin_tls_port` | undefined | Port for an app's `tls-server` routes. |
+| `plugin_tls_ports` | `{}` | Port per app, taking priority over the previous one. |
 
-Una app listada en `enabled` sin componente es un **error de arranque**. Una app
-que el operador pidió y desaparece en silencio es peor que un servidor que se
-niega a levantar.
+An app listed in `enabled` without a component is a **boot error**. An app the
+operator asked for and that disappears silently is worse than a server that
+refuses to start.
 
-`wasm_dir` relativo se resuelve contra la raíz del bench (o contra el directorio
-de la app en un `--standalone`). `FERRIS_PLUGINS_DIR` puede mover los mundos
-fuera del proyecto; el directorio de componentes sigue siendo `wasm_dir`.
+A relative `wasm_dir` is resolved against the bench root (or against the app
+directory in a `--standalone`). `FERRIS_PLUGINS_DIR` can move the worlds outside
+the project; the components directory is still `wasm_dir`.
 
-## Dos catálogos, dos layouts
+## Two catalogues, two layouts
 
-El **catálogo global** de un bench es `apps/`; cada subdirectorio es un paquete
-listo para instalar en un sitio:
+A bench's **global catalogue** is `apps/`; each subdirectory is a package ready to
+install into a site:
 
 ```text
 apps/
 └── facturacion/
-    ├── facturacion.wasm    # el componente
+    ├── facturacion.wasm    # the component
     ├── plugin.toml         # name + version + [config] (+ service_roles)
-    ├── world/              # plantilla: customizations, data, files, secrets y metadata
+    ├── world/              # template: customizations, data, files, secrets and metadata
     └── assets/
 ```
 
-El layout **plano** sigue funcionando, y es el de un `--standalone`:
+The **flat** layout still works, and it is the one of a `--standalone`:
 
 ```text
 plugins/
-├── facturacion.wasm          # layout plano: gana si existen los dos
+├── facturacion.wasm          # flat layout: wins if both exist
 └── facturacion/
-    ├── facturacion.wasm      # componente dentro de su mundo
+    ├── facturacion.wasm      # component inside its world
     ├── customizations/
     ├── data/
     ├── files/
     └── secrets/
 ```
 
-- `plugins/<app>.wasm` es lo que escribe `ferris build` y tiene prioridad. Una
-  copia dentro del mundo nunca eclipsa un componente recién compilado.
-- `plugins/<app>/<app>.wasm` permite publicar el mundo completo como una unidad.
-- Nada más profundo se escanea: `customizations/`, `files/` o `secrets/` no se
-  confunden con apps.
+- `plugins/<app>.wasm` is what `ferris build` writes and it takes priority. A copy
+  inside the world never shadows a freshly built component.
+- `plugins/<app>/<app>.wasm` lets you publish the whole world as a unit.
+- Nothing deeper is scanned: `customizations/`, `files/` or `secrets/` are not
+  mistaken for apps.
 
-Con `wasm_dir = "apps"`, el descubrimiento encuentra
-`apps/<app>/<app>.wasm`: el paquete de catálogo. La app se publica en el host
-igual que en el layout plano, pero además puede copiarse a un sitio con su
-versión fijada. Ver [Sitios](/configuracion/sites/).
+With `wasm_dir = "apps"`, discovery finds `apps/<app>/<app>.wasm`: the catalogue
+package. The app is published in the host just like in the flat layout, but it can
+also be copied into a site with its version pinned. See
+[Sites](/configuracion/sites/).
 
 ```bash
 ferris build --app billing             # apps/billing/billing.wasm + plugin.toml + world/
-ferris app install ruta/al/paquete     # publica en el catálogo global
+ferris app install path/to/package     # publishes into the global catalogue
 ferris site install-app billing --site acme
-ferris app list                        # qué hay en el catálogo y en qué sitios
+ferris app list                        # what the catalogue holds and in which sites
 ```
 
-El nombre debe ser un identificador de crate: letras ASCII, dígitos, `-` y `_`,
-hasta 64 caracteres. Un nombre con `/`, `.` o `..` se rechaza antes de convertirse
-en componente de ruta.
+The name must be a crate identifier: ASCII letters, digits, `-` and `_`, up to 64
+characters. A name with `/`, `.` or `..` is rejected before it becomes a route
+component.
 
-## El target del componente
+## The component target
 
-`ferris new` escribe `target = "wasm32-wasip3"` en `.cargo/config.toml` y fija
-los targets `wasm32-wasip3` y `wasm32-wasip2` en `rust-toolchain.toml`. La app
-declara así su target: `ferris build` y `ferris dev` lo respetan y no mueven una
-app existente.
+`ferris new` writes `target = "wasm32-wasip3"` in `.cargo/config.toml` and pins
+the `wasm32-wasip3` and `wasm32-wasip2` targets in `rust-toolchain.toml`. The app
+thus declares its target: `ferris build` and `ferris dev` respect it and do not
+move an existing app.
 
-- una app creada antes de `0.4.0` que declara `wasm32-wasip2` sigue compilando
-  ahí; el host enlaza las superficies de preview 2 y preview 3 a la vez. Para
-  cargarla en un host `0.4.0` hay que recompilarla contra el contrato `0.4.0`
-  (WIT nuevo, exports e imports `async` y cuerpos `stream<u8>`): el target no
-  cambia, el contrato sí;
-- sin declaración, el CLI usa un único target de componente del
-  `rust-toolchain.toml`, después un artefacto que ya exista en `target/`, y por
-  último `wasm32-wasip3`;
-- el scaffold fija `[profile.dev] opt-level = 1`, para que el perfil de
-  desarrollo compile el componente con una optimización mínima.
+- an app created before `0.4.0` that declares `wasm32-wasip2` still builds there;
+  the host links the preview 2 and preview 3 surfaces at the same time. To load it
+  into a `0.4.5` host it has to be rebuilt against the `0.4.5` contract (new WIT,
+  `async` exports and imports and `stream<u8>` bodies): the target does not
+  change, the contract does;
+- without a declaration, the CLI uses a single component target from
+  `rust-toolchain.toml`, then an artifact that already exists in `target/`, and
+  finally `wasm32-wasip3`;
+- the scaffold sets `[profile.dev] opt-level = 1`, so the development profile
+  compiles the component with minimal optimisation.
 
-La superficie p3 de `wasmtime-wasi` 49 es experimental e incompleta. En el
-contrato `0.4.0` los nueve exports y las 62 funciones importadas son `async
-func`; los cuerpos de `request`/`response` son `stream<u8>` y el HTTP saliente
-sigue en `list<u8>`. El detalle está en
-[asincronía e hilos](/apps/async-y-hilos/).
+The p3 surface of `wasmtime-wasi` 49 is experimental and incomplete. In the
+`0.4.5` contract the nine exports and the 62 imported functions are `async func`;
+the bodies of `request`/`response` are `stream<u8>` and outbound HTTP stays at
+`list<u8>`. The detail is in [asynchrony and threads](/apps/async-y-hilos/).
 
-## El mundo
+## The world
 
-Cada app habilitada posee `<wasm_dir>/<app>/` con cuatro subdirectorios base y,
-si declara metadata, el bundle de archivos:
+Each enabled app owns `<wasm_dir>/<app>/` with four base subdirectories and, if it
+declares metadata, the bundle of files:
 
-| Directorio | Contenido |
+| Directory | Content |
 |---|---|
-| `customizations/` | Custom Fields y Property Setters exportados, un JSON por DocType. |
-| `data/` | Datos propios de la app. |
-| `files/` | Blobs que adjunta. |
-| `secrets/` | Material sensible; nunca se sirve por HTTP. |
-| `doctypes/` | Un `DoctypeMeta` JSON por archivo. |
-| `fixtures/` | Filas de referencia, `create` por defecto y `upsert` opt-in por archivo. |
-| `hooks.json` | `doc_events`, `scheduler` y `patch`. |
-| `reports/`, `print_formats/`, `actions/`, `server_scripts/`, `client_scripts/` | Una fila del DocType homónimo por archivo; `actions/` reconcilia las filas `managed` de la app. |
+| `customizations/` | Exported Custom Fields and Property Setters, one JSON per DocType. |
+| `data/` | The app's own data. |
+| `files/` | Blobs it attaches. |
+| `secrets/` | Sensitive material; never served over HTTP. |
+| `doctypes/` | One `DoctypeMeta` JSON per file. |
+| `fixtures/` | Reference rows, `create` by default and `upsert` opt-in per file. `Workflow` rows (the DocType) go here, in grouped form. |
+| `hooks.json` | `doc_events`, `scheduler` and `patch`. |
+| `reports/`, `print_formats/`, `actions/`, `server_scripts/`, `client_scripts/` | One row of the same-named DocType per file; `actions/` reconciles the app's `managed` rows. |
 
-En un bench el mundo es `apps/<app>/`; en un sitio instalado,
-`sites/<site>/plugins/<app>/`; en un `--standalone`, `plugins/<app>/`. El CLI
-crea las cuatro carpetas al arrancar `serve`, `run` y `dev`. El guest la ve
-montada, lectura/escritura, en `/world` (rutas absolutas: WASI no tiene un
-directorio de trabajo global).
+In a bench the world is `apps/<app>/`; in an installed site,
+`sites/<site>/plugins/<app>/`; in a `--standalone`, `plugins/<app>/`. The CLI
+creates the four folders when `serve`, `run` and `dev` start. The guest sees it
+mounted, read/write, at `/world` (absolute paths: WASI has no global working
+directory).
 
-El montaje **es** el sandbox: wasmtime rechaza `..`, rutas que salen de la raíz y
-un root que sea un symlink. El montaje es por instancia, así que una app no ve el
-mundo de otra. La capacidad `filesystem` es primordial y se decide al instanciar,
-antes de que `describe()` pueda declarar nada.
+The mount **is** the sandbox: wasmtime rejects `..`, paths that leave the root and
+a root that is a symlink. The mount is per instance, so an app does not see
+another's world. The `filesystem` capability is primordial and is decided at
+instantiation, before `describe()` can declare anything.
 
-## Customizaciones
+## Customizations
 
-El editor del Desk escribe las mismas propiedades que la API. El payload que se
-exporta tiene esta forma:
+The Desk editor writes the same properties as the API. The payload that is
+exported has this shape:
 
 ```json
 {
@@ -149,39 +148,39 @@ exporta tiene esta forma:
 ```
 
 ```bash
-# Exporta el estado actual del DocType al mundo de la app
+# Exports the current state of the DocType to the app's world
 curl -X POST http://localhost:8000/api/customization/Invoice/export \
   -H 'Content-Type: application/json' \
   -b cookies.txt \
   -d '{"app": "facturacion"}'
 ```
 
-La ruta escribe `<mundo>/customizations/<doctype>.json`. El nombre del fichero se
-sanea, por eso el JSON lleva el `doctype` explícito: el stem no se puede
-revertir.
+The route writes `<world>/customizations/<doctype>.json`. The file name is
+sanitised, which is why the JSON carries the explicit `doctype`: the stem cannot
+be reversed.
 
-`ferris migrate` lee `customizations/*.json` de cada mundo habilitado y hace
-upsert en `tab_custom_field` / `tab_property_setter`. Es el modelo de fixtures de
-Frappe: la app es dueña del payload y la base de datos es una proyección. En un
-bench, `ferris build` copia esos JSON a `apps/<app>/world/customizations/` para
-que viajen en el paquete; un sitio los recibe al instalarlo.
+`ferris migrate` reads `customizations/*.json` from each enabled world and upserts
+into `tab_custom_field` / `tab_property_setter`. It is Frappe's fixtures model: the
+app owns the payload and the database is a projection. In a bench, `ferris build`
+copies those JSON files into `apps/<app>/world/customizations/` so they travel in
+the package; a site receives them when it is installed.
 
 :::note
-La importación de `customizations/` ocurre en **migrate**, no en cada arranque.
-Una edición hecha en el Desk después del último export no se revierte al
-reiniciar. Los upserts son idempotentes: ejecutar `ferris migrate` dos veces no
-duplica nada. Borrar un campo del JSON **no** borra la fila; eso es una acción
-explícita del Desk.
+The import of `customizations/` happens in **migrate**, not on every boot. An edit
+made in the Desk after the last export is not reverted on restart. The upserts are
+idempotent: running `ferris migrate` twice duplicates nothing. Deleting a field
+from the JSON does **not** delete the row; that is an explicit action in the Desk.
 :::
 
-## Metadata en archivos
+## Metadata in files {#metadata-en-archivos}
 
-`describe()` es runtime: no declara DocTypes. La metadata durable vive en el
-mundo, un archivo por registro:
+`describe()` is runtime: it does not declare DocTypes. Durable metadata lives in
+the world, one file per record:
 
 ```text
 plugins/mi-app/
   doctypes/Factura.json
+  fixtures/workflows.json
   fixtures/divisas.json
   hooks.json
   reports/ventas.json
@@ -191,35 +190,37 @@ plugins/mi-app/
   client_scripts/aviso.json
 ```
 
-| Archivo | Contenido |
+| File | Content |
 |---|---|
-| `doctypes/*.json` | El JSON completo que acepta `DoctypeMeta`: `name`, `fields`, `permissions`, `is_submittable`, `is_child_table`, `is_single`, `is_virtual`, naming, índices. |
-| `fixtures/*.json` | Un array `[{ "doctype", "name", … }]` o `{ "doctype", "mode", "records": [ … ] }`; identidad por `name`, `create` por defecto y `upsert` opt-in. |
+| `doctypes/*.json` | The complete JSON `DoctypeMeta` accepts: `name`, `fields`, `permissions`, `is_submittable`, `is_child_table`, `is_single`, `is_virtual`, naming, indexes. |
+| `fixtures/*.json` | An array `[{ "doctype", "name", … }]` or `{ "doctype", "mode", "records": [ … ] }`; identity by `name`, `create` by default and `upsert` opt-in. `Workflow` rows must use the grouped form `{ "doctype": "Workflow", "records": [ … ] }`, because each row carries its own `doctype` (the governed DocType). |
+| `Workflow` (DocType) | Declared through `fixtures/*.json` rows of `doctype: "Workflow"`; there is no `workflows` folder. |
 | `hooks.json` | `{ "doc_events": { "<DocType>": { "<event>": ["app.mod.fn"] } }, "scheduler": { "daily": ["app.mod.fn"] }, "patch": { "<DocType>": ["app.mod.fn"] } }`. |
-| `reports/*.json` y el resto | Una fila del DocType homónimo (`Report`, `Print Format`, `DocType Action`, `Server Script`, `Client Script`). |
+| `reports/*.json` and the rest | One row of the same-named DocType (`Report`, `Print Format`, `DocType Action`, `Server Script`, `Client Script`). |
 
-El orden de aplicación es fijo: `doctypes/`, `customizations/`, `fixtures/`,
-`reports/`, `print_formats/`, `actions/`, `server_scripts/`, `client_scripts/` y
-`hooks.json`. El bundle completo se parsea y valida **antes** de aplicar nada; un
-JSON inválido, un DocType duplicado, reservado o de otra app, o un
-`server_script:` inexistente aborta y nombra el archivo y el campo. Reaplicar es
-idempotente y quitar un archivo deja de gestionar la fila sin borrarla; la
-excepción es `actions/`, que reconcilia sus filas `managed` y borra las que la
-app ya no declara. Las entradas `scheduler` de `hooks.json` se registran como
-filas de `schedules` con un id determinista por `(app, handler, cadencia)`;
-quitarlas del archivo las poda.
+The application order is fixed: `doctypes/`, `customizations/`,
+`fixtures/` (including `Workflow` rows), `reports/`, `print_formats/`, `actions/`,
+`server_scripts/`, `client_scripts/` and `hooks.json`. The whole bundle is parsed and validated
+**before** anything is applied; an invalid JSON, a duplicated, reserved or foreign
+DocType, a workflow for an unknown DocType, or a nonexistent `server_script:`
+aborts and names the file and the field. Reapplying
+is idempotent and removing a file stops managing the row without deleting it; the
+exception is `actions/`, which reconciles its `managed` rows and deletes the ones
+the app no longer declares. The `scheduler` entries of `hooks.json` are registered
+as `schedules` rows with a deterministic id per `(app, handler, cadence)`;
+removing them from the file prunes them.
 
-`ferris app install` **valida** el bundle del paquete; `ferris site install-app`
-y `ferris migrate` lo aplican, `serve` lo aplica al arrancar (y falla si no
-valida) y `ferris dev` lo reaplica en cada recarga. Los
-handlers de `hooks.json` se cablean después de publicar el componente, porque el
-host necesita el descriptor para distinguir un método real de una errata. El
-detalle está en [ciclo de vida](/apps/ciclo-de-vida/#hooks-de-documento).
+`ferris app install` **validates** the package bundle; `ferris site install-app`
+and `ferris migrate` apply it, `serve` applies it at boot (and fails if it does not
+validate) and `ferris dev` reapplies it on every reload. The `hooks.json` handlers
+are wired after the component is published, because the host needs the descriptor
+to distinguish a real method from a typo. The detail is in
+[lifecycle](/apps/ciclo-de-vida/#hooks-de-documento).
 
-### Fixtures: `create` por defecto
+### Fixtures: `create` by default {#fixtures-create-por-defecto}
 
-Un fixture es una fila de referencia; su identidad es `name`. En la forma
-agrupada, el archivo declara qué hacer con una fila que ya existe:
+A fixture is a reference row; its identity is `name`. In the grouped form, the
+file declares what to do with a row that already exists:
 
 ```json
 {
@@ -231,51 +232,50 @@ agrupada, el archivo declara qué hacer con una fila que ya existe:
 }
 ```
 
-| `mode` | Si la fila existe |
+| `mode` | If the row exists |
 |---|---|
-| `create` (default) | No la toca. Es lo que impide que `serve` pise un dato vivo al reaplicar el bundle. |
-| `upsert` | La actualiza solo cuando el fichero difiere; es el opt-in para divisas, unidades y estados. |
+| `create` (default) | Leaves it alone. It is what keeps `serve` from overwriting live data when it reapplies the bundle. |
+| `upsert` | Updates it only when the file differs; it is the opt-in for currencies, units and statuses. |
 
-La forma plana (`[{ "doctype", "name", … }]`) no tiene cabecera donde declarar
-`mode`, así que siempre crea. Un valor distinto de `create`/`upsert` aborta la
-carga nombrando el archivo. Los campos de sistema se ignoran: los pone el motor.
+The flat form (`[{ "doctype", "name", … }]`) has no header where `mode` can be
+declared, so it always creates. A value other than `create`/`upsert` aborts the
+load naming the file. System fields are ignored: the engine sets them.
 
-## Rutas y métodos
+## Routes and methods
 
-Con la feature `wasm`, el servidor publica:
+With the `wasm` feature, the server publishes:
 
-| Ruta | Función | ¿Producción? |
+| Route | Function | Production? |
 |---|---|---|
-| Rutas declaradas (`path`) | `handle-request` con el `route-id` de la ruta. | Sí. |
-| `/plugins/{app}` | Descriptor proyectado de la app. | Sí. |
-| `/plugins/{app}/asset/{*path}` | Assets estáticos, same-origin. | Sí. |
-| `/plugins/{app}/widget/{widget}` | HTML de un widget renderizado por el guest. | Sí. |
-| `/api/plugins/{app}/{*rest}` | Superficie de API declarada por la app. | Sí. |
-| `/plugins/{app}/{*rest}` | Reenvío directo al guest. | **Solo en `ferris dev`.** |
-| `/api/method/{method}` | Método del registro; una app puede sustituir uno base. | Sí. |
+| Declared routes (`path`) | `handle-request` with the route's `route-id`. | Yes. |
+| `/plugins/{app}` | Projected descriptor of the app. | Yes. |
+| `/plugins/{app}/asset/{*path}` | Static assets, same-origin. | Yes. |
+| `/plugins/{app}/widget/{widget}` | HTML of a widget rendered by the guest. | Yes. |
+| `/api/plugins/{app}/{*rest}` | API surface declared by the app. | Yes. |
+| `/plugins/{app}/{*rest}` | Direct forward to the guest. | **Only in `ferris dev`.** |
+| `/api/method/{method}` | Method from the registry; an app can replace a base one. | Yes. |
 
-Las rutas que declara `describe()` se montan en la **raíz** del router y cada una
-lleva su método, su `auth` y su límite de cuerpo. `/` se rechaza: reclamaría todo
-el namespace. El scaffold declara `/apps/<app>` y un stream `/ws`.
-`/plugins/<app>/*` es una superficie de desarrollo con sesión opcional: en
-producción expondría el guest sin la política por ruta que sí aplican las rutas
-declaradas y `/api/plugins`, así que `serve` responde `404` ahí. La entrada de
-producción es la ruta declarada (por ejemplo `/apps/<app>`) o
+The routes `describe()` declares are mounted at the **root** of the router and
+each one carries its method, its `auth` and its body limit. `/` is rejected: it
+would claim the whole namespace. The scaffold declares `/apps/<app>` and a `/ws`
+stream. `/plugins/<app>/*` is a development surface with optional session: in
+production it would expose the guest without the per-route policy that the declared
+routes and `/api/plugins` do apply, so `serve` responds `404` there. The production
+entry point is the declared route (for example `/apps/<app>`) or
 `/api/plugins/<app>/*`.
 
-El detalle de autorización, prefijos reservados y `%stream` está en
-[Mundo, rutas y métodos](/apps/mundo-y-rutas/).
+The detail of authorization, reserved prefixes and `%stream` is in
+[World, routes and methods](/apps/mundo-y-rutas/).
 
-Las capacidades específicas (egress que amplía un límite, TLS, streams, PKI y
-`overrides`) se **piden** al declararlas en `describe()` y el operador las
-**aprueba** en `grants.toml` con `ferris app install --grant <capacidad>` o
-`--yes`; el host rechaza la llamada si falta cualquiera de las dos. Las
-primordiales no necesitan aprobación. Ver
-[firma y grants](/guias/firma-de-apps/).
+Specific capabilities (egress extending a limit, TLS, streams, PKI and
+`overrides`) are **requested** by declaring them in `describe()` and the operator
+**approves** them in `grants.toml` with `ferris app install --grant <capability>`
+or `--yes`; the host rejects the call if either is missing. Primordial ones need no
+approval. See [signing and grants](/guias/firma-de-apps/).
 
 ```toml
-# Dos apps con rutas TLS necesitan un puerto cada una:
-# un puerto no puede llevar dos certificados.
+# Two apps with TLS routes need one port each:
+# a port cannot carry two certificates.
 [apps]
 enabled = ["portal", "kiosco"]
 plugin_tls_port = 8443
@@ -284,126 +284,122 @@ plugin_tls_port = 8443
 kiosco = 8444
 ```
 
-## Pool de instancias
+## Instance pool
 
-El runtime **no expone el tamaño del pool**: no hay `[wasm] instances_per_app`
-ni `[wasm.app_instances]`. El store del host **no conserva instancias en reposo**: una app solo-metadata se
-proyecta y se libera; una app con handlers ejecuta en `ferris-appd` y el host
-suelta también su copia de metadata/UI en cuanto arranca el worker. La única
-excepción son los DocTypes/campos virtuales, que necesitan un proveedor vivo.
-El suelo automático de dos instancias para `doc_events` ya no se aplica, porque
-esos eventos los ejecuta el worker. Para más concurrencia se escala el proceso
-con réplicas, que siguen necesitando sesiones compartidas y un único
-scheduler. `site_config.json` ignora un
-`plugins.<app>.instances` heredado.
+The runtime **does not expose the pool size**: there is no
+`[wasm] instances_per_app` or `[wasm.app_instances]`. The host store **keeps no
+idle instances**: a metadata-only app is projected and released; an app with
+handlers runs in `ferris-appd` and the host also releases its metadata/UI copy as
+soon as the worker starts. The only exception is virtual DocTypes/fields, which
+need a live provider. The automatic floor of two instances for `doc_events` no
+longer applies, because those events are run by the worker. For more concurrency
+the process is scaled with replicas, which still need shared sessions and a single
+scheduler. `site_config.json` ignores an inherited
+`plugins.<app>.instances`.
 
-## Aislamiento por proceso (automático)
+## Process isolation (automatic)
 
-El host decide si una app necesita su propio proceso POSIX. **No hay que
-configurarlo**:
+The host decides whether an app needs its own POSIX process. **There is nothing to
+configure**:
 
-- Una app que declara **handlers** — rutas, métodos, widgets, dashboards,
-  website, un listener TLS, o `hooks.json`/DocTypes virtuales en su mundo —
-  corre en `ferris-appd`. Los `assets/*` declarados son ficheros estáticos y no
-  arrancan un worker; solo un asset dinámico servido por `ui-asset` lo necesita.
-- Una app que solo declara **metadata o fixtures** — temas, carpetas,
-  workspaces, form views, config, locales, DocTypes normales, fixtures, informes,
-  print formats — se proyecta desde `describe()` y se libera: no arranca
-  `ferris-appd` y no conserva una instancia viva.
+- An app that declares **handlers** — routes, methods, widgets, dashboards,
+  website, a TLS listener, or `hooks.json`/virtual DocTypes in its world — runs in
+  `ferris-appd`. The declared `assets/*` are static files and do not start a
+  worker; only a dynamic asset served by `ui-asset` needs one.
+- An app that declares only **metadata or fixtures** — themes, folders,
+  workspaces, form views, config, locales, normal DocTypes, fixtures, reports,
+  print formats — is projected from `describe()` and released: it does not start
+  `ferris-appd` and keeps no live instance.
 
-El host conserva la base de datos, la red y los permisos: el worker carga el
-componente y atiende `describe`/`handle-request`, pero cada import (`data`,
-`http`, `config`, `cache`, `schema`, `scheduler`, `process`, `pki`, …) viaja por
-un socket Unix al `RealHostApi` del host con el usuario del request. El servidor
-registra los métodos en `/api/method/<name>` y monta las rutas declaradas con su
-auth (`none`/`session`/`capability`), reutilizando las capas de sesión, CSRF e
-identidad.
+The host keeps the database, the network and the permissions: the worker loads the
+component and serves `describe`/`handle-request`, but every import (`data`, `http`,
+`config`, `cache`, `schema`, `scheduler`, `process`, `pki`, …) travels over a Unix
+socket to the host's `RealHostApi` with the request's user. The server registers
+the methods at `/api/method/<name>` and mounts the declared routes with their auth
+(`none`/`session`/`capability`), reusing the session, CSRF and identity layers.
 
-`[wasm.apps.<app>]` ya no selecciona el modo; solo afina el supervisor de las
-apps que el host detecta como handler:
+`[wasm.apps.<app>]` no longer selects the mode; it only fine-tunes the supervisor
+of the apps the host detects as handlers:
 
 ```toml
 [wasm.apps.facturacion]
-# opcionales: nice, call_timeout_ms, cgroup_root
+# optional: nice, call_timeout_ms, cgroup_root
 ```
 
-- `nice` baja la prioridad del worker; el host conserva la suya.
-- `call_timeout_ms` es el watchdog de liveness: una llamada que no contesta
-  mata y reinicia solo esa app.
-- `cgroup_root` crea un cgroup v2 por app (`cpu.weight`, `memory.max`, …).
+- `nice` lowers the worker's priority; the host keeps its own.
+- `call_timeout_ms` is the liveness watchdog: a call that does not answer kills
+  and restarts that app only.
+- `cgroup_root` creates a cgroup v2 per app (`cpu.weight`, `memory.max`, …).
 
-### Autorización y supervisor
+### Authorization and supervisor
 
-El worker recibe el usuario del request y llama al `RealHostApi` del host por
-RPC; sus DocTypes y metadatos se aplican a la base del host al arrancar. Las
-rutas declaradas se montan con su auth (`none`/`session`/`capability`) y las
-capas de sesión, CSRF e identidad son las del host, no las del worker. El
-supervisor es `ferris-appd`, resuelto junto al binario actual o por
-`FERRIS_APPD_BIN`; arranca un proceso por app con cola FIFO y reinicia solo
-esa app si falla o se cuelga.
+The worker receives the request's user and calls the host's `RealHostApi` over RPC;
+its DocTypes and metadata are applied to the host database at boot. The declared
+routes are mounted with their auth (`none`/`session`/`capability`) and the session,
+CSRF and identity layers are the host's, not the worker's. The supervisor is
+`ferris-appd`, resolved next to the current binary or through `FERRIS_APPD_BIN`; it
+starts one process per app with a FIFO queue and restarts only that app if it fails
+or hangs.
 
-### Límites y superficies fuera de esta fase
+### Limits and surfaces outside this phase
 
-Las rutas `%stream` **WebSocket** de proceso están cubiertas: el host abre el
-stream, reenvía chunks a `handle-stream` y cierra con `handle-stream-event`; los
-datagramas también se tunelan. Los conectores salientes
-(`streams.connect/listen/send/close`, `udp_*`, `raw_*`, `dns_*`) se reenvían por
-RPC al `RealHostApi` del host, y el transporte del host entrega los chunks al
-worker de la app.
+The process **WebSocket** `%stream` routes are covered: the host opens the stream,
+forwards chunks to `handle-stream` and closes with `handle-stream-event`; datagrams
+are tunnelled too. The outbound connectors (`streams.connect/listen/send/close`,
+`udp_*`, `raw_*`, `dns_*`) are forwarded by RPC to the host's `RealHostApi`, and the
+host transport delivers the chunks to the app's worker.
 
-La UI de una app de proceso no viaja por la copia del host: `ui-asset`,
-`ui-widget` y `handle-job` se piden por RPC al worker. Los `assets/*` que son
-ficheros se sirven estáticamente; los embebidos/dinámicos los devuelve el
+An app's UI in process mode does not travel through the host's copy: `ui-asset`,
+`ui-widget` and `handle-job` are requested from the worker over RPC. The `assets/*`
+that are files are served statically; embedded/dynamic ones are returned by the
 worker.
 
-Los hooks de proceso se instalan para los `DocType` que la app registra en su
-módulo. Una escritura `EmitEvents` hecha **por la propia app** no reentrega sus
-eventos de documento al worker: el worker está dentro de la llamada y el host
-omite el evento reentrante con un aviso, en vez de encolarlo detrás y bloquear
-ambos lados. Las escrituras que origina el host (Desk, API, otro worker) sí
-llegan al worker. La metadata/UI declarada (temas, workspaces, config) se proyecta antes de
-soltar la instancia; los assets, widgets y jobs se piden al worker por RPC.
+Process hooks are installed for the `DocType`s the app registers in its module. An
+`EmitEvents` write made **by the app itself** does not redeliver its document
+events to the worker: the worker is inside the call and the host skips the
+reentrant event with a warning, instead of queueing it behind and blocking both
+sides. Writes originated by the host (Desk, API, another worker) do reach the
+worker. The declared metadata/UI (themes, workspaces, config) is projected before
+releasing the instance; assets, widgets and jobs are requested from the worker over
+RPC.
 
-`ferris dev` arranca la app de proceso en su worker y mantiene el store solo
-como metadata/UI. Al cambiar el componente, el watcher reconstruye, recarga la
-metadata/UI y arranca un worker nuevo, sustituyendo la cola de la app sin
-reiniciar el host. Los métodos o rutas que solo declare el componente nuevo
-siguen necesitando un reinicio de `ferris dev`, porque la tabla del router se
-construye una vez al arrancar.
+`ferris dev` starts the process app in its worker and keeps the store only as
+metadata/UI. When the component changes, the watcher rebuilds, reloads the
+metadata/UI and starts a new worker, replacing the app's queue without restarting
+the host. Methods or routes declared only by the new component still need a
+`ferris dev` restart, because the router table is built once at boot.
 
-### Requisitos operativos
+### Operational requirements
 
-- `ferris-appd` debe resolverse (junto al ejecutable actual o mediante
-  `FERRIS_APPD_BIN`); si no, el arranque falla cuando hay apps con handlers.
-  `make build` compila ambos binarios.
-- `cgroup_root` debe existir y ser escribible; si no, se desactivan los
-  cgroups (aviso).
-- `ferris dev`, `ferris run` y `ferris serve` arrancan las apps con handlers en
-  su worker; no hay que cambiar de comando para desarrollo.
-- `ferris doctor` reporta estos requisitos junto al resto de checks.
+- `ferris-appd` must resolve (next to the current executable or through
+  `FERRIS_APPD_BIN`); otherwise the boot fails when there are apps with handlers.
+  `make build` compiles both binaries.
+- `cgroup_root` must exist and be writable; otherwise cgroups are disabled
+  (warning).
+- `ferris dev`, `ferris run` and `ferris serve` start apps with handlers in their
+  worker; there is no command change needed for development.
+- `ferris doctor` reports these requirements along with the rest of the checks.
 
-## Arranque y diagnóstico
+## Boot and diagnosis
 
-El orden importa: el CLI construye el `PluginStore` **antes** de `Server::run`,
-porque `build_router` monta `/plugins` y registra un handler por método
-declarado. Un store creado después no publicaría nada hasta el siguiente
-reinicio. El reloj de épocas de wasmtime se arranca antes de ejecutar
-`describe()`, para que incluso el trabajo de boot esté limitado.
+Order matters: the CLI builds the `PluginStore` **before** `Server::run`, because
+`build_router` mounts `/plugins` and registers one handler per declared method. A
+store created later would publish nothing until the next restart. The wasmtime
+epoch clock starts before `describe()` runs, so that even boot work is bounded.
 
 ```bash
 ferris serve
-ferris doctor      # layout, config, WIT y target wasm
+ferris doctor      # layout, config, WIT and wasm target
 ferris info
 ```
 
-`doctor` comprueba, dentro de una app, que `wit/ferris.wit` declara la versión del
-host, que hay un target WASM instalado (`wasm32-wasip3`, `wasm32-wasip2`,
-`wasm32-wasip1` o `wasm32-unknown-unknown`) y acepta tanto el layout de bench
-(`apps/` + `sites/`) como el de app (`src/` + `wit/`). Si un componente no
-aparece:
+`doctor` checks, inside an app, that `wit/ferris.wit` declares the host version,
+that a WASM target is installed (`wasm32-wasip3`, `wasm32-wasip2`, `wasm32-wasip1`
+or `wasm32-unknown-unknown`) and accepts both the bench layout (`apps/` + `sites/`)
+and the app layout (`src/` + `wit/`). If a component does not show up:
 
-1. comprueba que el fichero está en `wasm_dir` y termina en `.wasm`;
-2. comprueba `[apps] enabled` (una entrada sin fichero falla al arrancar);
-3. ejecuta `ferris build` y vuelve a mirar el nombre del paquete, no el del
-   binario;
-4. revisa el log de `plugin_boot`: nombra el directorio y la app que no encontró.
+1. check that the file is in `wasm_dir` and ends in `.wasm`;
+2. check `[apps] enabled` (an entry without a file fails at boot);
+3. run `ferris build` and look again at the package name, not the binary's;
+4. review the `plugin_boot` log: it names the directory and the app it did not
+   find.

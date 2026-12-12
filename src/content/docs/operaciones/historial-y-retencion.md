@@ -1,23 +1,22 @@
 ---
-title: Historial, retención y anclaje de versiones
-description: Cómo se registra el historial de documentos, cómo desactivarlo en DocTypes de alta frecuencia, cómo se purga con ancla de cadena y cómo se ancla fuera de la base de datos.
+title: History, retention and version anchoring
+description: How document history is recorded, how to turn it off on high-frequency DocTypes, how it is purged with a chain anchor and how it is anchored outside the database.
 ---
 
-Cada escritura de un documento puede dejar una fila en `tab_version`: el
-documento completo serializado, quién lo cambió, cuándo, el tipo de cambio y un
-hash encadenado con la versión anterior. Es la base del historial del Desk
-(`/api/resource/{doctype}/{name}/versions`), del feed de actividad
-(`/api/activity/{doctype}/{name}`) y del *restore* a una versión.
+Each write to a document can leave a row in `tab_version`: the full serialized
+document, who changed it, when, the type of change and a hash chained to the
+previous version. It is the basis of the Desk history
+(`/api/resource/{doctype}/{name}/versions`), the activity feed
+(`/api/activity/{doctype}/{name}`) and *restore* to a version.
 
-Ese historial es barato a ritmos humanos y caro a ritmos de máquina. Un DocType
-que se actualiza a 1 Hz por cada equipo genera millones de filas al día. Por eso
-la política es **por DocType**, no global.
+That history is cheap at human rates and expensive at machine rates. A DocType
+updated at 1 Hz by each device generates millions of rows a day. That is why the
+policy is **per DocType**, not global.
 
-## `track_changes`: quién guarda historial
+## `track_changes`: who keeps history
 
-`track_changes` es un flag del DocType. Su valor **ausente significa `true`**:
-un DocType que no dice nada conserva el historial, como hasta ahora. Solo un
-`false` explícito lo desactiva:
+`track_changes` is a DocType flag. An **absent value means `true`**: a DocType that
+says nothing keeps the history, as before. Only an explicit `false` turns it off:
 
 ```json
 {
@@ -27,147 +26,144 @@ un DocType que no dice nada conserva el historial, como hasta ahora. Solo un
 }
 ```
 
-Reglas:
+Rules:
 
-- **Ausente o `true`**: cada create/update/submit/cancel/delete/restore deja
-  una fila en `tab_version`.
-- **`false`**: no se escribe ninguna fila. El documento vivo sigue teniendo
-  `modified`/`modified_by`, así que el bloqueo optimista y el Desk funcionan
-  igual; lo que desaparece es el historial.
-- **`is_submittable` siempre audita**: un DocType con ciclo
-  `draft → submitted → cancelled` conserva el historial aunque declare
-  `track_changes: false`. El ciclo de vida es auditoría legal, no telemetría.
-- **Campos y DocTypes virtuales nunca se versionan**: un DocType virtual no
-  tiene tabla y su escritura la sirve un provider; un campo virtual se rechaza
-  al escribir y se calcula al leer, así que no forma parte del snapshot.
+- **Absent or `true`**: each create/update/submit/cancel/delete/restore leaves a row
+  in `tab_version`.
+- **`false`**: no row is written. The live document still has
+  `modified`/`modified_by`, so optimistic locking and the Desk work the same; what
+  disappears is the history.
+- **`is_submittable` always audits**: a DocType with a
+  `draft → submitted → cancelled` life cycle keeps the history even if it declares
+  `track_changes: false`. The life cycle is legal audit, not telemetry.
+- **Virtual fields and DocTypes are never versioned**: a virtual DocType has no
+  table and its write is served by a provider; a virtual field is rejected on write
+  and computed on read, so it is not part of the snapshot.
 
-### Cuándo desactivarlo
+### When to turn it off
 
-Desactívalo en DocTypes escritos por máquina a alta frecuencia:
+Turn it off on DocTypes written by machines at high frequency:
 
-- telemetría y último estado (`Equipo`, `Sensor`),
-- bitácoras y eventos que ya son su propio registro (`EventoEquipo`,
+- telemetry and last state (`Equipo`, `Sensor`),
+- logs and events that are already their own record (`EventoEquipo`,
   `Audit Event`, `View Log`),
-- tablas de deduplicación o *heartbeat*.
+- deduplication or *heartbeat* tables.
 
-No lo desactives en documentos de negocio, configuración, permisos, metadatos
-ni en nada submittable: ahí el historial es la auditoría.
+Do not turn it off on business documents, configuration, permissions, metadata or
+anything submittable: there the history is the audit.
 
 ```json
-// Un DocType de telemetría: el estado vive en la fila y la serie temporal en
-// la TSDB; una copia completa por muestra no aporta nada.
+// A telemetry DocType: the state lives in the row and the time series in
+// the TSDB; a full copy per sample adds nothing.
 { "name": "Lectura", "track_changes": false, "fields": [ ... ] }
 ```
 
 :::tip
-Si necesitas auditar solo las transiciones de estado de un DocType de alta
-frecuencia, no guardes el historial completo: escribe un evento de dominio en
-un DocType de bitácora (por ejemplo `EventoEquipo`) y deja `track_changes:
-false` en el documento.
+If you need to audit only the state transitions of a high-frequency DocType, do not
+keep the full history: write a domain event in a log DocType (for example
+`EventoEquipo`) and leave `track_changes: false` on the document.
 :::
 
-## Updates no-op
+## No-op updates
 
-Un `update` que solo mueve `modified`/`modified_by` no añade una versión. El
-motor compara el snapshot anterior con el nuevo ignorando esas dos marcas
-volátiles; si el resto es idéntico, no hay fila. Un cambio real de cualquier
-campo de negocio sí la añade. Los `create`, `submit`, `cancel`, `delete` y
-`restore` siempre registran su fila (el evento es el cambio).
+An `update` that only moves `modified`/`modified_by` does not add a version. The
+engine compares the previous snapshot with the new one ignoring those two volatile
+marks; if the rest is identical, there is no row. A real change to any business
+field does add one. `create`, `submit`, `cancel`, `delete` and `restore` always
+record their row (the event is the change).
 
-## Retención
+## Retention
 
-La retención se configura en `[retention]`:
+Retention is configured in `[retention]`:
 
 ```toml
 [retention]
-# Días de historial de documentos. 0 = conservar siempre (por defecto).
+# Days of document history. 0 = keep forever (the default).
 version_days = 90
-# Un legal hold bloquea toda purga automática.
+# A legal hold blocks every automatic purge.
 legal_hold = false
-# Anclaje externo opcional (ver más abajo).
+# Optional external anchoring (see below).
 version_anchor_path = "private/version-anchor.ndjson"
 version_anchor_key = "private/version-anchor.key"
 ```
 
-El scheduler líder ejecuta la purga una vez al día (y al tomar el liderazgo).
-La purga **nunca borra la última versión de un documento**: conserva al menos
-una fila para que el snapshot actual siga existiendo.
+The leader scheduler runs the purge once a day (and when it takes over leadership).
+The purge **never deletes the last version of a document**: it keeps at least one
+row so that the current snapshot keeps existing.
 
-Al borrar un prefijo, la cadena de hashes se re-ancla. Para cada documento se
-escribe una fila en `tab_version_anchor` con la última versión eliminada y su
-hash; `verify_chain` empieza a verificar desde la primera versión retenida y
-comprueba que su `prev_hash` coincide con el ancla. Un borrado del prefijo deja
-de ser verificable, pero el resto de la cadena sigue siendo contiguo y
-consistente.
+When a prefix is deleted, the hash chain is re-anchored. For each document a row is
+written to `tab_version_anchor` with the last deleted version and its hash;
+`verify_chain` starts verifying from the first retained version and checks that its
+`prev_hash` matches the anchor. A deletion of the prefix stops being verifiable,
+but the rest of the chain remains contiguous and consistent.
 
-`legal_hold = true` desactiva la purga (y también la de documentos borrados).
-La retención actualiza el ancla de cada documento purgado y no toca el historial
-de documentos borrados (`tab_deleted_document`).
+`legal_hold = true` disables the purge (and also the purge of deleted documents).
+Retention updates the anchor of each purged document and does not touch the history
+of deleted documents (`tab_deleted_document`).
 
 :::caution
-La cadena es **tamper-evidente**, no WORM: quien pueda escribir en la base
-puede reescribir la última fila o toda la cadena, y borrar las filas más nuevas
-no se detecta desde la tabla. Para no repudio hace falta el anclaje externo.
+The chain is **tamper-evident**, not WORM: whoever can write to the database can
+rewrite the last row or the whole chain, and deleting the newest rows is not
+detected from the table. Non-repudiation needs the external anchoring.
 :::
 
-## Anclaje externo firmado
+## Signed external anchoring
 
-`ferris version anchor` calcula el *tip* (última versión y hash) de cada
-documento, construye un digest SHA-256 del conjunto y lo firma con una clave
-Ed25519. El resultado se añade como una línea JSON a un archivo NDJSON fuera de
-la base de datos. `ferris version verify` recalcula el digest desde la base y
-verifica la firma.
+`ferris version anchor` computes the *tip* (last version and hash) of each
+document, builds a SHA-256 digest of the set and signs it with an Ed25519 key. The
+result is appended as a JSON line to an NDJSON file outside the database.
+`ferris version verify` recomputes the digest from the database and verifies the
+signature.
 
-Ejecuta el comando dentro del sitio (o con `--site <nombre>`) para que use su
-base de datos, no la del bench.
+Run the command inside the site (or with `--site <name>`) so that it uses its
+database, not the bench's.
 
 ```bash
-# Genera una clave Ed25519 en PKCS#8 (una vez, fuera de la base)
+# Generate an Ed25519 key in PKCS#8 (once, outside the database)
 openssl genpkey -algorithm ED25519 -out private/version-anchor.key
 
-# Ancla el estado actual. Imprime también `public_key`.
+# Anchor the current state. It also prints `public_key`.
 ferris version anchor --key private/version-anchor.key \
   --out private/version-anchor.ndjson
 
-# Verifica el último ancla contra la base con la clave pública que imprimió
-# el paso anterior (guárdala fuera del servidor).
+# Verify the last anchor against the database with the public key the
+# previous step printed (store it outside the server).
 ferris version verify --anchor private/version-anchor.ndjson \
   --pubkey '<public_key en base64>'
 ```
 
-El comando `anchor` imprime `public_key`; guárdala fuera del servidor (o en el
-almacén de confianza del verificador). La clave privada nunca debe estar en la
-base de datos ni en el repositorio.
+The `anchor` command prints `public_key`; store it outside the server (or in the
+verifier's trust store). The private key must never be in the database or in the
+repository.
 
-Con `version_anchor_path` y `version_anchor_key` configurados, el scheduler
-escribe un ancla al día. El archivo es append-only local; el operador debe
-copiarlo a un almacén WORM (S3 Object Lock, un volumen inmutable, etc.) para que
-el ancla sea realmente externa. Sin esa copia, un atacante con acceso al
-servidor puede borrar el archivo.
+With `version_anchor_path` and `version_anchor_key` configured, the scheduler writes
+one anchor a day. The file is local and append-only; the operator must copy it to a
+WORM store (S3 Object Lock, an immutable volume, etc.) for the anchor to be truly
+external. Without that copy, an attacker with access to the server can delete the
+file.
 
-## Diagnóstico
+## Diagnostics
 
-- `ferris doctor` incluye el check **Version log**: cuenta las filas de
-  `tab_version` y avisa (sin fallar) si hay más de un millón y no hay retención
-  configurada.
-- `GET /api/resource/{doctype}/{name}/versions?limit=&offset=` pagina el
-  historial de un documento.
-- `GET /api/activity/{doctype}/{name}?limit=&offset=` pagina el feed de
-  actividad (máximo 500 entradas por página).
-- `VersionManager::verify_chain` verifica la cadena de un documento, incluida
-  el ancla de retención si existe.
+- `ferris doctor` includes the **Version log** check: it counts the rows in
+  `tab_version` and warns (without failing) if there are more than a million and no
+  retention is configured.
+- `GET /api/resource/{doctype}/{name}/versions?limit=&offset=` paginates a
+  document's history.
+- `GET /api/activity/{doctype}/{name}?limit=&offset=` paginates the activity feed
+  (at most 500 entries per page).
+- `VersionManager::verify_chain` verifies a document's chain, including the
+  retention anchor if it exists.
 
-## Qué no hace
+## What it does not do
 
-- No guarda diferencias: cada fila es un snapshot completo. Es simple y permite
-  restaurar sin reconstruir; el coste se controla desactivando el historial en
-  DocTypes de alta frecuencia.
-- No sustituye a la copia de seguridad de la base.
-- No firma cada escritura: el anclaje firma el conjunto de tips en el momento
-  de ejecutarlo. Dos anclas consecutivas permiten demostrar que el historial no
-  cambió entre ambas.
-- El ancla externa cubre los **tips**. El ancla de retención
-  (`tab_version_anchor`) es local: demuestra que la cadena retenida enlaza con
-  el prefijo purgado, pero una purga no autorizada del prefijo no se detecta
-  desde el ancla externa. El control de quién puede purgar es el scheduler y el
-  `legal_hold`.
+- It does not store diffs: each row is a full snapshot. It is simple and allows
+  restoring without rebuilding; the cost is controlled by turning the history off
+  on high-frequency DocTypes.
+- It does not replace the database backup.
+- It does not sign each write: the anchoring signs the set of tips at the moment it
+  is run. Two consecutive anchors prove that the history did not change between
+  them.
+- The external anchor covers the **tips**. The retention anchor
+  (`tab_version_anchor`) is local: it proves that the retained chain links to the
+  purged prefix, but an unauthorized purge of the prefix is not detected from the
+  external anchor. Control over who can purge is the scheduler and `legal_hold`.

@@ -1,16 +1,16 @@
 ---
-title: Despliegue
-description: Targets de ferris deploy, Docker, Kubernetes, binario, proxy inverso, assets, migraciones y health.
+title: Deployment
+description: ferris deploy targets, Docker, Kubernetes, binary, reverse proxy, assets, migrations and health.
 ---
 
-Una app Ferris se compone de dos artefactos distintos: el **servidor** (el
-binario `ferris`, que viene de una instalación de Ferris) y el **paquete de la
-app** (`<app>.wasm` + `plugin.toml` + `world/`, que produce `ferris build`).
-`ferris deploy` despliega el segundo; no construye el primero.
+A Ferris app is made of two different artifacts: the **server** (the `ferris`
+binary, which comes from a Ferris installation) and the **app package**
+(`<app>.wasm` + `plugin.toml` + `world/`, which `ferris build` produces).
+`ferris deploy` deploys the second; it does not build the first.
 
-En un bench, el paquete vive en `apps/<app>/` y se sirve copiándolo a un sitio
-con `ferris site install-app`. `ferris deploy` produce el layout plano
-(`plugins/<app>.wasm`) que un `--standalone` ya usa:
+In a bench, the package lives in `apps/<app>/` and is served by copying it into a
+site with `ferris site install-app`. `ferris deploy` produces the flat layout
+(`plugins/<app>.wasm`) that a `--standalone` already uses:
 
 ```bash
 ferris deploy --target docker --env production --registry registry.example.com
@@ -18,28 +18,28 @@ ferris deploy --target kubernetes --env production
 ferris deploy --target binary --env production --to /srv/ferris
 ```
 
-| Flag | Por defecto | Qué hace |
+| Flag | Default | What it does |
 |---|---|---|
-| `--target` | `docker` | `docker`, `kubernetes`, `serverless` o `binary`. |
-| `--env` | `production` | Etiqueta de imagen, namespace de k8s o nombre de directorio. |
-| `--skip-build` | desactivado | No recompila el plugin antes de desplegar. |
-| `--to` | — | Directorio de destino para `binary`. |
-| `--registry` | — | Registro al que etiquetar y publicar la imagen. |
+| `--target` | `docker` | `docker`, `kubernetes`, `serverless` or `binary`. |
+| `--env` | `production` | Image tag, k8s namespace or directory name. |
+| `--skip-build` | off | Does not recompile the plugin before deploying. |
+| `--to` | — | Destination directory for `binary`. |
+| `--registry` | — | Registry to tag and publish the image to. |
 
-Salvo `--skip-build`, el comando compila el plugin en perfil `release` antes de
-tocar el destino.
+Except for `--skip-build`, the command compiles the plugin in the `release`
+profile before touching the destination.
 
 ## `--target docker`
 
-Requiere un `Dockerfile` en el directorio del proyecto. Ferris **no** genera uno:
-la imagen necesita el binario del servidor y el plugin, y el CLI no puede
-inventarse la procedencia del primero.
+It requires a `Dockerfile` in the project directory. Ferris does **not** generate
+one: the image needs the server binary and the plugin, and the CLI cannot invent
+where the former comes from.
 
-Con `--registry`, el comando ejecuta `docker build`, `docker tag` y
-`docker push`. Sin `--registry` no ejecuta `docker build`: solo informa de la
-etiqueta que habría usado, para no publicar una imagen que nadie pidió.
+With `--registry`, the command runs `docker build`, `docker tag` and `docker push`.
+Without `--registry` it does not run `docker build`: it only reports the tag it
+would have used, so as not to publish an image nobody asked for.
 
-Un Dockerfile mínimo tiene esta forma:
+A minimal Dockerfile looks like this:
 
 ```dockerfile
 FROM rust:1.100.0 AS build
@@ -54,27 +54,27 @@ COPY --from=build /src/target/release/ferris /usr/local/bin/ferris
 WORKDIR /srv/app
 COPY config/ ./config/
 COPY plugins/ ./plugins/
-# El bundle de la SPA: index.html, assets/ con hash y pkg/*.wasm
+# The SPA bundle: index.html, hashed assets/ and pkg/*.wasm
 COPY desk/ ./desk/
 EXPOSE 8000
 ENTRYPOINT ["ferris", "serve"]
 ```
 
-:::caution[Contexto de build]
-`ferris-cli` depende de `ferris-core` por ruta (`../../FerrisCore`). Ese
-Dockerfile solo compila si el contexto incluye **los dos checkouts hermanos**;
-`COPY . .` desde `FerrisFramework/` deja `FerrisCore` fuera y el build falla.
-Copia ambos repositorios o vendoriza la dependencia.
+:::caution[Build context]
+`ferris-cli` depends on `ferris-core` by path (`../../FerrisCore`). That Dockerfile
+only compiles if the context includes **both sibling checkouts**; `COPY . .` from
+`FerrisFramework/` leaves `FerrisCore` out and the build fails. Copy both
+repositories or vendor the dependency.
 :::
 
-El binario del ejemplo se compila contra la glibc de la imagen base. Usa la misma
-imagen base para compilar y ejecutar, o un binario estático, para no mezclar
-artefactos de libc distintas.
+The example binary is compiled against the base image's glibc. Use the same base
+image to compile and run, or a static binary, so as not to mix artifacts from
+different libcs.
 
-### Con Docker Compose
+### With Docker Compose
 
-Una instalación pequeña cabe en un `compose.yaml`: la imagen del servidor, el
-volumen de ficheros y el plugin montado. Migra antes de levantar el servicio.
+A small installation fits in a `compose.yaml`: the server image, the file volume
+and the mounted plugin. Migrate before bringing the service up.
 
 ```yaml
 services:
@@ -97,130 +97,130 @@ docker compose up -d
 
 ## `--target kubernetes`
 
-Requiere `kubectl` en el `PATH` y un directorio `k8s/` con manifiestos.
+It requires `kubectl` in the `PATH` and a `k8s/` directory with manifests.
 
 ```bash
 kubectl apply -f k8s/ -n production
 ```
 
-El comando no genera manifiestos ni crea el namespace. Un `k8s/` ausente es un
-error, no un "deployment completado" optimista.
+The command does not generate manifests or create the namespace. A missing `k8s/`
+is an error, not an optimistic "deployment completed".
 
-Puntos que un manifiesto debe resolver:
+Points a manifest must resolve:
 
-- **Un solo proceso con scheduler.** Dos réplicas con `scheduler` ejecutan el
-  cron dos veces; separa `api,web` de `worker,scheduler`.
-- **Migraciones como Job previo**, no en el `entrypoint` de cada réplica.
-- **`external_url`** con el host público del Ingress, y secretos como `Secret`,
-  no en el ConfigMap.
-- **Persistencia** para SQLite, ficheros locales, `<wasm_dir>/<app>/` (el mundo)
-  y `sites/<site>/` cuando hay sitios. Con varias réplicas, usa PostgreSQL/MySQL
-  y almacenamiento de objetos. El bloqueo de login, el paso TOTP, la sesión y el
-  `state` de OAuth se persisten en la base; la instantánea de `User Permission`
-  se refresca cada 30 s por instancia.
+- **A single process with the scheduler.** Two replicas with `scheduler` run cron
+  twice; split `api,web` from `worker,scheduler`.
+- **Migrations as a prior Job**, not in each replica's `entrypoint`.
+- **`external_url`** with the Ingress's public host, and secrets as `Secret`, not in
+  the ConfigMap.
+- **Persistence** for SQLite, local files, `<wasm_dir>/<app>/` (the world) and
+  `sites/<site>/` when there are sites. With several replicas, use
+  PostgreSQL/MySQL and object storage. Login lockout, the TOTP step, the session
+  and the OAuth `state` are persisted in the database; the `User Permission`
+  snapshot is refreshed every 30 s per instance.
 
 ## `--target binary`
 
-Copia el plugin y `config/` al destino. Por defecto `/opt/ferris/<env>`; `--to`
-lo cambia (por ejemplo `--to /srv/ferris-staging`).
+It copies the plugin and `config/` to the destination. `/opt/ferris/<env>` by
+default; `--to` changes it (for example `--to /srv/ferris-staging`).
 
-`--env` se convierte en un segmento de ruta, así que `../../etc` se rechaza. El
-comando termina recordando que un plugin no es un programa: el servidor que lo
-carga es el binario `ferris`. El destino acaba con:
+`--env` becomes a path segment, so `../../etc` is rejected. The command finishes by
+reminding you that a plugin is not a program: the server that loads it is the
+`ferris` binary. The destination ends up as:
 
 ```text
-<destino>/
-├── config/ferris.toml       # sin .env, *.pem ni *.key
+<destination>/
+├── config/ferris.toml       # no .env, *.pem or *.key
 ├── plugins/<app>.wasm
-├── logs/                    # para los ficheros de supervisor
-├── nginx.conf               # ejemplo de proxy inverso
-└── supervisord.conf         # ejemplo web/worker/scheduler
+├── logs/                    # for the supervisor files
+├── nginx.conf               # reverse proxy example
+└── supervisord.conf         # web/worker/scheduler example
 ```
 
-`nginx.conf` y `supervisord.conf` son **ejemplos generados**, no un segundo
-orquestador: Ferris no arranca ni vigila esos procesos. Ajusta la ruta del
-binario, el puerto y TLS. El `supervisord.conf` separa `ferris serve --api --web
---realtime`, `--worker` y `--scheduler` porque dos schedulers ejecutarían el
-mismo cron dos veces. En Docker/Kubernetes no se generan: el orquestador ya
-declara esos procesos.
+`nginx.conf` and `supervisord.conf` are **generated examples**, not a second
+orchestrator: Ferris does not start or supervise those processes. Adjust the binary
+path, the port and TLS. The `supervisord.conf` splits
+`ferris serve --api --web --realtime`, `--worker` and `--scheduler` because two
+schedulers would run the same cron twice. In Docker/Kubernetes they are not
+generated: the orchestrator already declares those processes.
 
 ## `--target serverless`
 
-No está implementado y falla explícitamente: no hay adaptador de proveedor ni
-runtime serverless en Ferris.
+It is not implemented and fails explicitly: there is no provider adapter or
+serverless runtime in Ferris.
 
-## Servidor
+## Server
 
-El servidor se compila desde el workspace, no desde la app:
+The server is compiled from the workspace, not from the app:
 
 ```bash
-# 1) Los wasm del núcleo y el bundle de la SPA (Bun + Vite)
+# 1) The core wasm and the SPA bundle (Bun + Vite)
 sh ferris-desk-web/scripts/build-wasm.sh
 (cd ferris-desk-web && bun install --frozen-lockfile && bun run build)
-# 2) El binario que lo sirve y el worker de proceso
+# 2) The binary that serves it and the process worker
 cargo build -p ferris-cli --release --features full
 cargo build -p ferris-appd --release
-# o una build mínima coherente con [features]
+# or a minimal build consistent with [features]
 cargo build -p ferris-cli --release --no-default-features --features api,web
 ```
 
-`make PROFILE=release build` encadena los tres pasos (wasm, SPA y los dos
-binarios) en la raíz del repositorio. `ferris-appd` debe viajar junto a
-`ferris` (o resolverse por `FERRIS_APPD_BIN`): sin él, `ferris serve`/`run`/`dev`
-falla al arrancar una app aislada en proceso. El despliegue lleva el bundle
-junto al binario: copia
-`ferris-desk-web/dist` a `./desk` (o apunta `FERRIS_DESK_DIR` a él). Sin bundle
-el API sigue sirviendo, pero el Desk no tiene `index.html`; el arranque lo avisa.
+`make PROFILE=release build` chains the three steps (wasm, SPA and the two
+binaries) at the repository root. `ferris-appd` must travel next to `ferris` (or be
+resolved through `FERRIS_APPD_BIN`): without it, `ferris serve`/`run`/`dev` fails
+when starting an app isolated in a process. The deployment carries the bundle next
+to the binary: copy `ferris-desk-web/dist` to `./desk` (or point `FERRIS_DESK_DIR`
+at it). Without a bundle the API keeps serving, but the Desk has no `index.html`;
+boot warns about it.
 
-El bundle incluye `index.html`, `assets/` con hash y `pkg/` con los dos
-artefactos wasm. Si copias solo `assets/`, el Desk carga pero el formulario y la
-lista muestran la pantalla de motor ausente.
+The bundle includes `index.html`, hashed `assets/` and `pkg/` with the two wasm
+artifacts. If you copy only `assets/`, the Desk loads but the form and the list show
+the missing-engine screen.
 
 ```bash
 ./target/release/ferris --config /etc/ferris/ferris.toml migrate
 ./target/release/ferris --config /etc/ferris/ferris.toml serve
 ```
 
-`ferris serve` arranca en primer plano y se detiene con `SIGINT`/`SIGTERM`; el
-apagado es ordenado y espera a que terminen las peticiones en curso.
+`ferris serve` starts in the foreground and stops on `SIGINT`/`SIGTERM`; shutdown is
+orderly and waits for in-flight requests to finish.
 
-## Migraciones antes de servir
+## Migrations before serving
 
-`ferris migrate` no se ejecuta solo. El orden correcto es:
+`ferris migrate` does not run by itself. The correct order is:
 
 ```bash
-ferris migrate --dry-run     # revisa lo pendiente
-ferris migrate               # aplica tablas y customizaciones de plugins
+ferris migrate --dry-run     # review what is pending
+ferris migrate               # apply tables and plugin customizations
 ferris serve
 ```
 
-En un despliegue con varias réplicas, migrate es un Job único que termina antes
-de que las réplicas nuevas empiecen a recibir tráfico.
+In a deployment with several replicas, migrate is a single Job that finishes before
+the new replicas start receiving traffic.
 
 ## Reverse proxy
 
-Ferris puede terminar TLS él mismo o quedarse detrás de un proxy. Si el proxy
-termina TLS, el proceso habla HTTP plano: `external_url` debe ser el origen
-HTTPS público. La cookie de sesión se marca `Secure` y toma el nombre
-`__Host-ferris_session` cuando hay TLS en `[server.tls]` **o** `external_url`
-empieza por `https://`; si no, queda como `ferris_session` sin `Secure`, lo que
-solo es aceptable en desarrollo.
+Ferris can terminate TLS itself or stay behind a proxy. If the proxy terminates
+TLS, the process speaks plain HTTP: `external_url` must be the public HTTPS origin.
+The session cookie is marked `Secure` and takes the name `__Host-ferris_session`
+when there is TLS in `[server.tls]` **or** `external_url` starts with `https://`;
+otherwise it stays as `ferris_session` without `Secure`, which is only acceptable in
+development.
 
-Rutas que el proxy debe reenviar sin reescribir:
+Routes the proxy must forward without rewriting:
 
-| Ruta | Notas |
+| Route | Notes |
 |---|---|
-| `/` y las rutas del cliente (`/desk/*`, `/login`, `/settings`, …) | `index.html` de la SPA; las páginas CMS guardadas ganan en su ruta. |
-| `/api/*` | API REST, JSON-RPC, batch. |
-| `/socket.io/*` | WebSocket; requiere upgrade y `Connection: Upgrade`. |
-| `/events`, `/api/notifications/stream` | SSE; desactiva el buffering. |
-| `/assets/*`, `/pkg/*` | Assets de la SPA; deja pasar las cabeceras del servidor. Un fichero ausente es 404, no la shell. |
-| `/plugins/*` | Descriptor, assets y widgets de las apps. El reenvío genérico solo existe en desarrollo. |
-| `/api/plugins/*` | API declarada por las apps. |
-| Rutas declaradas | Cualquier `path` que una app declare en la raíz; el proxy reenvía `/` completo, así que no necesita conocerlas. |
+| `/` and the client routes (`/desk/*`, `/login`, `/settings`, …) | the SPA's `index.html`; stored CMS pages win at their route. |
+| `/api/*` | REST API, JSON-RPC, batch. |
+| `/socket.io/*` | WebSocket; requires upgrade and `Connection: Upgrade`. |
+| `/events`, `/api/notifications/stream` | SSE; disable buffering. |
+| `/assets/*`, `/pkg/*` | SPA assets; let the server's headers through. A missing file is a 404, not the shell. |
+| `/plugins/*` | Descriptor, assets and widgets of the apps. The generic forward only exists in development. |
+| `/api/plugins/*` | API declared by the apps. |
+| Declared routes | Any `path` an app declares at the root; the proxy forwards all of `/`, so it does not need to know them. |
 
-Los assets salen del mismo proceso; el `index.html` se sirve con `no-cache`
-(nombra assets con hash) y `ferris dev` no cachea el bundle que reconstruye.
+The assets come from the same process; `index.html` is served with `no-cache` (it
+names hashed assets) and `ferris dev` does not cache the bundle it rebuilds.
 
 ```nginx
 location / {
@@ -244,15 +244,15 @@ location /events {
 }
 ```
 
-Alinea `client_max_body_size` del proxy con `[server] body_limit_mb`: si el
-proxy corta antes, el límite de Ferris nunca se ejerce y el error que ve el
-usuario es el del proxy.
+Align the proxy's `client_max_body_size` with `[server] body_limit_mb`: if the
+proxy cuts first, Ferris's limit is never exercised and the error the user sees is
+the proxy's.
 
 :::caution
-Hoy `[server] trusted_proxies` no es configurable desde `ferris.toml`: el logger
-guarda la IP del peer TCP, no la de `X-Forwarded-For`. Configurar el proxy para
-enviar la cabecera no cambia el log hasta que ese campo se cablee. No uses la IP
-del log para autorizar.
+Today `[server] trusted_proxies` is not configurable from `ferris.toml`: the logger
+stores the TCP peer's IP, not the one in `X-Forwarded-For`. Configuring the proxy to
+send the header does not change the log until that field is wired. Do not use the
+log's IP for authorization.
 :::
 
 ## Health
@@ -262,14 +262,14 @@ curl -s http://127.0.0.1:8000/health
 # {"status":"ok"}
 ```
 
-`GET /health` no requiere sesión y responde mientras el proceso esté vivo. **No**
-comprueba base de datos, Redis ni saturación: no es una readiness probe. Para
-saber si el proceso puede servir de verdad, usa `ferris doctor` en el pipeline o
-un chequeo propio contra la API.
+`GET /health` does not require a session and responds while the process is alive. It
+does **not** check the database, Redis or saturation: it is not a readiness probe.
+To know whether the process can really serve, use `ferris doctor` in the pipeline or
+a check of your own against the API.
 
-## Variables de entorno en el contenedor
+## Environment variables in the container
 
-Las imprescindibles son `FERRIS_SECRET_KEY`,
-`FERRIS_SECRET_PREVIOUS_KEYS`, `DATABASE_URL`, `REDIS_URL`, `SERVER_HOST`,
-`SERVER_PORT`, `FERRIS_TLS_CERT` y `FERRIS_TLS_KEY`. El resto se monta como
-`config/ferris.toml` o se pasa con `--config`.
+The essential ones are `FERRIS_SECRET_KEY`, `FERRIS_SECRET_PREVIOUS_KEYS`,
+`DATABASE_URL`, `REDIS_URL`, `SERVER_HOST`, `SERVER_PORT`, `FERRIS_TLS_CERT` and
+`FERRIS_TLS_KEY`. The rest is mounted as `config/ferris.toml` or passed with
+`--config`.

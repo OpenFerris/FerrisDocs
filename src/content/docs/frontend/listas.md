@@ -1,132 +1,132 @@
 ---
-title: Listas y tablas
-description: La lista sobre el núcleo wasm, columnas y filtros por metadata, la tabla virtual, la selección múltiple y las vistas de colección.
+title: Lists and tables
+description: The list over the wasm core, metadata-driven columns and filters, the virtual table, multi-select and the collection views.
 ---
 
-La lista es la vista índice de un DocType (`/desk/:module/:doctype`). Todo lo que
-muestra sale de la metadata: columnas, filtros rápidos, campos del filtro
-avanzado y modos de vista. La página no filtra ni ordena en memoria: manda los
-comandos al núcleo y pinta la `ListView` que vuelve.
+The list is the index view of a DocType (`/desk/:module/:doctype`). Everything it
+shows comes from the metadata: columns, quick filters, advanced filter fields and
+view modes. The page does not filter or sort in memory: it sends the commands to
+the core and paints the `ListView` that comes back.
 
-## Composición
+## Composition
 
 ```text
 ListPage (pages/ListPage.tsx)
-  ├── use-list-view        handle del core: list_open, comandos, efectos, vista guardada
-  ├── ListToolbar          filtros rápidos, columnas, orden, importar/exportar
-  ├── ListTable            cabecera sticky + cuerpo virtualizado
-  └── ListBanners          error, lote en curso, fallo de lote
+  ├── use-list-view        core handle: list_open, commands, effects, saved view
+  ├── ListToolbar          quick filters, columns, order, import/export
+  ├── ListTable            sticky header + virtualised body
+  └── ListBanners          error, batch in progress, batch failure
 ```
 
-El núcleo (`ferris-desk-core`) posee la máquina de estados: `list_open` recibe la
-metadata y la primera página; `list_dispatch` recibe los comandos (`SetFilters`,
-`SetQuickFilters`, `SetOrder`, `Select`, `LoadMore`, …) y devuelve `ListView` más
-los efectos. El ejecutor (`lib/effects.ts`) hace las peticiones y le devuelve el
-resultado como el comando que el reducer espera.
+The core (`ferris-desk-core`) owns the state machine: `list_open` receives the
+metadata and the first page; `list_dispatch` receives the commands (`SetFilters`,
+`SetQuickFilters`, `SetOrder`, `Select`, `LoadMore`, …) and returns `ListView`
+plus the effects. The executor (`lib/effects.ts`) makes the requests and returns
+the result as the command the reducer expects.
 
-## Columnas por metadata
+## Metadata-driven columns
 
-`list_columns(meta)` propone las columnas y la lista guardada decide cuáles se
-ven. Sin nada guardado se usan las de `in_list_view`.
+`list_columns(meta)` proposes the columns and the saved list decides which ones
+are visible. With nothing saved, the `in_list_view` ones are used.
 
-- El menú **Columnas** (`ColumnPicker`) es el único escritor: materializa el
-  "todas" implícito antes de ocultar una y nunca deja la tabla sin columnas.
-- El orden por defecto es `creation desc`; el orden viaja al servidor en la
-  petición, no se aplica sobre la página ya cargada.
-- El ancho de cada columna se mide una vez y se convierte en una plantilla
-  `minmax(<medido>px, 1fr)`. Cabecera y filas reciben **la misma** plantilla: con
-  `max-content` cada grid resolvería por su cuenta y la tabla se desalinearía en
-  un móvil. La primera columna se limita en móvil para que el título siga
-  visible.
+- The **Columns** menu (`ColumnPicker`) is the only writer: it materialises the
+  implicit "all" before hiding one and never leaves the table without columns.
+- The default order is `creation desc`; the order travels to the server in the
+  request, it is not applied over the page already loaded.
+- Each column's width is measured once and turned into a
+  `minmax(<measured>px, 1fr)` template. Header and rows receive **the same**
+  template: with `max-content` each grid would resolve on its own and the table
+  would misalign on a phone. The first column is capped on mobile so the title
+  stays visible.
 
-## Filtros
+## Filters
 
-| Origen | Dónde se edita | Qué los guarda |
+| Source | Where it is edited | What saves it |
 |---|---|---|
-| Filtros rápidos | fila sobre la tabla (`QuickFilters`) | la vista guardada |
-| Filtro avanzado | panel con borrador y "Apply filters" (`FilterBuilder`) | la vista guardada |
-| Orden | menú de columna (`OrderBy`) | la vista guardada |
-| Solo favoritos | corazón de la cabecera | estado de la sesión |
+| Quick filters | row above the table (`QuickFilters`) | the saved view |
+| Advanced filter | panel with a draft and "Apply filters" (`FilterBuilder`) | the saved view |
+| Order | column menu (`OrderBy`) | the saved view |
+| Favourites only | heart in the header | session state |
 
-Rápidos y avanzados son estados **distintos** a propósito: aplicar uno no borra
-el otro. El borrador del avanzado existe para que una fila a medio escribir no
-llegue al core; solo se envía al aplicar. Los operadores son los siete del
-contrato: `equals`, `like`, `in`, `gt`, `gte`, `lt` y `lte`, con el flag `or`
-para empezar un grupo nuevo.
+Quick and advanced filters are **different** states on purpose: applying one does
+not clear the other. The advanced draft exists so that a half-written row does not
+reach the core; it is only sent on apply. The operators are the seven from the
+contract: `equals`, `like`, `in`, `gt`, `gte`, `lt` and `lte`, with the `or` flag
+to start a new group.
 
-Un cambio de filtro entra en la misma petición que la paginación, así que
-filtrar **resetea** la página: "página 3 del filtro nuevo" devolvería filas de
-otro conjunto.
+A filter change goes in the same request as pagination, so filtering **resets**
+the page: "page 3 of the new filter" would return rows from another set.
 
-La vista guardada (orden, columnas y filtros) se persiste en el almacén local
-con la clave `ferris.view.<module>.<doctype>.<view>` y se restaura al abrir.
+The saved view (order, columns and filters) is persisted in local storage with
+the key `ferris.view.<module>.<doctype>.<view>` and restored on open.
 
-## Paginación y scroll virtual
+## Pagination and virtual scroll
 
-- La tabla virtualiza el cuerpo (`lib/virtual.ts`): solo construye las filas
-  alrededor del viewport y, al acercarse al final del conjunto cargado, pide la
-  página siguiente.
-- La cabecera es sticky y queda **fuera** de la ventana virtual.
-- El total y la página se leen de la respuesta (`rows`, `total`). No se cuentan
-  filas en el cliente.
+- The table virtualises the body (`lib/virtual.ts`): it only builds the rows
+  around the viewport and, as it approaches the end of the loaded set, requests
+  the next page.
+- The header is sticky and stays **outside** the virtual window.
+- The total and the page are read from the response (`rows`, `total`). Rows are
+  not counted on the client.
 
-## Selección y operaciones masivas
+## Selection and bulk operations
 
-La selección es un conjunto de nombres. Con filas marcadas, la barra ofrece:
+The selection is a set of names. With rows marked, the bar offers:
 
-- **recargar** la página actual (una consulta nueva, no un `location.reload()`);
-- **exportar** la página o la selección con las columnas visibles (cliente), o el
-  conjunto **filtrado** CSV/JSON por `GET /api/data/export/{doctype}` (servidor);
-  ambas exigen `allow_export` y `Export`;
-- **importar** desde CSV o JSON (`DataImportDialog`), si declara `allow_import` y
-  el rol tiene `Import`;
-- **actualizar en bloque** (`BulkUpdateDialog`, `POST /api/data/bulk-update/{doctype}`);
-- **eliminar** la selección con `POST /api/data/bulk-delete/{doctype}` y
-  confirmación; el servidor exige `Delete` por documento.
+- **reload** the current page (a new query, not a `location.reload()`);
+- **export** the page or the selection with the visible columns (client), or the
+  **filtered** set as CSV/JSON through `GET /api/data/export/{doctype}` (server);
+  both require `allow_export` and `Export`;
+- **import** from CSV or JSON (`DataImportDialog`), if it declares `allow_import`
+  and the role has `Import`;
+- **bulk update** (`BulkUpdateDialog`, `POST /api/data/bulk-update/{doctype}`);
+- **delete** the selection with `POST /api/data/bulk-delete/{doctype}` and a
+  confirmation; the server requires `Delete` per document.
 
-Importar y actualizar son operaciones **del servidor**: la UI manda el lote y el
-servidor autoriza fila a fila y devuelve un informe con los fallos. La UI no
-escribe en bucle ni reintenta por su cuenta. Los diálogos se cargan con `lazy()`
-para no meter sus editores en el chunk de la lista.
+Import and update are **server** operations: the UI sends the batch and the
+server authorizes row by row and returns a report with the failures. The UI does
+not write in a loop or retry on its own. The dialogs are loaded with `lazy()` so
+their editors do not go into the list chunk.
 
 ## Engagement
 
-Los "me gusta" y los comentarios se piden **una vez por página** a
-`POST /api/engagement/{doctype}` con los nombres recién cargados; un append pide
-solo el sufijo. Pedirlo por fila sería un N+1 sobre la tabla entera. El corazón
-solo refleja el resultado que devuelve el servidor.
+Likes and comments are requested **once per page** from
+`POST /api/engagement/{doctype}` with the names just loaded; an append requests
+only the suffix. Requesting them per row would be an N+1 over the whole table.
+The heart only reflects the result the server returns.
 
-## Estados
+## States
 
-Toda lista pinta tres estados y no los confunde:
+Every list paints three states and does not confuse them:
 
-1. **cargando** — `ListSkeleton`, con `role="status"` y texto para lectores;
-2. **vacío** — distingue "no hay documentos" de "el filtro no devuelve nada";
-3. **error** — banner con el mensaje del servidor y un reintento real.
+1. **loading** — `ListSkeleton`, with `role="status"` and text for screen
+   readers;
+2. **empty** — distinguishes "there are no documents" from "the filter returns
+   nothing";
+3. **error** — banner with the server message and a real retry.
 
-`loading` empieza en `true`: una lista que arranca en "vacío" y salta a filas
-parpadea y, en una ruta con `restore`, pisa la selección restaurada.
+`loading` starts as `true`: a list that starts as "empty" and jumps to rows
+flickers and, on a route with `restore`, overwrites the restored selection.
 
-## Otras vistas de colección
+## Other collection views
 
-El mismo DocType y el mismo módulo, una URL por modo; el conmutador de la barra
-solo ofrece los modos que la definición enciende.
+The same DocType and the same module, one URL per mode; the bar switcher only
+offers the modes the definition turns on.
 
-- **Kanban** (`/kanban/:doctype` o `/desk/:module/:doctype/kanban`): agrupa por
-  un campo `Select`; mover una tarjeta espera la escritura y solo después
-  recarga. Un `docstatus` no se mueve por `update`, así que ese grupo sale de
-  solo lectura.
-- **Calendario** (`/calendar[/:doctype]`): agrupa por el campo de fecha
-  declarado, con `creation` como fallback y un aviso cuando ocurre.
-- **Árbol** (`/tree/:doctype`): exige `is_tree` y un `tree_parent_field` que sea
-  `Link` al mismo DocType; sin esa configuración lo dice, no dibuja un árbol
-  vacío.
-- **Gantt** (`/gantt/:doctype`): barras sobre las fechas declaradas.
-- **Informe** (`/report/:name` y el modo `report`): filtros declarados y tabla de
-  resultados; los informes de script se ejecutan en el servidor con Rhai.
+- **Kanban** (`/kanban/:doctype` or `/desk/:module/:doctype/kanban`): groups by a
+  `Select` field; moving a card waits for the write and only then reloads. A
+  `docstatus` is not moved by `update`, so that group becomes read-only.
+- **Calendar** (`/calendar[/:doctype]`): groups by the declared date field, with
+  `creation` as fallback and a notice when that happens.
+- **Tree** (`/tree/:doctype`): requires `is_tree` and a `tree_parent_field` that
+  is a `Link` to the same DocType; without that configuration it says so, it does
+  not draw an empty tree.
+- **Gantt** (`/gantt/:doctype`): bars over the declared dates.
+- **Report** (`/report/:name` and the `report` mode): declared filters and a
+  results table; script reports run on the server with Rhai.
 
-Ninguna codifica un DocType: el `:doctype` de la ruta y su metadata lo deciden
-todo.
+None of them encodes a DocType: the route's `:doctype` and its metadata decide
+everything.
 
-Siguiente: [Dashboards y widgets](/frontend/dashboards-y-widgets/) y la
-[receta de listas](/guias/listas-y-vistas/).
+Next: [Dashboards and widgets](/frontend/dashboards-y-widgets/) and the
+[lists recipe](/guias/listas-y-vistas/).

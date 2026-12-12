@@ -1,35 +1,35 @@
 ---
-title: Informes e impresión
-description: Query, List y Script Reports con CSV y totales, y el Print Format mínimo con su motor Jinja/Typst, tres rutas y un visor simple.
+title: Reports and printing
+description: Query, List and Script Reports with CSV and totals, and the minimal Print Format with its Jinja/Typst engine, three routes and a simple viewer.
 ---
 
-Dos verticales que suelen confundirse:
+Two verticals that are often confused:
 
-- **Report** ejecuta una definición guardada y devuelve filas;
-- **Print** renderiza **un documento** con una plantilla y devuelve un fichero.
+- **Report** runs a stored definition and returns rows;
+- **Print** renders **a document** with a template and returns a file.
 
-Un `List Report` se arma en el diálogo del Desk y se guarda como fila del
-DocType; los demás informes se editan en el formulario genérico. Print no tiene
-constructor visual: su definición es una fila de `Print Format`.
+A `List Report` is put together in the Desk dialog and saved as a DocType row; the
+other reports are edited in the generic form. Print has no visual builder: its
+definition is a `Print Format` row.
 
-## Report: una definición guardada
+## Report: a stored definition
 
-Un `Report` declara `report_name`, `ref_doctype`, `report_type`, `query` y
-`script`. `ref_doctype` es obligatorio en todos los tipos ejecutables.
+A `Report` declares `report_name`, `ref_doctype`, `report_type`, `query` and
+`script`. `ref_doctype` is mandatory in all runnable types.
 
-| `report_type` | Fuente | Dónde se ejecuta |
+| `report_type` | Source | Where it runs |
 |---|---|---|
-| `Query Report` | SQL con `:placeholders` en `query` | servidor (`ferris-report`) |
-| `List Report` | definición JSON versionada en `query` | Desk, sobre el endpoint de lista |
-| `Script Report` | Rhai en `script` | servidor, con `query(sql)` de solo lectura |
-| `Custom Report` | — | **no** se ejecuta |
+| `Query Report` | SQL with `:placeholders` in `query` | server (`ferris-report`) |
+| `List Report` | versioned JSON definition in `query` | Desk, over the list endpoint |
+| `Script Report` | Rhai in `script` | server, with read-only `query(sql)` |
+| `Custom Report` | — | **not** run |
 
-`GET /api/report` lista las definiciones que el llamante puede leer y
-`GET /api/report/{name}` devuelve una. Ninguna de las dos publica el SQL ni el
-script: son código de administrador y se quedan en el servidor. Lo que sí se
-publica son los **filtros**: un Query Report los deriva de los `:placeholders`
-de su SQL; un Script Report los declara en el campo JSON `filters`; un List
-Report devuelve `[]` porque su definición no los declara aparte.
+`GET /api/report` lists the definitions the caller can read and
+`GET /api/report/{name}` returns one. Neither publishes the SQL or the script:
+they are administrator code and stay on the server. What is published are the
+**filters**: a Query Report derives them from its SQL's `:placeholders`; a Script
+Report declares them in the JSON `filters` field; a List Report returns `[]`
+because its definition does not declare them separately.
 
 ### Query Report
 
@@ -43,33 +43,32 @@ Report devuelve `[]` porque su definición no los declara aparte.
 }
 ```
 
-Los **filtros se derivan de los placeholders**: `:estado` se convierte en el
-filtro `estado`. El cliente solo puede pasar las claves que la SQL declara; una
-clave no declarada es `400`. Los valores siempre van **bindeados**, nunca
-interpolados. El motor valida la consulta como una sola sentencia de solo
-lectura (`SELECT`/`WITH`), aplica un tope de 10 000 filas y un deadline de 30 s.
+**Filters are derived from the placeholders**: `:estado` becomes the `estado`
+filter. The client can only pass the keys the SQL declares; an undeclared key is
+`400`. Values are always **bound**, never interpolated. The engine validates the
+query as a single read-only statement (`SELECT`/`WITH`), applies a cap of 10 000
+rows and a 30 s deadline.
 
-Se ejecuta con `POST /api/report/{name}/run`, con `{ "filters": { … } }`; la
-respuesta trae `columns` y `rows`, y la exportación se pide aparte. Un Query
-Report exige permiso **`Report` sobre el `ref_doctype`** además de poder leer la
-fila `Report`; no basta con `Read` sobre el DocType.
+It runs with `POST /api/report/{name}/run`, with `{ "filters": { … } }`; the
+response brings `columns` and `rows`, and the export is requested separately. A
+Query Report requires **`Report` permission on the `ref_doctype`** in addition to
+being able to read the `Report` row; `Read` on the DocType is not enough.
 
-Una columna declarada `Currency`/`Percent` se decodifica como decimal exacto y
-viaja en forma canónica (`"0.10"`), no como número en coma flotante; un agregado
-monetario conserva la exactitud. El resto de columnas se decodifica por su
-`fieldtype`; una columna sin tipo se sirve como texto.
+A column declared `Currency`/`Percent` is decoded as an exact decimal and travels
+in canonical form (`"0.10"`), not as a floating-point number; a monetary aggregate
+keeps its exactness. The other columns are decoded by their `fieldtype`; a column
+without a type is served as text.
 
 ### List Report
 
-Un `List Report` guarda en `query` una definición JSON versionada —columnas,
-filtros, orden, límite, agrupación y funciones de agregado— que crea o edita el
-constructor del Desk. Un informe guardado se puede reabrir y volver a guardar
-desde el mismo diálogo; no hay una copia paralela en el navegador. Sin
-agrupación se ejecuta con el endpoint de lista del DocType; con `group_by` se
-ejecuta con
-`POST /api/resource/{doctype}/aggregate`, que usa el mismo
-`DocumentEngine::list` (mismos filtros, permiso `Read` y `User Permission`),
-no un segundo motor SQL.
+A `List Report` stores in `query` a versioned JSON definition —columns, filters,
+sort, limit, grouping and aggregate functions— that the Desk builder creates or
+edits. A saved report can be reopened and saved again from the same dialog; there
+is no parallel copy in the browser. Without grouping it runs through the DocType's
+list endpoint; with `group_by` it runs through
+`POST /api/resource/{doctype}/aggregate`, which uses the same
+`DocumentEngine::list` (same filters, `Read` permission and `User Permission`),
+not a second SQL engine.
 
 ```json
 {
@@ -86,24 +85,22 @@ no un segundo motor SQL.
 }
 ```
 
-`group_by` acepta uno o varios campos (incluidos `name`, `owner`, `docstatus`,
-`creation` y `modified`). Cada agregado usa `count`, `sum`, `avg`, `min` o
-`max`; salvo `count`, exige un campo numérico (`Int`, `Float`, `Currency` o
-`Percent`). La respuesta agrupada trae `columns`, `rows` (una por grupo) y
-`totals`; `limit` acota los grupos devueltos y el escaneo queda en 10 000
-filas. Un campo inexistente o no numérico es `400`, y un resultado recortado
-marca `truncated`.
+`group_by` accepts one or several fields (including `name`, `owner`, `docstatus`,
+`creation` and `modified`). Each aggregate uses `count`, `sum`, `avg`, `min` or
+`max`; except for `count`, it requires a numeric field (`Int`, `Float`, `Currency`
+or `Percent`). The grouped response brings `columns`, `rows` (one per group) and
+`totals`; `limit` bounds the groups returned and the scan stays at 10 000 rows. A
+nonexistent or non-numeric field is `400`, and a clipped result marks `truncated`.
 
-La exportación de un List Report se construye en el navegador sobre las filas
-ya pintadas: CSV con las mismas columnas y totales, o JSON con `columns`,
-`rows` y `totals`. El escapado y la protección contra fórmulas son los de la
-vista de lista.
+A List Report's export is built in the browser over the rows already painted: CSV
+with the same columns and totals, or JSON with `columns`, `rows` and `totals`. The
+escaping and the protection against formulas are the list view's.
 
 ### Script Report
 
-Un `Script Report` es Rhai. El script recibe `params` (los filtros ya
-resueltos), puede llamar `query(sql)` y devuelve `#{ columns, rows }` o un array
-de filas. Corre en `spawn_blocking` porque Rhai es síncrono.
+A `Script Report` is Rhai. The script receives `params` (the already resolved
+filters), can call `query(sql)` and returns `#{ columns, rows }` or an array of
+rows. It runs in `spawn_blocking` because Rhai is synchronous.
 
 ```text
 let rows = query(
@@ -127,21 +124,21 @@ for fila in rows {
 }
 ```
 
-Cada llamada a `query(sql)` pasa por el mismo motor que un Query Report, con el
-`ref_doctype` del informe: una sola sentencia de solo lectura, tope de filas,
-deadline y permiso `Report`. Una mutación (`DELETE`, `UPDATE`, …) nunca llega a
-la base de datos. El script no cambia el DocType que autoriza la lectura ni abre
-otra conexión. El lexer de solo lectura no es un sandbox por tabla: una consulta
-que nombre otra tabla puede leerla, y por eso la fila es de administrador.
+Each call to `query(sql)` goes through the same engine as a Query Report, with the
+report's `ref_doctype`: a single read-only statement, a row cap, a deadline and
+`Report` permission. A mutation (`DELETE`, `UPDATE`, …) never reaches the database.
+The script does not change the DocType that authorizes the read and does not open
+another connection. The read-only lexer is not a per-table sandbox: a query that
+names another table can read it, which is why the row belongs to an administrator.
 
-Un Script Report **declara sus filtros** en el campo JSON `filters` de la fila
-`Report`; `GET /api/report/{name}` los publica y el Desk los pinta. Cada entrada
-es `{ "fieldname", "label", "fieldtype", "default", "options", "reqd" }`, con
-`fieldtype` en `Date`, `Data`, `Link`, `Select`, `Check`, `Int`, `Float` o
-`Currency`. `Link` y `Select` nombran su destino u opciones en `options`; un
-`default` debe tener ya el tipo del control. El servidor valida el JSON al
-guardar la fila y otra vez antes de ejecutar el script, rellena los defaults,
-rechaza una clave no declarada y exige las `reqd`.
+A Script Report **declares its filters** in the `filters` JSON field of the
+`Report` row; `GET /api/report/{name}` publishes them and the Desk paints them.
+Each entry is `{ "fieldname", "label", "fieldtype", "default", "options", "reqd" }`,
+with `fieldtype` in `Date`, `Data`, `Link`, `Select`, `Check`, `Int`, `Float` or
+`Currency`. `Link` and `Select` name their target or options in `options`; a
+`default` must already have the control's type. The server validates the JSON when
+saving the row and again before running the script, fills in the defaults, rejects
+an undeclared key and requires the `reqd` ones.
 
 ```json
 [
@@ -151,16 +148,16 @@ rechaza una clave no declarada y exige las `reqd`.
 ]
 ```
 
-El Desk envía los valores al ejecutar; un llamante de la API que omita un filtro
-`reqd` o mande una clave desconocida recibe una validación. El script los lee en
-`params`. Un Query Report ignora `filters` porque los deriva del SQL; un List
-Report tampoco los declara.
+The Desk sends the values on execution; an API caller that omits a `reqd` filter or
+sends an unknown key receives a validation error. The script reads them in
+`params`. A Query Report ignores `filters` because it derives them from the SQL; a
+List Report does not declare them either.
 
-La ejecución y la exportación comparten el runner y `export_rows`, y la fuente
-no sale del servidor. El detalle de Rhai, sus límites y su validación está en
+Execution and export share the runner and `export_rows`, and the source never
+leaves the server. The detail of Rhai, its limits and its validation is in
 [Scripts](/guias/scripts/).
 
-### Ejecutar y exportar
+### Running and exporting
 
 ```http
 POST /api/report/Notas%20abiertas/run
@@ -173,23 +170,23 @@ Content-Type: application/json
 GET /api/report/Notas%20abiertas/export?format=csv&filters=%7B%22estado%22%3A%22abierta%22%7D
 ```
 
-| `format` | Salida |
+| `format` | Output |
 |---|---|
-| `csv` (por defecto) | texto separado por comas |
-| `tsv` | tabuladores |
-| `md` / `markdown` | tabla Markdown |
-| `html` | tabla HTML |
-| `json` | filas serializadas |
+| `csv` (default) | comma-separated text |
+| `tsv` | tabs |
+| `md` / `markdown` | Markdown table |
+| `html` | HTML table |
+| `json` | serialized rows |
 
-`filters` viaja como un **único parámetro** con JSON codificado en URL.
+`filters` travels as a **single parameter** with URL-encoded JSON.
 
-### Informes preparados
+### Prepared reports
 
-Un informe grande puede prepararse en segundo plano. `POST
-/api/report/{name}/prepare` valida la definición y los filtros, guarda una
-ejecución `queued` y encola el job `report.prepare`; la petición vuelve con el
-`id`. El worker ejecuta el informe **como la cuenta que lo creó** (`created_by`),
-nunca como el usuario de sistema, y guarda las filas por páginas.
+A large report can be prepared in the background. `POST
+/api/report/{name}/prepare` validates the definition and the filters, stores a
+`queued` run and queues the `report.prepare` job; the request returns with the
+`id`. The worker runs the report **as the account that created it** (`created_by`),
+never as the system user, and stores the rows page by page.
 
 ```http
 POST /api/report/Notas%20abiertas/prepare
@@ -201,69 +198,66 @@ GET  /api/report/prepared/{id}/export?format=csv
 DELETE /api/report/prepared/{id}
 ```
 
-| Ruta | Efecto |
+| Route | Effect |
 |---|---|
-| `POST /api/report/{name}/prepare` | crea y encola; `201` con `id` |
-| `GET /api/report/prepared` | los preparados que el llamante puede ver |
-| `GET /api/report/prepared/{id}` | estado, progreso, filas y páginas |
-| `GET /api/report/prepared/{id}/rows?page=N` | una página del resultado |
-| `GET /api/report/prepared/{id}/export` | el resultado completo como fichero |
-| `DELETE /api/report/prepared/{id}` | cancela uno en curso o borra el terminado |
+| `POST /api/report/{name}/prepare` | creates and queues; `201` with `id` |
+| `GET /api/report/prepared` | the prepared ones the caller can see |
+| `GET /api/report/prepared/{id}` | status, progress, rows and pages |
+| `GET /api/report/prepared/{id}/rows?page=N` | one page of the result |
+| `GET /api/report/prepared/{id}/export` | the full result as a file |
+| `DELETE /api/report/prepared/{id}` | cancels one in progress or deletes the finished one |
 
-La ejecución interactiva mantiene el tope de 10 000 filas; un preparado sube a
-50 000 y sigue sujeto al mismo deadline. Un informe que falla se guarda como
-`failed` con el mensaje y el job **no** se reintenta: repetir una consulta cuya
-definición está mal solo ocupa un worker. Sin rol `worker`/`scheduler` no hay
-cola y `prepare` falla con un error tipado en vez de ejecutar en línea.
+Interactive execution keeps the 10 000-row cap; a prepared one goes up to 50 000
+and is still subject to the same deadline. A report that fails is stored as
+`failed` with the message and the job is **not** retried: repeating a query whose
+definition is wrong only occupies a worker. Without the `worker`/`scheduler` role
+there is no queue and `prepare` fails with a typed error instead of running inline.
 
-### Totales
+### Totals
 
-La vista de informe de la lista pinta **contadores por estado**. Son tres
-llamadas de lista con `limit_page_length=1`: el número sale del `total` de la
-respuesta, no de contar las filas visibles. El conjunto que describen es el
-filtrado **sin** el filtro de estado del operador; la tabla sí honra todos los
-filtros. El CSV de esa página se genera en el navegador; el de un Query o Script
-Report, en el servidor.
+The list's report view paints **counters per state**. They are three list calls
+with `limit_page_length=1`: the number comes from the response's `total`, not from
+counting the visible rows. The set they describe is the one filtered **without**
+the operator's state filter; the table does honour all filters. The CSV of that
+page is generated in the browser; a Query or Script Report's, on the server.
 
-## Print: un documento, un formato
+## Print: a document, a format
 
-Un **`Print Format`** es la única fuente del layout. Referencia el DocType que
-imprime y lleva todo lo demás en la misma fila:
+A **`Print Format`** is the only source of the layout. It references the DocType it
+prints and carries everything else in the same row:
 
-| Campo | Significado |
+| Field | Meaning |
 |---|---|
-| `format_name` | nombre legible del formato |
-| `doc_type` | DocType al que se aplica (`Link` a `DocType`) |
-| `description` | texto libre para el selector |
-| `engine` | `Jinja` o `Typst` |
-| `template` | fuente del formato en el lenguaje del motor |
-| `template_dir` | subcarpeta relativa de la raíz `FERRIS_PRINT_TEMPLATE_DIR` para includes/extends |
-| `parameters` | objeto JSON con valores por defecto para `params` |
-| `sample_data` | documento de ejemplo para la vista previa |
-| `paper_size`, `orientation`, `scale` | geometría de página |
-| `margin_top/bottom/left/right` | márgenes en milímetros |
-| `enabled` | si el formato se ofrece |
+| `format_name` | human-readable name of the format |
+| `doc_type` | DocType it applies to (`Link` to `DocType`) |
+| `description` | free text for the picker |
+| `engine` | `Jinja` or `Typst` |
+| `template` | format source in the engine's language |
+| `template_dir` | subfolder relative to the `FERRIS_PRINT_TEMPLATE_DIR` root for includes/extends |
+| `parameters` | JSON object with default values for `params` |
+| `sample_data` | sample document for the preview |
+| `paper_size`, `orientation`, `scale` | page geometry |
+| `margin_top/bottom/left/right` | margins in millimetres |
+| `enabled` | whether the format is offered |
 
-`Print Settings` (Single) es el fallback de instalación para `paper_size`,
-`orientation` y `scale`; los valores de la fila ganan. La geometría se edita en
-el **formulario genérico** del `Print Format`; el diálogo de impresión no la
-duplica.
+`Print Settings` (Single) is the installation fallback for `paper_size`,
+`orientation` and `scale`; the row's values win. The geometry is edited in the
+**generic form** of the `Print Format`; the print dialog does not duplicate it.
 
-No hay `Letterhead`, ni cabecera/pie/logo, ni marca de agua, ni presets. Un
-layout con membrete se escribe en la propia plantilla o se implementa en una
-app.
+There is no `Letterhead`, no header/footer/logo, no watermark and no presets. A
+layout with letterhead is written in the template itself or implemented in an app.
 
-### Los dos motores terminan en Typst
+### Both engines end in Typst
 
 ```text
-Jinja → MiniJinja → fuente Typst ─┐
-Typst ───────────────────────────┴→ tipografía → PDF/SVG/PNG/HTML
+Jinja → MiniJinja → Typst source ─┐
+Typst ────────────────────────────┴→ typesetting → PDF/SVG/PNG/HTML
 ```
 
-`Typst` compila la plantilla tal cual. `Jinja` la pasa primero por MiniJinja: la
-plantilla es **Typst con expresiones Jinja**, así que el usuario puede usar
-`{% for %}`, `{% if %}`, macros, herencia (`{% extends %}`/`{% include %}`) y
-filtros, sin aprender un AST propietario.
+`Typst` compiles the template as is. `Jinja` first passes it through MiniJinja: the
+template is **Typst with Jinja expressions**, so the user can use `{% for %}`,
+`{% if %}`, macros, inheritance (`{% extends %}`/`{% include %}`) and filters,
+without learning a proprietary AST.
 
 ```jinja
 #set page(width: 120mm, height: 90mm)
@@ -277,16 +271,14 @@ filtros, sin aprender un AST propietario.
 #text(size: 12pt)[Total: {{ params.total | money }}]
 ```
 
-### Includes, extends y carpetas de plantilla
+### Includes, extends and template folders
 
-El servidor fija una **raíz de plantillas** con `FERRIS_PRINT_TEMPLATE_DIR`. Si
-la variable no existe y el directorio `templates/print` está presente, se usa
-ese. La raíz nunca se toma del usuario ni del directorio de trabajo de una
-petición.
+The server fixes a **template root** with `FERRIS_PRINT_TEMPLATE_DIR`. If the
+variable does not exist and the `templates/print` directory is present, that one is
+used. The root is never taken from the user or from a request's working directory.
 
-El campo `template_dir` de `Print Format` es una **subcarpeta relativa** dentro
-de esa raíz. Ahí viven tanto los parciales de Jinja como los ficheros que Typst
-lee con `read()`:
+The `template_dir` field of `Print Format` is a **relative subfolder** inside that
+root. Both the Jinja partials and the files Typst reads with `read()` live there:
 
 ```text
 templates/print/
@@ -311,48 +303,46 @@ templates/print/
 {% endblock %}
 ```
 
-Las rutas son relativas, no se admite `/`, `..` ni un enlace simbólico que salga
-de la raíz; una carpeta insegura o inexistente es un `validation-failed`. Sin
-raíz configurada, una plantilla que pida `template_dir` o use un include falla
-con un error que dice que falta `FERRIS_PRINT_TEMPLATE_DIR`.
+Paths are relative; `/`, `..` and a symlink that escapes the root are not allowed;
+an unsafe or nonexistent folder is a `validation-failed`. Without a configured
+root, a template that asks for `template_dir` or uses an include fails with an
+error saying `FERRIS_PRINT_TEMPLATE_DIR` is missing.
 
-### Contexto de la plantilla
+### Template context
 
-| Variable | Contenido |
+| Variable | Content |
 |---|---|
-| `doc` / `document` | el documento completo |
-| `params` | `parameters` del formato, con los `params` de la petición encima |
-| `meta` | metadatos del DocType, cuando el llamante los tiene |
-| `user` | usuario que pide la impresión |
-| `now`, `today`, `now_unix` | fecha/hora del render |
+| `doc` / `document` | the full document |
+| `params` | the format's `parameters`, with the request's `params` on top |
+| `meta` | DocType metadata, when the caller has it |
+| `user` | user requesting the print |
+| `now`, `today`, `now_unix` | render date/time |
 | `format` | `name`, `doctype`, `engine`, `description` |
 
-Filtros disponibles: `typst` (escapa markup), `typst_str` (literal de cadena),
-`typst_value` (literal de código, para arrays/objetos), `date`/`datetime`,
-`money`, `number`, `percent` y `json`.
+Available filters: `typst` (escapes markup), `typst_str` (string literal),
+`typst_value` (code literal, for arrays/objects), `date`/`datetime`, `money`,
+`number`, `percent` and `json`.
 
-:::caution[Escapa siempre el texto del documento]
-La plantilla es Typst. Un `#`, `*`, `[` o `$` dentro de un campo cambia el
-significado del documento o rompe la compilación. Usa `{{ doc.campo | typst }}`
-para texto, `| typst_str` dentro de una cadena y `| typst_value` para construir
-código.
+:::caution[Always escape the document's text]
+The template is Typst. A `#`, `*`, `[` or `$` inside a field changes the document's
+meaning or breaks compilation. Use `{{ doc.field | typst }}` for text,
+`| typst_str` inside a string and `| typst_value` to build code.
 :::
 
-### Las tres rutas
+### The three routes
 
-| Método | Ruta | Qué hace |
+| Method | Route | What it does |
 |---|---|---|
-| `GET` | `/api/print/formats/{doctype}` | formatos guardados más el `builtin` |
-| `POST` | `/api/print/preview/{doctype}` | render de preview contra el servidor |
-| `POST` | `/api/print/{doctype}/{name}` | render real del documento |
+| `GET` | `/api/print/formats/{doctype}` | stored formats plus the `builtin` |
+| `POST` | `/api/print/preview/{doctype}` | preview render against the server |
+| `POST` | `/api/print/{doctype}/{name}` | real render of the document |
 
-`GET /api/print/formats/{doctype}` lista los formatos del DocType más
-`builtin`, la tabla genérica de dos columnas que se usa cuando no hay ninguno
-habilitado. Cada entrada incluye `engine`, `parameters`, `sample_data` y
-`valid`; una fila malformada se lista con `valid: false` y su `error` en vez de
-romper la lista.
+`GET /api/print/formats/{doctype}` lists the DocType's formats plus `builtin`, the
+generic two-column table used when none is enabled. Each entry includes `engine`,
+`parameters`, `sample_data` and `valid`; a malformed row is listed with
+`valid: false` and its `error` instead of breaking the list.
 
-### Renderizar
+### Rendering
 
 ```http
 POST /api/print/Nota/N-1
@@ -368,23 +358,23 @@ Content-Type: application/json
 }
 ```
 
-| `format` | Salida |
+| `format` | Output |
 |---|---|
-| `pdf` (por defecto) | documento PDF |
+| `pdf` (default) | PDF document |
 | `svg` | vector |
-| `png` | imagen |
-| `html` | HTML renderizado |
+| `png` | image |
+| `html` | rendered HTML |
 
-`print_format` ausente usa el primer formato habilitado del DocType o el
-`builtin`. `paper_size`, `margins`, `orientation`, `scale` y `params` se
-aplican; `margins` es `{ "top": 20, "bottom": 20, "left": 20, "right": 20 }` en
-milímetros. Un valor desconocido es un error tipado, no un no-op silencioso.
-`watermark` y `letterhead` no existen en el motor: enviarlos no cambia el render.
+An absent `print_format` uses the DocType's first enabled format or `builtin`.
+`paper_size`, `margins`, `orientation`, `scale` and `params` are applied; `margins`
+is `{ "top": 20, "bottom": 20, "left": 20, "right": 20 }` in millimetres. An
+unknown value is a typed error, not a silent no-op. `watermark` and `letterhead` do
+not exist in the engine: sending them does not change the render.
 
-La respuesta es el fichero con su `Content-Type` y un `Content-Disposition`
-`inline` con un nombre saneado.
+The response is the file with its `Content-Type` and an `inline`
+`Content-Disposition` with a sanitized name.
 
-### Vista previa
+### Preview
 
 ```http
 POST /api/print/preview/Nota
@@ -399,74 +389,72 @@ Content-Type: application/json
 }
 ```
 
-También acepta `print_format` en lugar de `template`/`engine`; en ese caso usa
-el `sample_data` de la fila si no se envía `data`. `template` y `print_format`
-son mutuamente excluyentes. No lee ningún documento: el gate es el permiso
-`print` **del DocType**. `template_dir` permite probar una carpeta de parciales.
+It also accepts `print_format` instead of `template`/`engine`; in that case it uses
+the row's `sample_data` if no `data` is sent. `template` and `print_format` are
+mutually exclusive. It does not read any document: the gate is the DocType's
+`print` permission. `template_dir` allows testing a partials folder.
 
-### El visor del Desk
+### The Desk viewer
 
-El diálogo de impresión es simple:
+The print dialog is simple:
 
-1. elige un `Print Format` guardado o el `builtin`;
-2. elige salida **PDF** o **HTML**;
-3. previsualiza;
-4. imprime o descarga.
+1. choose a stored `Print Format` or the `builtin`;
+2. choose **PDF** or **HTML** output;
+3. preview;
+4. print or download.
 
-La API admite además `svg` y `png`; el diálogo nativo no los ofrece. No hay
-Print Format Builder ni editor visual: la plantilla, los parámetros y la
-geometría se editan en el formulario genérico del DocType. Un constructor de
-layout es una app que lee y escribe la misma fila y llama a estas rutas.
+The API also supports `svg` and `png`; the native dialog does not offer them. There
+is no Print Format Builder or visual editor: the template, the parameters and the
+geometry are edited in the DocType's generic form. A layout builder is an app that
+reads and writes the same row and calls these routes.
 
-### Permisos
+### Permissions
 
-El render de un documento usa `Permission::Print` **sobre el documento**, no
-`Read`. Un usuario que puede ver una nota no puede automáticamente producir una
-copia imprimible.
+Rendering a document uses `Permission::Print` **on the document**, not `Read`. A
+user who can see a note cannot automatically produce a printable copy.
 
-La fila `Print Format` se lee con contexto de sistema: una plantilla es una
-definición de layout, no datos por usuario. Exigir `Read` sobre `Print Format`
-convertiría imprimir en una operación de administrador. La preview se autoriza
-con el permiso `print` del DocType, porque no lee ningún documento.
+The `Print Format` row is read with system context: a template is a layout
+definition, not per-user data. Requiring `Read` on `Print Format` would turn
+printing into an administrator operation. The preview is authorized with the
+DocType's `print` permission, because it does not read any document.
 
-### Límites
+### Limits
 
-Una plantilla es editable desde el Desk, así que el motor la trata como entrada
-no confiable:
+A template is editable from the Desk, so the engine treats it as untrusted input:
 
-| Límite | Valor por defecto |
+| Limit | Default value |
 |---|---|
-| tamaño de la plantilla | 256 KiB |
-| tamaño de la fuente Typst generada | 4 MiB |
-| fuel de MiniJinja | 20 000 000 |
-| recursión de MiniJinja | 100 |
+| template size | 256 KiB |
+| size of the generated Typst source | 4 MiB |
+| MiniJinja fuel | 20 000 000 |
+| MiniJinja recursion | 100 |
 
-Superarlos es un `validation-failed`, nunca un render a medias. Los valores se
-pueden cambiar construyendo `PrintEngine` con otro `PrintConfig`/`TemplateLimits`;
-el servidor usa los de por defecto.
+Exceeding them is a `validation-failed`, never a half-done render. The values can
+be changed by building `PrintEngine` with another `PrintConfig`/`TemplateLimits`;
+the server uses the defaults.
 
-:::note[Typst es síncrono]
-El render corre en `spawn_blocking`. Un formato muy pesado ocupa un hilo de
-bloqueo durante toda la generación; no lo uses como motor de informes masivos.
-Para lotes, encola un job por documento.
+:::note[Typst is synchronous]
+The render runs in `spawn_blocking`. A very heavy format occupies a blocking thread
+for the whole generation; do not use it as a bulk report engine. For batches, queue
+one job per document.
 :::
 
-## Métodos base
+## Base methods
 
-Una app puede sustituir el comportamiento de impresión declarando un método con
-`overrides = true`; el host registra estas bases:
+An app can replace the printing behaviour by declaring a method with
+`overrides = true`; the host registers these bases:
 
-| Método | Para qué |
+| Method | What for |
 |---|---|
-| `print.render` | renderiza un documento con un `Print Format` |
-| `print.preview` | renderiza una plantilla guardada o inline con datos de muestra |
-| `print.formats` / `print.formats.list` | lista los formatos de un DocType (el nombre corto es el del contrato público; el largo se conserva) |
-| `print.format.save` | crea o actualiza una fila `Print Format` |
+| `print.render` | renders a document with a `Print Format` |
+| `print.preview` | renders a stored or inline template with sample data |
+| `print.formats` / `print.formats.list` | lists a DocType's formats (the short name is the public contract's; the long one is kept) |
+| `print.format.save` | creates or updates a `Print Format` row |
 
-`print.render` acepta `format` como formato de salida (`pdf`, `svg`, `png`,
-`html`) y `print_format` para elegir la fila. En la forma pública con `output`,
-`output` es la salida y `format` pasa a ser la fila del layout. `print.render` y
-`print.preview` devuelven el binario en base64:
+`print.render` accepts `format` as the output format (`pdf`, `svg`, `png`, `html`)
+and `print_format` to choose the row. In the public form with `output`, `output` is
+the output and `format` becomes the layout row. `print.render` and `print.preview`
+return the binary in base64:
 
 ```json
 {
@@ -478,31 +466,30 @@ Una app puede sustituir el comportamiento de impresión declarando un método co
 }
 ```
 
-El llamante se toma del **usuario ambiente** de la petición, nunca de los
-parámetros. Una app que declare `print.render` puede llamar a la base con
-`data::call("print.render", params)` (el `super` explícito).
+The caller is taken from the request's **ambient user**, never from the
+parameters. An app that declares `print.render` can call the base with
+`data::call("print.render", params)` (the explicit `super`).
 
 ## Feature gates
 
-| Vertical | Rutas |
+| Vertical | Routes |
 |---|---|
 | `report` | `/api/report`, `/api/report/{name}`, `/api/report/{name}/run`, `/api/report/{name}/export`, `/api/report/prepared*` |
 | `print` | `/api/print/{doctype}/{name}`, `/api/print/formats/{doctype}`, `/api/print/preview/{doctype}` |
 
-Sin el feature, las rutas no existen. Con `[features] print = true` en un binario
-sin `print`, el arranque falla diciendo qué recompilar.
+Without the feature, the routes do not exist. With `[features] print = true` on a
+binary without `print`, boot fails saying what to rebuild.
 
 ## Checklist
 
-- [ ] `report`/`print` compilados y activados en `[features]`.
-- [ ] El `Report` declara `ref_doctype` y el llamante tiene `Report` sobre él.
-- [ ] En un Query Report, los placeholders coinciden con los filtros enviados.
-- [ ] En un Script Report, `query(sql)` es de solo lectura y devuelve
-      `columns`/`rows`.
-- [ ] El DocType tiene un `Print Format` habilitado, o se acepta `builtin`.
-- [ ] El formato referencia el `doc_type` correcto y declara `engine` y
+- [ ] `report`/`print` compiled and enabled in `[features]`.
+- [ ] The `Report` declares `ref_doctype` and the caller has `Report` on it.
+- [ ] In a Query Report, the placeholders match the filters sent.
+- [ ] In a Script Report, `query(sql)` is read-only and returns `columns`/`rows`.
+- [ ] The DocType has an enabled `Print Format`, or `builtin` is accepted.
+- [ ] The format references the correct `doc_type` and declares `engine` and
       `template`.
-- [ ] La geometría (papel, orientación, escala) está en el `Print Format` o en
-      `Print Settings`, no en un builder.
-- [ ] El texto del documento se escapa con `| typst` (o `| typst_str`).
-- [ ] Para volúmenes, un job por documento en lugar de una petición gigante.
+- [ ] The geometry (paper, orientation, scale) is in the `Print Format` or in
+      `Print Settings`, not in a builder.
+- [ ] The document's text is escaped with `| typst` (or `| typst_str`).
+- [ ] For volume, one job per document instead of a giant request.

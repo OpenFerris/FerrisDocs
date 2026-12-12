@@ -1,55 +1,54 @@
 ---
-title: Dashboards y widgets
-description: La rejilla de 12 columnas, el layout efectivo por app o por documento, el builder de arrastrar y redimensionar, y cómo se monta cada widget.
+title: Dashboards and widgets
+description: The 12-column grid, the effective layout per app or per document, the drag-and-resize builder, and how each widget is mounted.
 ---
 
-Un dashboard es una rejilla de **12 columnas** de instancias de widget. La misma
-rejilla sirve para lo que una app declara en `describe()`, para un documento
-`Dashboard` y para un dashboard que *es* un documento. En el Desk Solid la
-montan `/` (el dashboard por defecto o el índice de los declarados) y
-`/desk/:module/:doctype/:name` cuando la metadata del DocType dice que es un
-dashboard.
+A dashboard is a **12-column** grid of widget instances. The same grid serves
+what an app declares in `describe()`, a `Dashboard` document and a dashboard
+that *is* a document. In the Solid Desk it is mounted by `/` (the default
+dashboard or the index of the declared ones) and by
+`/desk/:module/:doctype/:name` when the DocType metadata says it is a dashboard.
 
-## La rejilla
+## The grid
 
-Las reglas viven en `src/components/dashboard/` y en
-`ferris_schema::contract::layout`, compartidas con el servidor: lo que el usuario
-ve es lo que la siguiente carga reproduce.
+The rules live in `src/components/dashboard/` and in
+`ferris_schema::contract::layout`, shared with the server: what the user sees is
+what the next load reproduces.
 
-| Constante | Valor |
+| Constant | Value |
 |---|---|
-| `COLUMN` | 48 columnas fijas |
-| `DECLARED_COLUMNS` | 12 columnas: la unidad en la que declaran las apps |
-| `GRID_SCALE` | 4 subceldas por columna declarada |
-| `MAX_COLUMNS` | 48 columnas |
-| `MAX_ROWS` | 64 filas |
-| Celda | cuadrada: el alto de fila es igual al ancho de columna |
-| Tamaño por tipo | `stat` → 12 celdas, `table` → 48, el resto 24 |
+| `COLUMN` | 48 fixed columns |
+| `DECLARED_COLUMNS` | 12 columns: the unit apps declare in |
+| `GRID_SCALE` | 4 subcells per declared column |
+| `MAX_COLUMNS` | 48 columns |
+| `MAX_ROWS` | 64 rows |
+| Cell | square: the row height equals the column width |
+| Size by type | `stat` → 12 cells, `table` → 48, the rest 24 |
 
-La rejilla es **fija**: siempre 48 columnas de celdas cuadradas, y el tamaño de
-la celda se deriva del ancho del tablero (`(ancho - huecos) / 48`). Ya no se
-configuran columnas, separación ni alto de fila: el tablero se adapta a la
-pantalla y los widgets se adaptan a la rejilla, nunca al revés.
+The grid is **fixed**: always 48 columns of square cells, and the cell size is
+derived from the board width (`(width - gaps) / 48`). Columns, spacing and row
+height are no longer configurable: the board adapts to the screen and the widgets
+adapt to the grid, never the other way round.
 
-Las apps y el catálogo del host siguen **declarando** sus tamaños en la unidad
-histórica de 12 columnas (12 = ancho completo). `GridSize::resolve` los escala
-por `GRID_SCALE` (×4) antes de recortarlos a la rejilla de 48, así que un widget
-conserva sus proporciones sin que cada app tenga que redeclararse.
+Apps and the host catalogue still **declare** their sizes in the historical
+12-column unit (12 = full width). `GridSize::resolve` scales them by `GRID_SCALE`
+(×4) before clipping them to the 48-column grid, so a widget keeps its
+proportions without each app having to redeclare itself.
 
-El tablero **nunca hace scroll ni crece más que su caja**: las filas visibles son
-las que caben en el alto disponible a ese tamaño de celda. Por eso el arrastre,
-la esquina de redimensionado y los botones de desplazamiento se limitan a esas
-filas: no se puede colocar un widget por debajo del pliegue. Una fila guardada
-fuera de la pantalla se sube para que su borde inferior siga a la vista.
+The board **never scrolls or grows past its box**: the visible rows are the ones
+that fit in the height available at that cell size. That is why dragging, the
+resize corner and the scroll buttons are limited to those rows: a widget cannot
+be placed below the fold. A saved row that falls off screen is moved up so its
+bottom edge stays in view.
 
-El tamaño de una referencia se resuelve contra el catálogo (`resolveSizing`): el
-builder nunca deja encoger por debajo de `min`. `normalize` rellena huecos,
-recorta y recoloca solapes, y `placementOf` traduce una instancia a su caja. La
-caja se escribe como estilo inline con geometría en píxeles —la excepción a
-"nunca `style=`"—, porque "empieza en la columna 3 y mide 4×2" no es una clase
-que Tailwind pueda purgar.
+The size of a reference is resolved against the catalogue (`resolveSizing`): the
+builder never lets it shrink below `min`. `normalize` fills gaps, clips and
+repositions overlaps, and `placementOf` translates an instance into its box. The
+box is written as an inline style with pixel geometry —the exception to "never
+`style=`"— because "starts at column 3 and measures 4×2" is not a class Tailwind
+can purge.
 
-## Layout efectivo: por app o por documento
+## Effective layout: per app or per document
 
 ```text
 App      →  GET|PUT|DELETE /api/dashboard-layout/{owner}/{dashboard}
@@ -57,107 +56,106 @@ Document →  GET|PUT         /api/dashboard-layout/doc/{doctype}/{name}
 Global   →  GET|PUT         /api/dashboard-settings
 ```
 
-- En un dashboard de app, el servidor responde el **override guardado** o, si no
-  existe, la semilla declarada. Se guarda con `PUT` de la lista completa y la
-  respuesta —ya normalizada— es lo que se dibuja. Un `DELETE` vuelve a la
-  semilla.
-- En un dashboard de documento no hay override por usuario: el layout son los
-  campos del propio documento y lo que guarda uno lo ve todo el mundo.
-- El catálogo de dashboards y widgets no tiene un `/api/dashboards`: es la mitad
-  `dashboards` de `GET /api/ui-extensions`.
+- On an app dashboard, the server returns the **saved override** or, if there is
+  none, the declared seed. It is saved with a `PUT` of the full list and the
+  response —already normalised— is what gets drawn. A `DELETE` goes back to the
+  seed.
+- On a document dashboard there is no per-user override: the layout is the
+  document's own fields and what one person saves everyone sees.
+- The dashboard and widget catalogue has no `/api/dashboards`: it is the
+  `dashboards` half of `GET /api/ui-extensions`.
 
-El conjunto se edita solo si el servidor responde `editable` (derecho de edición
-del dashboard o `Write` sobre el documento). Si no, la rejilla se pinta de solo
-lectura y no aparece ni la paleta ni el asa de arrastre.
+The set is only editable if the server responds `editable` (edit right on the
+dashboard or `Write` on the document). If not, the grid is painted read-only and
+neither the palette nor the drag handle appears.
 
-## Estilo en tres niveles
+## Styling in three levels
 
-El aspecto se resuelve en un único sitio (`components/dashboard/appearance.ts`):
+Appearance is resolved in a single place (`components/dashboard/appearance.ts`):
 
-1. estilo global del Desk (`/api/dashboard-settings`);
-2. estilo declarado por el dashboard (app o documento `Dashboard`);
-3. override guardado por el usuario.
+1. Desk global style (`/api/dashboard-settings`);
+2. style declared by the dashboard (app or `Dashboard` document);
+3. override saved by the user.
 
-Los valores se emiten como **custom properties** (`--ferris-board-*`,
-`--ferris-tile-*`), no como clases: un token semántico se convierte en
-`var(--token)` y un color libre en su propio valor, ambos validados antes de
-entrar en el atributo `style`. Un valor como
-`"red; background-image: url(…)"` se descarta. Así un tema que repinta `--card`
-repinta todas las tarjetas que pidieron `"card"`.
+Values are emitted as **custom properties** (`--ferris-board-*`,
+`--ferris-tile-*`), not as classes: a semantic token becomes `var(--token)` and a
+free colour becomes its own value, both validated before entering the `style`
+attribute. A value such as `"red; background-image: url(…)"` is discarded. That
+way a theme that repaints `--card` repaints every card that asked for `"card"`.
 
-La tarjeta es el **único** marco: un widget que no declara nada se dibuja como el
-elemento desnudo, sin padding ni superficie añadidos por el host.
+The card is the **only** frame: a widget that declares nothing is drawn as the
+bare element, with no padding or surface added by the host.
 
-## Builder: arrastrar, redimensionar, configurar
+## Builder: drag, resize, configure
 
-- Un `DashboardBoard` pinta cada instancia una sola vez; en edición añade el
-  chrome (arrastrar, ajustes, quitar) y la esquina de redimensionado. El gesto se
-  confirma en `pointerup` y mientras tanto solo mueve la *preview*.
-- Los mismos movimientos están disponibles con el teclado (← / → y el menú), así
-  que organizar no exige arrastrar.
-- `WidgetPalette` lista el catálogo agrupado por `category`; `WidgetSettings`
-  separa el editor en pestañas —**Diseño**, **Parámetros** y
-  **Personalización**— y, junto a la hoja, monta el **widget real** con el
-  título, los parámetros y el estilo del borrador. El tamaño no se escribe: se
-  ajusta arrastrando la esquina o los botones del tablero.
-- `BoardSettings` edita solo la superficie del tablero (fondo y título a pantalla
-  completa) con una vista previa de los widgets reales; "Cancelar" cierra sin
-  tocar lo guardado.
-- Pantalla completa es un modo de la visita, no parte del estilo: no se persiste.
+- A `DashboardBoard` paints each instance once; in edit mode it adds the chrome
+  (drag, settings, remove) and the resize corner. The gesture is confirmed on
+  `pointerup` and in the meantime only moves the *preview*.
+- The same movements are available with the keyboard (← / → and the menu), so
+  organising does not require dragging.
+- `WidgetPalette` lists the catalogue grouped by `category`; `WidgetSettings`
+  splits the editor into tabs —**Design**, **Parameters** and
+  **Customisation**— and, next to the sheet, mounts the **real widget** with the
+  draft's title, parameters and style. Size is not typed: it is adjusted by
+  dragging the corner or with the board buttons.
+- `BoardSettings` edits only the board surface (background and full-screen title)
+  with a preview of the real widgets; "Cancel" closes without touching what is
+  saved.
+- Full screen is a mode of the visit, not part of the style: it is not persisted.
 
-## Cómo se monta un widget
+## How a widget is mounted
 
-`WidgetHost` resuelve la referencia contra el catálogo del feed (`owner.name`, o
-`name` contra el owner del tablero) y decide el cuerpo:
+`WidgetHost` resolves the reference against the feed catalogue (`owner.name`, or
+`name` against the board owner) and decides the body:
 
-| Owner | Cuerpo |
+| Owner | Body |
 |---|---|
-| `host` | renderer nativo: `host.stat`, `host.trend`, `host.table` |
-| cualquier otro | `CodeWidget`: carga el módulo de la app y monta su custom element |
-| sin resolver | marcador que nombra la referencia; el resto del tablero sigue |
+| `host` | native renderer: `host.stat`, `host.trend`, `host.table` |
+| any other | `CodeWidget`: loads the app module and mounts its custom element |
+| unresolved | placeholder that names the reference; the rest of the board goes on |
 
-Los tres cuerpos nativos leen datos como la sesión actual
-(`POST /api/resource/{doctype}/list`) y nunca por `/plugins/*`. El host pinta el
-marco y el encabezado (título y subtítulo según `show_title`/`show_subtitle`); el
-cuerpo del widget es solo contenido.
+The three native bodies read data as the current session
+(`POST /api/resource/{doctype}/list`) and never through `/plugins/*`. The host
+paints the frame and the header (title and subtitle according to
+`show_title`/`show_subtitle`); the widget body is content only.
 
-Un widget de app se monta desde un efecto, con `data-params`, `data-label` y
-`data-widget`; su CSS se aplica dentro del shadow root del elemento. Un
-`host.*` sin el parámetro obligatorio (`doctype`) no intenta adivinar: pinta un
-mensaje que dice qué falta.
+An app widget is mounted from an effect, with `data-params`, `data-label` and
+`data-widget`; its CSS is applied inside the element's shadow root. A `host.*`
+without the required parameter (`doctype`) does not try to guess: it paints a
+message saying what is missing.
 
-## Parámetros
+## Parameters
 
-`params` es una lista de pares `(nombre, valor)`; el host transporta cadenas y
-cada widget las convierte según su `value-type`. `param_or` resuelve "valor de la
-instancia, si no el `default` de la definición", y `number_param` cae a un valor
-por defecto si el texto no es número.
+`params` is a list of `(name, value)` pairs; the host transports strings and
+each widget converts them according to its `value-type`. `param_or` resolves
+"the instance value, otherwise the definition's `default`", and `number_param`
+falls back to a default when the text is not a number.
 
-El panel de propiedades usa el **mismo** sistema de campos que un documento
-(`ParamField`): `depends_on`, `read_only`, `hidden`, `Link` con buscador y
-`Attach` que sube por `/api/files`.
+The properties panel uses the **same** field system as a document
+(`ParamField`): `depends_on`, `read_only`, `hidden`, `Link` with a search box and
+`Attach` that uploads through `/api/files`.
 
 :::caution
-Un catálogo mal declarado debe verse, no fallar en silencio: un widget sin
-definición, una referencia que no resuelve o un parámetro obligatorio ausente se
-pintan como un aviso explícito.
+A badly declared catalogue must be visible, not fail silently: a widget with no
+definition, a reference that does not resolve or a missing required parameter are
+painted as an explicit notice.
 :::
 
-## Páginas de workspace
+## Workspace pages
 
-`/workspace/:name` no es un dashboard de widgets: es una página guardada por
-bloques. `GET /api/workspace/{name}` devuelve flags, roles y un objeto `blocks`
-con `links`, `shortcuts`, `charts`, `number_cards`, `quick_lists` y
-`custom_blocks`. El `PUT` acepta ese objeto o las tablas planas con los mismos
-nombres; el servidor las mueve a `blocks` antes de escribir. Cada bloque pinta lo
-que declara su documento:
+`/workspace/:name` is not a widget dashboard: it is a page saved as blocks.
+`GET /api/workspace/{name}` returns flags, roles and a `blocks` object with
+`links`, `shortcuts`, `charts`, `number_cards`, `quick_lists` and
+`custom_blocks`. The `PUT` accepts that object or the flat tables with the same
+names; the server moves them into `blocks` before writing. Each block paints what
+its document declares:
 
-- atajos → tiles que abren `link_type`/`link_to`/`url`;
-- enlaces → tarjetas agrupadas por sus `Card Break`;
-- gráficas → `Dashboard Chart` con un agregado real sobre su filtro;
-- números → `Number Card` y su agregado;
-- listas rápidas → una tabla acotada de `/api/resource/{doctype}/list`;
-- custom → `Custom HTML Block.html` saneado (nunca un script).
+- shortcuts → tiles that open `link_type`/`link_to`/`url`;
+- links → cards grouped by their `Card Break`;
+- charts → `Dashboard Chart` with a real aggregate over its filter;
+- numbers → `Number Card` and its aggregate;
+- quick lists → a bounded table from `/api/resource/{doctype}/list`;
+- custom → sanitised `Custom HTML Block.html` (never a script).
 
-Siguiente: [Theming](/frontend/theming/) y las recetas de
-[dashboards](/guias/dashboards/) y [widgets](/guias/widgets/).
+Next: [Theming](/frontend/theming/) and the recipes for
+[dashboards](/guias/dashboards/) and [widgets](/guias/widgets/).

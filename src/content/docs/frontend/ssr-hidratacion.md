@@ -1,25 +1,27 @@
 ---
-title: El Desk SPA y su build
-description: Cómo se construye el bundle con Bun, qué contiene dist/, cómo lo resuelve el servidor, por qué las rutas del cliente responden index.html y por qué no hay SSR.
+title: The Desk SPA and its build
+description: How the bundle is built with Bun, what dist/ contains, how the server resolves it, why client routes answer index.html and why there is no SSR.
 ---
 
-El Desk es una SPA **client-side**: el navegador descarga un `index.html`, los
-assets con hash y los dos artefactos wasm, y a partir de ahí resuelve la ruta y
-pide datos a `/api`. El servidor no ejecuta componentes, no inyecta estado en el
-HTML y no hidrata nada: entrega ficheros y una sola entrada.
+The Desk is a **client-side** SPA: the browser downloads an `index.html`, the
+hashed assets and the two wasm artifacts, and from there resolves the route and
+requests data from `/api`. The server does not run components, does not inject
+state into the HTML and does not hydrate anything: it delivers files and a single
+entry point.
 
-## El reparto en una frase
+## The split in one sentence
 
-| Pieza | Qué aporta |
+| Piece | What it contributes |
 |---|---|
-| `ferris-desk-web` | El shell Solid, las rutas, los componentes y el ejecutor de efectos. |
-| `pkg/desk_form.{js,wasm}`, `pkg/desk_list.{js,wasm}` | `ferris-desk-core` compilado a wasm por feature; la página los importa en la ruta que los usa. |
-| `ferris-server` | Sirve el bundle y monta `/api`; decide la sesión y autoriza cada operación. |
+| `ferris-desk-web` | The Solid shell, the routes, the components and the effect executor. |
+| `pkg/desk_form.{js,wasm}`, `pkg/desk_list.{js,wasm}` | `ferris-desk-core` compiled to wasm per feature; the page imports them on the route that uses them. |
+| `ferris-server` | Serves the bundle and mounts `/api`; decides the session and authorizes every operation. |
 
-## Construir el bundle
+## Building the bundle
 
-Requisito: **Bun 1.4.5** (el `packageManager` y el `engines` de
-`ferris-desk-web/package.json`). `bun.lock` es el único lockfile y se commitea.
+Requirement: **Bun 1.4.5** (the `packageManager` and `engines` of
+`ferris-desk-web/package.json`). `bun.lock` is the only lockfile and it is
+committed.
 
 ```bash
 cd ferris-desk-web
@@ -29,108 +31,106 @@ bun run test               # vitest run
 bun run build              # typecheck + vite build
 ```
 
-`bun run build` escribe `dist/`:
+`bun run build` writes `dist/`:
 
 ```text
 ferris-desk-web/dist/
-├── index.html           # el único HTML
-├── assets/              # JS y CSS con hash de contenido
-├── pkg/                 # copia de los .wasm y su glue, si existen
-├── previews/            # miniaturas de widgets (`public/previews`)
+├── index.html           # the only HTML
+├── assets/              # JS and CSS with a content hash
+├── pkg/                 # copy of the .wasm files and their glue, if they exist
+├── previews/            # widget thumbnails (`public/previews`)
 └── favicon.svg
 ```
 
-En desarrollo, `bun run dev` arranca Vite en `http://localhost:5173` y proxya
-`/api` a `FERRIS_API` (`http://127.0.0.1:8000` por defecto). El plugin de Vite
-sirve `../pkg/` bajo `/pkg/` y responde **404** cuando un artefacto no está
-construido, para que el `import()` falle como módulo ausente y no como un HTML
-parseado como JavaScript.
+In development, `bun run dev` starts Vite on `http://localhost:5173` and proxies
+`/api` to `FERRIS_API` (`http://127.0.0.1:8000` by default). The Vite plugin
+serves `../pkg/` under `/pkg/` and answers **404** when an artifact is not built,
+so the `import()` fails as a missing module and not as HTML parsed as JavaScript.
 
-## Los artefactos wasm
+## The wasm artifacts
 
-El núcleo no lo compila Vite: lo compila Cargo con `wasm-bindgen`, una variante
-por feature.
+Vite does not compile the core: Cargo does, with `wasm-bindgen`, one variant per
+feature.
 
 ```bash
 sh ferris-desk-web/scripts/build-wasm.sh
 ```
 
-El script construye `form` y `list` en `wasm32-unknown-unknown` con
-`wasm-bindgen --target web`, comprueba que cada `.js` exporta los símbolos que el
-shell llama (`form_open`, `form_dispatch`, `form_view`, `form_close` y sus
-equivalentes de lista) y solo entonces mueve el par a `pkg/`. Un build fallido o
-interrumpido no deja un artefacto de `form` sin sus exports.
+The script builds `form` and `list` for `wasm32-unknown-unknown` with
+`wasm-bindgen --target web`, checks that each `.js` exports the symbols the shell
+calls (`form_open`, `form_dispatch`, `form_view`, `form_close` and their list
+equivalents) and only then moves the pair into `pkg/`. A failed or interrupted
+build does not leave a `form` artifact without its exports.
 
-`pkg/` es un producto de build, no fuente: está ignorado por git. **El build de
-la SPA no lo necesita**: sin `.wasm`, `bun run typecheck`, `bun run test` y
-`bun run build` pasan igual, y la página muestra la pantalla de "motor no
-construido" con los comandos exactos para generarlo.
+`pkg/` is a build product, not source: it is ignored by git. **The SPA build does
+not need it**: without `.wasm`, `bun run typecheck`, `bun run test` and
+`bun run build` still pass, and the page shows the "engine not built" screen with
+the exact commands to generate it.
 
-Para el producto completo hay una entrada única en la raíz del repositorio:
+For the whole product there is a single entry point at the repository root:
 
 ```bash
 make build
 ```
 
-Construye, en este orden, los dos wasm, el bundle de Vite y los binarios
-`ferris` y `ferris-appd` (el segundo hospeda las apps con handlers).
-Falla si no hay `cargo`, `bun` o `wasm-bindgen`, en vez de producir un
-`index.html` que no puede arrancar.
+It builds, in this order, the two wasm files, the Vite bundle and the binaries
+`ferris` and `ferris-appd` (the second hosts the apps with handlers). It fails if
+`cargo`, `bun` or `wasm-bindgen` is missing, instead of producing an
+`index.html` that cannot start.
 
-## Cómo resuelve el servidor el bundle
+## How the server resolves the bundle
 
-Con el rol `web`, `ferris-server` busca un `index.html` en este orden
+With the `web` role, `ferris-server` looks for an `index.html` in this order
 (`src/router/desk.rs`):
 
-1. `FERRIS_DESK_DIR` (despliegues empaquetados y CI);
-2. `./desk` (el layout que publica el despliegue);
-3. `ferris-desk-web/dist` del checkout hermano (lo que usan `ferris dev` y
-   `cargo run`);
-4. `FERRIS_HOME` o `FERRIS_DATA_DIR` + `ferris-desk-web/dist`.
+1. `FERRIS_DESK_DIR` (packaged deployments and CI);
+2. `./desk` (the layout a deployment publishes);
+3. `ferris-desk-web/dist` of the sibling checkout (what `ferris dev` and
+   `cargo run` use);
+4. `FERRIS_HOME` or `FERRIS_DATA_DIR` + `ferris-desk-web/dist`.
 
-Si no encuentra ninguno, el rol `web` avisa al arrancar pero **no tumba el
-proceso**: la API sigue respondiendo y las rutas del navegador dan el 404 normal
-(el Desk no está montado). Un bundle ausente o viejo no puede llevarse la API por
-delante.
+If it finds none, the `web` role warns at startup but **does not bring the process
+down**: the API keeps responding and the browser routes give the normal 404 (the
+Desk is not mounted). A missing or stale bundle cannot take the API down with it.
 
-## Las reglas de servido
+## The serving rules
 
-- **`index.html` va con `no-cache`**: nombra assets con hash, y una copia vieja
-  tras un despliegue pediría ficheros que ya no existen.
-- **`/assets/*` y `/pkg/*` van con `public, max-age=31536000, immutable`**: el
-  hash del nombre es la versión.
-- **Un fichero ausente con extensión es 404**, nunca el HTML del shell. Devolver
-  `index.html` ante un `.js` o un `.wasm` que falta hace que el navegador parsee
-  HTML como módulo y esconde el problema real del despliegue.
-- **El resto de rutas responde `index.html`** y el router del cliente decide qué
-  pintar: `/`, `/desk`, `/desk/:module/:doctype[/…]`, `/login`, `/settings/*`,
+- **`index.html` goes with `no-cache`**: it names hashed assets, and a stale copy
+  after a deployment would request files that no longer exist.
+- **`/assets/*` and `/pkg/*` go with `public, max-age=31536000, immutable`**: the
+  hash in the name is the version.
+- **A missing file with an extension is a 404**, never the shell HTML. Returning
+  `index.html` for a missing `.js` or `.wasm` makes the browser parse HTML as a
+  module and hides the real deployment problem.
+- **Every other route answers `index.html`** and the client router decides what
+  to paint: `/`, `/desk`, `/desk/:module/:doctype[/…]`, `/login`, `/settings/*`,
   `/report/*`, `/kanban/*`, `/calendar*`, `/tree/*`, `/gantt/*`, `/workspace/*`
-  y la catch-all de apps.
-- Una `Web Page` o `Web Form` guardada en el CMS gana en su ruta: la sirve
-  `ferris-website` y no la shell.
+  and the apps catch-all.
+- A `Web Page` or `Web Form` saved in the CMS wins on its route: it is served by
+  `ferris-website`, not by the shell.
 
-## Sesión y datos
+## Session and data
 
-- El login es `POST /api/auth/login`, que abre la cookie de sesión y devuelve el
-  token CSRF; a partir de ahí el token viaja en `x-csrf-token` en cada mutación.
-- Toda lectura y escritura pasa por `src/lib/effects.ts`. Una vista que llame a
-  `fetch` directamente rompe el contrato: se salta el CSRF, el timeout, el
-  manejo del 401 y la generación que descarta respuestas viejas.
-- El núcleo puro no autoriza nada: proyecta lo que el servidor decidió (campos
-  de solo lectura, acciones disponibles, `can_create`) y el servidor reautoriza
-  siempre.
+- Login is `POST /api/auth/login`, which opens the session cookie and returns the
+  CSRF token; from then on the token travels in `x-csrf-token` on every mutation.
+- Every read and write goes through `src/lib/effects.ts`. A view that calls
+  `fetch` directly breaks the contract: it skips CSRF, the timeout, the 401
+  handling and the generation that discards stale responses.
+- The pure core authorizes nothing: it projects what the server decided
+  (read-only fields, available actions, `can_create`) and the server always
+  reauthorizes.
 
-## Por qué no hay SSR
+## Why there is no SSR
 
-La versión anterior del Desk se renderizaba en el servidor y se hidrataba.
-Mantener dos árboles idénticos obligaba a reglas de paridad (estados iniciales,
-feeds vacíos, nada de ramas por plataforma en la vista) y era la fuente de la
-mayoría de los bugs de interfaz. La SPA elimina esa clase de fallo: hay un solo
-árbol, se construye en el navegador y el servidor solo entrega ficheros.
+The previous version of the Desk was rendered on the server and hydrated. Keeping
+two identical trees forced parity rules (initial states, empty feeds, no
+per-platform branches in the view) and was the source of most interface bugs. The
+SPA removes that class of failure: there is a single tree, it is built in the
+browser and the server only delivers files.
 
-La contrapartida es conocida y aceptada: el primer pintado necesita JavaScript y
-los `.wasm`; el `index.html` incluye un `<noscript>` que lo dice. El Desk es una
-aplicación de administración autenticada, no una página pública: el sitio
-público y el CMS sí se sirven como HTML desde el servidor.
+The trade-off is known and accepted: the first paint needs JavaScript and the
+`.wasm` files; the `index.html` includes a `<noscript>` that says so. The Desk is
+an authenticated administration application, not a public page: the public site
+and the CMS are served as HTML from the server.
 
-Siguiente: [la API del Desk](/frontend/api-desk/) y [Theming](/frontend/theming/).
+Next: [the Desk API](/frontend/api-desk/) and [Theming](/frontend/theming/).

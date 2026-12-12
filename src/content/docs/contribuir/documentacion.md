@@ -1,90 +1,89 @@
 ---
-title: Documentación
-description: Cómo añadir una página al sitio de Ferris, frontmatter, navegación, enlaces y reglas editoriales.
+title: Documentation
+description: How to add a page to the Ferris site, frontmatter, navigation, links and editorial rules.
 ---
 
-El sitio es el repositorio **`FerrisDocs`**, independiente de los dos
-workspaces de Rust, y usa **Astro + Starlight**. Astro aporta el framework y
-Vite el bundler; Starlight pone el shell: navegación lateral, búsqueda, modo
-oscuro, tabla de contenidos y accesibilidad.
+The site is the **`FerrisDocs`** repository, independent of the two Rust
+workspaces, and it uses **Astro + Starlight**. Astro provides the framework and
+Vite the bundler; Starlight provides the shell: side navigation, search, dark
+mode, table of contents and accessibility.
 
-El sitio tiene **dos portales**:
+The site has **two portals**:
 
-- **Ferris** — arquitectura, DocTypes, Desk, CLI, API, configuración y
-  operaciones.
-- **Apps WASM** (`/apps/**`) — el contrato WIT, el descriptor, las capacidades,
-  el ciclo de vida y guías por lenguaje. Es deliberadamente **agnóstico**: una
-  página de apps no exige Rust, no cita crates ni traits internos y no enlaza a
-  la arquitectura del framework. Rust es una opción más en
-  `/apps/languages/rust/`.
+- **Ferris** — architecture, DocTypes, Desk, CLI, API, configuration and
+  operations.
+- **WASM apps** (`/apps/**`) — the WIT contract, the descriptor, the
+  capabilities, the lifecycle and per-language guides. It is deliberately
+  **agnostic**: an apps page does not require Rust, does not cite internal crates
+  or traits and does not link to the framework architecture. Rust is one option
+  among others in `/apps/languages/rust/`.
 
-No mezcles ambos: si una página de app necesita explicar el motor de documentos
-para entenderse, probablemente pertenece al portal de Ferris y debe enlazarse
-desde allí.
+Do not mix the two: if an app page needs to explain the document engine to make
+sense, it probably belongs to the Ferris portal and should be linked from there.
 
 ```text
 FerrisDocs/
-├── astro.config.mjs          # Starlight, sidebar, versión y plugins
-├── project.json              # versión, crates y toolchain que publica el sitio
+├── astro.config.mjs          # Starlight, sidebar, version and plugins
+├── project.json              # version, crates and toolchain the site publishes
 ├── package.json
-├── scripts/prefix-base.mjs   # prefija los enlaces con /FerrisDocs en la build
+├── scripts/prefix-base.mjs   # prefixes links with /FerrisDocs in the build
 ├── src/
-│   ├── content.config.ts     # colecciones `docs` y `versions`
-│   ├── content/docs/         # las páginas de la versión actual
-│   ├── content/docs/<slug>/  # copias archivadas (0.2/)
-│   ├── content/versions/     # sidebar congelado de cada archivo
+│   ├── content.config.ts     # `docs` and `versions` collections
+│   ├── content/docs/         # the pages of the current version
+│   ├── content/docs/<slug>/  # archived copies (0.2/)
+│   ├── content/versions/     # frozen sidebar of each archive
 │   ├── components/
-│   │   ├── Footer.astro              # footer del sitio tras el de Starlight
-│   │   └── landing/HeroMeta.astro    # píldoras con los datos del proyecto
-│   ├── data/footer.ts        # enlaces del footer, separados del marcado
-│   ├── pages/                # llms.txt, llms-full.txt y los .md
-│   ├── styles/               # tema dividido por responsabilidad
-│   │   ├── custom.css        # entrada: importa las capas en orden
-│   │   ├── tokens.css        # tokens y overrides de Starlight
-│   │   ├── base.css          # tipografía, foco, enlaces, scrollbars
-│   │   ├── shell.css         # cabecera, búsqueda, sidebar, TOC, paginación
-│   │   ├── content.css       # prosa: código, tablas, asides, tarjetas
-│   │   ├── landing.css       # plantilla splash y hero
+│   │   ├── Footer.astro              # site footer after Starlight's
+│   │   └── landing/HeroMeta.astro    # pills with the project data
+│   ├── data/footer.ts        # footer links, separated from the markup
+│   ├── pages/                # llms.txt, llms-full.txt and the .md files
+│   ├── styles/               # theme split by responsibility
+│   │   ├── custom.css        # entry: imports the layers in order
+│   │   ├── tokens.css        # tokens and Starlight overrides
+│   │   ├── base.css          # typography, focus, links, scrollbars
+│   │   ├── shell.css         # header, search, sidebar, TOC, pagination
+│   │   ├── content.css       # prose: code, tables, asides, cards
+│   │   ├── landing.css       # splash template and hero
 │   │   └── footer.css        # `.ferris-footer`
 │   └── assets/logo.svg
 └── public/favicon.svg
 ```
 
-## Añadir una página
+## Adding a page
 
-1. Crea el fichero `.md` (o `.mdx`) en `src/content/docs/`, en la carpeta que le
-   corresponda.
-2. Escribe el frontmatter obligatorio: `title` y `description`.
-3. Añade la entrada al `sidebar` de `astro.config.mjs`.
-4. Enlaza la página desde al menos otra página del mismo bloque.
-5. Comprueba que los enlaces internos resuelven.
+1. Create the `.md` (or `.mdx`) file in `src/content/docs/`, in the folder it
+   belongs to.
+2. Write the mandatory frontmatter: `title` and `description`.
+3. Add the entry to the `sidebar` in `astro.config.mjs`.
+4. Link the page from at least one other page in the same block.
+5. Check that the internal links resolve.
 
 ```markdown
 ---
-title: Mi página
-description: Una frase que explica para qué sirve y qué aprende el lector.
+title: My page
+description: One sentence that explains what it is for and what the reader learns.
 ---
 
-Contenido en español. Los identificadores, rutas, claves TOML y tipos van en
-`backticks` y en su forma real.
+Content in English. Identifiers, paths, TOML keys and types go in `backticks`
+and in their real form.
 ```
 
 ### Slugs
 
-Starlight deriva el slug de la ruta del fichero:
+Starlight derives the slug from the file path:
 
-| Fichero | Slug |
+| File | Slug |
 |---|---|
 | `src/content/docs/configuracion/index.md` | `configuracion` |
 | `src/content/docs/configuracion/servidor.md` | `configuracion/servidor` |
 | `src/content/docs/operaciones/index.md` | `operaciones` |
 
-Un `index.md` dentro de una carpeta es la portada de ese bloque, no una página
-hija más.
+An `index.md` inside a folder is the cover of that block, not one more child
+page.
 
-## Navegación
+## Navigation
 
-El sidebar **no se autogenera**. En `astro.config.mjs`:
+The sidebar **is not auto-generated**. In `astro.config.mjs`:
 
 ```js
 {
@@ -97,234 +96,230 @@ El sidebar **no se autogenera**. En `astro.config.mjs`:
 }
 ```
 
-Reglas:
+Rules:
 
-- Un bloque nuevo necesita su propio objeto con `label` e `items`.
-- La portada va primera, con `label: 'Índice'`.
-- El `slug` no lleva barra inicial ni extensión.
-- No dejes una página fuera del sidebar: una página huérfana no tiene contexto
-  ni orden editorial.
-- **Los `index.md` de sección se enlazan con `link`, no con `slug`.** Astro 7
-  conserva el id `seccion/index` para un index anidado, mientras que Starlight
-  solo normaliza el `index` de la raíz de la colección; un `slug: 'seccion'`
-  falla con «specified in the Starlight sidebar config does not exist». La forma
-  estable es `{ label: 'Índice', link: '/seccion/' }`, que además produce el
-  mismo href que el lector espera.
+- A new block needs its own object with `label` and `items`.
+- The cover goes first, with `label: 'Índice'`.
+- The `slug` has no leading slash and no extension.
+- Do not leave a page out of the sidebar: an orphan page has no context and no
+  editorial order.
+- **Section `index.md` files are linked with `link`, not with `slug`.** Astro 7
+  keeps the id `seccion/index` for a nested index, while Starlight only normalises
+  the root `index` of the collection; a `slug: 'seccion'` fails with "specified in
+  the Starlight sidebar config does not exist". The stable form is
+  `{ label: 'Índice', link: '/seccion/' }`, which also produces the same href the
+  reader expects.
 
-## Versiones
+## Versions
 
-La versión se declara en los dos `Cargo.toml`
-(`[workspace.package]`) y en el paquete WIT, y el release la copia a
-`project.json`; `astro.config.mjs` lee ese fichero y la inyecta como
-`__FERRIS_VERSION__`, así que el sitio no repite el número y se construye sin
-un checkout de Rust al lado. El mismo bloque inyecta `__FERRIS_CRATES__` y
-`__FERRIS_TOOLCHAIN__`, que alimentan las píldoras del hero. El test
-`FerrisFramework/ferris-wasm/tests/wit_version.rs` falla si Cargo y `ferris.wit`
-no coinciden o si las dos copias del WIT difieren.
+The version is declared in both `Cargo.toml` files
+(`[workspace.package]`) and in the WIT package, and the release copies it to
+`project.json`; `astro.config.mjs` reads that file and injects it as
+`__FERRIS_VERSION__`, so the site does not repeat the number and builds without a
+Rust checkout next to it. The same block injects `__FERRIS_CRATES__` and
+`__FERRIS_TOOLCHAIN__`, which feed the hero pills. The
+`FerrisFramework/ferris-wasm/tests/wit_version.rs` test fails if Cargo and
+`ferris.wit` do not match or if the two copies of the WIT differ.
 
-`starlight-versions` archiva el contenido en `src/content/docs/<slug>/` cuando
-añades la versión a `plugins` en `astro.config.mjs`. La copia actual se edita;
-la archivada es un snapshot de la versión publicada. La política completa está
-en [Versionado](/referencia/versionado/).
+`starlight-versions` archives the content in `src/content/docs/<slug>/` when you
+add the version to `plugins` in `astro.config.mjs`. The current copy is edited;
+the archived one is a snapshot of the published version. The full policy is in
+[Versioning](/referencia/versionado/).
 
-## Contenido para LLMs
+## Content for LLMs
 
-El sitio genera, en el build:
+The site generates, at build time:
 
-| Ruta | Contenido |
+| Path | Content |
 |---|---|
-| `/llms.txt` | índice con título, descripción y enlace `.md` de cada página |
-| `/llms-full.txt` | todas las páginas concatenadas |
-| `/<slug>.md` | Markdown crudo de una página |
+| `/llms.txt` | index with the title, description and `.md` link of each page |
+| `/llms-full.txt` | every page concatenated |
+| `/<slug>.md` | raw Markdown of a page |
 
-Los tres se generan desde la colección de contenido, así que una página nueva
-aparece automáticamente. No hay una lista que mantener. El índice y el corpus
-completo excluyen las copias archivadas (`0.2/`): un agente lee siempre la
-versión actual. El Markdown debe ser autocontenido: un agente no ejecuta
-componentes de UI ni resuelve HTML.
+All three are generated from the content collection, so a new page appears
+automatically. There is no list to maintain. The index and the full corpus
+exclude the archived copies (`0.2/`): an agent always reads the current version.
+The Markdown must be self-contained: an agent does not run UI components or
+resolve HTML.
 
-## Enlaces
+## Links
 
-- Internos: ruta absoluta y **con barra final**, por ejemplo
-  `[Servidor](/configuracion/servidor/)`. Sin la barra, Starlight puede resolver
-  una ruta distinta según el `trailingSlash` del despliegue.
-- Externos: URL completa y estable; evita enlazar a un `localhost`.
-- A otra página del sitio: enlaza por slug, no por ruta de fichero.
-- A código: ruta desde la raíz del repo (`ferris-cli/src/config/load.rs`), no un
-  enlace a un editor.
+- Internal: absolute path and **with a trailing slash**, for example
+  `[Server](/configuracion/servidor/)`. Without the slash, Starlight may resolve
+  a different route depending on the deployment's `trailingSlash`.
+- External: full and stable URL; avoid linking to a `localhost`.
+- To another page of the site: link by slug, not by file path.
+- To code: path from the repo root (`ferris-cli/src/config/load.rs`), not a link
+  to an editor.
 
-## Componentes y estilos
+## Components and styles
 
-El shell es de Starlight; el sitio solo lo rebrandea. Antes de escribir marcado,
-usa un componente de `@astrojs/starlight/components` (`Card`, `LinkCard`,
-`Aside`, `Tabs`, `Steps`, `FileTree`, `Badge`) o una clase existente. Un
-componente nuevo vive en `src/components/` y una capa nueva de CSS, en
-`src/styles/`.
+The shell is Starlight's; the site only rebrands it. Before writing markup, use a
+component from `@astrojs/starlight/components` (`Card`, `LinkCard`, `Aside`,
+`Tabs`, `Steps`, `FileTree`, `Badge`) or an existing class. A new component lives
+in `src/components/` and a new CSS layer, in `src/styles/`.
 
-| Fichero | Qué cubre |
+| File | What it covers |
 |---|---|
-| `tokens.css` | colores, radios, sombras y overrides `--sl-color-*` |
-| `base.css` | tipografía, `::selection`, foco visible y scrollbars |
-| `shell.css` | cabecera, búsqueda, sidebar, tabla de contenidos y paginación |
-| `content.css` | prosa: código, tablas, asides, `details`, tarjetas |
-| `landing.css` | plantilla `splash`, hero y píldoras de datos |
+| `tokens.css` | colours, radii, shadows and `--sl-color-*` overrides |
+| `base.css` | typography, `::selection`, visible focus and scrollbars |
+| `shell.css` | header, search, sidebar, table of contents and pagination |
+| `content.css` | prose: code, tables, asides, `details`, cards |
+| `landing.css` | `splash` template, hero and data pills |
 | `footer.css` | `.ferris-footer` |
 
-Reglas de clases:
+Class rules:
 
-- `ferris-<bloque>` para un componente suelto (`ferris-footer`).
-- `ferris-<bloque>__<elemento>` para sus partes (`ferris-footer__inner`).
-- `ferris-<bloque>--<modificador>` para variantes.
-- Los ganchos de Starlight (`sl-*`, `starlight-*`, `sidebar-content`,
-  `pagination-links`, `starlight-toc`) no se renombran: son el contrato que
-  `shell.css` y `content.css` ajustan.
-- Un color se escribe siempre como token (`var(--sl-color-*)` o
-  `var(--ferris-*)`), nunca como hex en el punto de uso.
-- Las superficies y bordes derivados del acento se declaran una vez en
-  `tokens.css` (`--ferris-surface-subtle|hover|active`,
-  `--ferris-border-accent|hover`, `--ferris-focus-ring`); no repitas
-  `color-mix` con porcentajes sueltos en cada componente.
-- El CSS propio queda sin `@layer`: gana a las capas globales de Starlight sin
-  `!important`. Algunos estilos de componente se emiten sin capa; si pisan la
-  misma propiedad, sube la especificidad con un atributo estable (`[href]`,
-  `[aria-label]`), nunca con `!important`.
-- No añadas una regla que solo repite un valor por defecto de Starlight. Una
-  regla propia debe cambiar la superficie, el estado o el ritmo.
-- Los datos del hero y del footer salen de `project.json` y
-  `src/data/footer.ts`; no se duplican en el marcado.
-- El CSS se organiza como CSS puro + tokens. No hay Tailwind en el sitio.
+- `ferris-<block>` for a standalone component (`ferris-footer`).
+- `ferris-<block>__<element>` for its parts (`ferris-footer__inner`).
+- `ferris-<block>--<modifier>` for variants.
+- Starlight hooks (`sl-*`, `starlight-*`, `sidebar-content`, `pagination-links`,
+  `starlight-toc`) are not renamed: they are the contract that `shell.css` and
+  `content.css` adjust.
+- A colour is always written as a token (`var(--sl-color-*)` or
+  `var(--ferris-*)`), never as hex at the point of use.
+- Surfaces and borders derived from the accent are declared once in `tokens.css`
+  (`--ferris-surface-subtle|hover|active`, `--ferris-border-accent|hover`,
+  `--ferris-focus-ring`); do not repeat `color-mix` with loose percentages in
+  every component.
+- The site's own CSS stays without `@layer`: it beats Starlight's global layers
+  without `!important`. Some component styles are emitted without a layer; if
+  they override the same property, raise specificity with a stable attribute
+  (`[href]`, `[aria-label]`), never with `!important`.
+- Do not add a rule that only repeats a Starlight default. A rule of your own must
+  change the surface, the state or the rhythm.
+- The hero and footer data come from `project.json` and `src/data/footer.ts`;
+  they are not duplicated in the markup.
+- CSS is organised as plain CSS + tokens. There is no Tailwind on the site.
 
 ## Typecheck
 
-`tsconfig.json` no extiende `astro/tsconfigs/strict`: replica sus opciones
-(`strict`, `moduleResolution: Bundler`, `noEmit`, etc.) para que el editor y
-`astro check` funcionen aunque `node_modules/` no esté instalado. Las
-dependencias de comprobación (`@astrojs/check`, `typescript`) están en
-`devDependencies`.
+`tsconfig.json` does not extend `astro/tsconfigs/strict`: it replicates its options
+(`strict`, `moduleResolution: Bundler`, `noEmit`, etc.) so the editor and
+`astro check` work even when `node_modules/` is not installed. The checking
+dependencies (`@astrojs/check`, `typescript`) are in `devDependencies`.
 
 ```bash
 npm ci
-npm run check     # 0 errores, 0 warnings, 0 hints
+npm run check     # 0 errors, 0 warnings, 0 hints
 ```
 
-## Admoniciones
+## Admonitions
 
-Starlight renderiza los bloques `:::`:
+Starlight renders `:::` blocks:
 
 ```markdown
 :::note
-Información que complementa el texto.
+Information that complements the text.
 :::
 
 :::tip
-Una práctica recomendada.
+A recommended practice.
 :::
 
 :::caution
-Algo que puede salir mal si se ignora.
+Something that can go wrong if ignored.
 :::
 
 :::danger
-Riesgo de pérdida de datos o de seguridad.
+Risk of data loss or security loss.
 :::
 ```
 
-Un `danger` para "esto borra la clave y no se puede recuperar", no para
-cualquier cosa que dé miedo. Si todo es urgente, nada lo es.
+A `danger` for "this deletes the key and it cannot be recovered", not for anything
+that sounds scary. If everything is urgent, nothing is.
 
-## Bloques de código
+## Code blocks
 
-- Etiqueta el lenguaje: ` ```toml `, ` ```bash `, ` ```rust `, ` ```text `.
-- Un ejemplo de configuración debe ser **copiable**: claves reales, valores
-  válidos, sin `...` en medio de una tabla.
-- Un ejemplo de shell debe indicar el directorio o el contexto si importa.
-- No inventes flags ni claves. Si no existe en el código, no va en la página.
+- Label the language: ` ```toml `, ` ```bash `, ` ```rust `, ` ```text `.
+- A configuration example must be **copyable**: real keys, valid values, no `...`
+  in the middle of a table.
+- A shell example must state the directory or the context if it matters.
+- Do not invent flags or keys. If it does not exist in the code, it does not go on
+  the page.
 
-## Comandos del sitio
+## Site commands
 
-El sitio no necesita el workspace de Rust: basta con Node 24. Si trabajas
-dentro del contenedor de `FerrisFramework`, ejecuta los comandos con Node del
-host o publica el repositorio hermano en el contenedor; `FerrisDocs` no tiene
-`Dockerfile` propio.
+The site does not need the Rust workspace: Node 24 is enough. If you work inside
+the `FerrisFramework` container, run the commands with the host's Node or publish
+the sibling repository into the container; `FerrisDocs` has no `Dockerfile` of its
+own.
 
 ```bash
 cd FerrisDocs
-npm ci            # instala exactamente package-lock.json
-npm run dev       # servidor de desarrollo; imprime la URL real
-npm run build     # genera el sitio estático en dist/ y prefija /FerrisDocs
-npm run preview   # sirve dist/ para comprobar la build
-npm run check     # valida tipos y contenido
+npm ci            # installs exactly package-lock.json
+npm run dev       # development server; prints the real URL
+npm run build     # builds the static site into dist/ and prefixes /FerrisDocs
+npm run preview   # serves dist/ to check the build
+npm run check     # validates types and content
 ```
 
-Astro 7 puede dejar el servidor en segundo plano. Si el navegador carga un
-puerto antiguo, `/@vite/client` lo sirve otro proceso con `text/html` y el
-navegador lo bloquea por MIME type:
+Astro 7 may leave the server in the background. If the browser loads an old port,
+`/@vite/client` is served by another process with `text/html` and the browser
+blocks it by MIME type:
 
 ```bash
-npm run dev:status   # puerto y PID reales
+npm run dev:status   # real port and PID
 npm run dev:logs
-npm run dev:stop     # detiene el daemon anterior
+npm run dev:stop     # stops the previous daemon
 npm run dev:bg -- --port 4321
 ```
 
-Abre siempre la URL que imprime el comando; no fijes `4322` a mano.
+Always open the URL the command prints; do not hardcode `4322`.
 
-No borres `node_modules/` mientras el daemon está arrancado: Vite conserva rutas
-abiertas y la siguiente petición falla con `ENOENT` sobre
-`@astrojs/starlight/dist/routes/...`. Para reinstalar: `npm run dev:stop`,
-`npm ci` y arranca de nuevo.
+Do not delete `node_modules/` while the daemon is running: Vite keeps open paths
+and the next request fails with `ENOENT` on
+`@astrojs/starlight/dist/routes/...`. To reinstall: `npm run dev:stop`, `npm ci`
+and start again.
 
-Node 22.23 o superior (lo exige Astro 7); el dev container trae Node 24.
+Node 22.23 or higher (required by Astro 7); the dev container ships Node 24.
 
-## Reglas editoriales
+## Editorial rules
 
-0. **Sistema actual, no historia.** Explica cómo funciona hoy. Nada de
-   “antes se hacía”, “se retiró”, IDs de auditoría, bugs pasados ni tablas de
-   versiones. Si algo es un límite actual, descríbelo como límite, no como deuda.
-1. **Español claro.** Frases cortas, voz activa, sin jerga innecesaria.
-2. **Identificadores reales en `backticks`**: `[server]`, `enable_cors`,
+0. **Current system, not history.** Explain how it works today. No "it used to be
+   done this way", "it was retired", audit IDs, past bugs or version tables. If
+   something is a current limit, describe it as a limit, not as debt.
+1. **Clear English.** Short sentences, active voice, no unnecessary jargon.
+2. **Real identifiers in `backticks`**: `[server]`, `enable_cors`,
    `session_timeout_minutes`, `ferris migrate`.
-3. **Sin promesas futuras.** Si algo no está implementado, se dice "no está
-   implementado" o "hoy no se cablea". No "próximamente".
-4. **Sin APIs inventadas.** Cada endpoint, flag o campo debe existir en el
-   código. Ante la duda, grep y lectura antes de escribirlo.
-5. **Nada de builds ni tests ejecutados en el host.** Las páginas de operaciones
-   pueden describir comandos; la documentación no los ejecuta por ti.
-6. **Datos verificables.** Versión del workspace (la de los dos `Cargo.toml` y
-   `project.json`), Rust `1.100.0`, el mismo número en el paquete WIT y 25
-   crates. Si un dato cambia, se actualiza en todas las páginas que lo citan; el
-   sitio lo lee de `project.json` (o de `__FERRIS_VERSION__` en un componente),
-   nunca se duplica a mano.
-7. **80–220 líneas por página.** Una página que necesita 400 es dos páginas o
-   una poda.
-8. **Enlaces con barra final.** Un enlace roto es un fallo de la página.
+3. **No future promises.** If something is not implemented, say "it is not
+   implemented" or "it is not wired today". Not "coming soon".
+4. **No invented APIs.** Every endpoint, flag or field must exist in the code.
+   When in doubt, grep and read before writing it.
+5. **No builds or tests run on the host.** The operations pages may describe
+   commands; the documentation does not run them for you.
+6. **Verifiable data.** Workspace version (the one in both `Cargo.toml` files and
+   `project.json`), Rust `1.100.0`, the same number in the WIT package and 25
+   crates. If a datum changes, it is updated on every page that cites it; the
+   site reads it from `project.json` (or from `__FERRIS_VERSION__` in a
+   component), it is never duplicated by hand.
+7. **80–220 lines per page.** A page that needs 400 is two pages or a pruning.
+8. **Links with a trailing slash.** A broken link is a page failure.
 
-## Actualizar la documentación con el código
+## Updating the documentation with the code
 
-Un cambio que altera una interfaz pública debe actualizar su página en el
-**mismo PR**:
+A change that alters a public interface must update its page in the **same PR**:
 
-| Cambio | Página |
+| Change | Page |
 |---|---|
-| Clave o sección de `ferris.toml` | `configuracion/*` |
-| Flag o subcomando del CLI | `cli/*` |
-| Ruta o contrato de la API | `api/*` |
-| Componente o comportamiento del Desk | `frontend/*` |
-| Contrato WIT o capacidad | `apps/*` |
-| Feature de Cargo | `configuracion/features` y `referencia/host-features` |
+| `ferris.toml` key or section | `configuracion/*` |
+| CLI flag or subcommand | `cli/*` |
+| API route or contract | `api/*` |
+| Desk component or behaviour | `frontend/*` |
+| WIT contract or capability | `apps/*` |
+| Cargo feature | `configuracion/features` and `referencia/host-features` |
 
-## Antes de publicar
+## Before publishing
 
-- [ ] Frontmatter con `title` y `description`.
-- [ ] Página en el sidebar, en el bloque correcto.
-- [ ] Enlaces internos absolutos y con barra final.
-- [ ] Ejemplos TOML/bash copiables y con claves reales.
-- [ ] Sin afirmaciones sin verificar; las limitaciones, explícitas.
-- [ ] `npm run build` sin enlaces rotos.
+- [ ] Frontmatter with `title` and `description`.
+- [ ] Page in the sidebar, in the right block.
+- [ ] Internal links absolute and with a trailing slash.
+- [ ] TOML/bash examples copyable and with real keys.
+- [ ] No unverified claims; limitations are explicit.
+- [ ] `npm run build` with no broken links.
 
-## Dónde encaja cada tema
+## Where each topic fits
 
-Cada bloque del sitio tiene un propósito: primeros pasos, arquitectura,
-conceptos, guías, CLI, configuración, API, Desk, plugins, referencia,
-operaciones y contribuir. Si una página no encaja en ninguno, probablemente sean
-dos páginas.
+Each block of the site has a purpose: getting started, architecture, concepts,
+guides, CLI, configuration, API, Desk, plugins, reference, operations and
+contributing. If a page fits none of them, it is probably two pages.

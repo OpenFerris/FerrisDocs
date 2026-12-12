@@ -1,47 +1,47 @@
 ---
 title: Naming
-description: Cómo se acuña el nombre de un documento, qué método gana y cómo funciona el contador transaccional.
+description: How a document name is minted, which method wins and how the transactional counter works.
 ---
 
-El `name` de un documento es su clave primaria, su identificador en la URL y el
-valor que aparece en `data.name`. Acuñarlo es responsabilidad del motor, y la
-estrategia se declara en el DocType, no se improvisa en el llamante: así dos
-clientes no pueden inventar formatos distintos para el mismo DocType.
+A document's `name` is its primary key, its identifier in the URL and the value
+that appears in `data.name`. Minting it is the engine's responsibility, and the
+strategy is declared in the DocType, not improvised in the caller: that way two
+clients cannot invent different formats for the same DocType.
 
-## Los nueve métodos (más uno)
+## The nine methods (plus one)
 
-`ferris_schema::contract::NamingType` reproduce los nueve métodos que documenta
-Frappe y añade `Series`, propio de Ferris:
+`ferris_schema::contract::NamingType` reproduces the nine methods Frappe
+documents and adds `Series`, which is Ferris's own:
 
-| `NamingType` | Opción de Frappe | Qué hace |
+| `NamingType` | Frappe option | What it does |
 |---|---|---|
-| `Prompt` | **Set by user** | El llamante debe enviar `name`; el motor no acuña. Si falta: `NameRequired`. |
-| `AutoIncrement` | **Autoincrement** | Contador numérico puro (`1`, `2`, …), con clave propia por DocType. |
-| `Field` | **By fieldname** | El nombre es el valor del campo declarado en `naming_field`. |
-| `NamingSeries` | **By Naming Series field** | Formatea el patrón que trae el **documento** en su campo `naming_series`. |
-| `Expression` | **Expression** | Plantilla separada por puntos: `EXAMPLE-.MM.-test-.{campo}.-.#####`. |
-| `ExpressionOldStyle` | **Expression (old style)** | Una plantilla con llaves: `EXAMPLE-{MM}-{campo}-{#####}`. |
-| `Random` | **Random** | Nombre aleatorio de 10 caracteres, no secuencial. |
-| `Uuid` | **UUID** | UUID v4 opaco. |
-| `Script` | **Script** | Un proveedor Rust registrado, no un script Python. |
-| `Series` | *(propio de Ferris)* | Patrón estático del DocType, p. ej. `TASK-.#####`. |
+| `Prompt` | **Set by user** | The caller must send `name`; the engine does not mint. If missing: `NameRequired`. |
+| `AutoIncrement` | **Autoincrement** | Pure numeric counter (`1`, `2`, …), with its own key per DocType. |
+| `Field` | **By fieldname** | The name is the value of the field declared in `naming_field`. |
+| `NamingSeries` | **By Naming Series field** | Formats the pattern the **document** carries in its `naming_series` field. |
+| `Expression` | **Expression** | Dot-separated template: `EXAMPLE-.MM.-test-.{campo}.-.#####`. |
+| `ExpressionOldStyle` | **Expression (old style)** | A template with braces: `EXAMPLE-{MM}-{campo}-{#####}`. |
+| `Random` | **Random** | Random 10-character name, not sequential. |
+| `Uuid` | **UUID** | Opaque UUID v4. |
+| `Script` | **Script** | A registered Rust provider, not a Python script. |
+| `Series` | *(Ferris's own)* | Static pattern of the DocType, e.g. `TASK-.#####`. |
 
-`Series` no es lo mismo que `NamingSeries`: en `Series` el patrón vive en la
-metadata del DocType; en `NamingSeries` vive en un campo de cada documento, de
-modo que dos documentos del mismo DocType pueden seguir series distintas
-(`SINV-` y `CINV-`).
+`Series` is not the same as `NamingSeries`: in `Series` the pattern lives in the
+DocType metadata; in `NamingSeries` it lives in a field of each document, so that
+two documents of the same DocType can follow different series (`SINV-` and
+`CINV-`).
 
-## Resolución
+## Resolution
 
 ```rust
 NamingType::resolve(explicit, &naming_series)
 ```
 
-Si el DocType declara `naming_type`, ese gana siempre. Si no declara nada y
-`naming_series` no está vacío → `Series`; si no hay serie → `Uuid`. Esa regla se
-aplica en un solo sitio, así que el motor y el Desk no pueden discrepar sobre lo
-que hace un DocType sin declaración. El Desk la usa para decidir si el campo del id
-es editable:
+If the DocType declares `naming_type`, that one always wins. If it declares
+nothing and `naming_series` is not empty → `Series`; if there is no series →
+`Uuid`. That rule is applied in a single place, so the engine and the Desk cannot
+disagree about what a DocType without a declaration does. The Desk uses it to
+decide whether the id field is editable:
 
 ```rust
 pub fn is_engine_owned(self) -> bool {
@@ -49,10 +49,33 @@ pub fn is_engine_owned(self) -> bool {
 }
 ```
 
-Escrito como lista de excepciones a propósito: un método nuevo es de solo lectura
-por defecto, que es el lado seguro para un identificador.
+Written as a list of exceptions on purpose: a new method is read-only by default,
+which is the safe side for an identifier.
 
-## Prioridad real al insertar
+## `Field`: one identifier, not two
+
+`NamingType::Field` makes `name` equal to the value of `naming_field` **when the
+engine mints it at insert**. The field is not a second identifier next to the
+primary key; it is the source the engine copies into it. (A trusted importer may
+still supply an explicit `name`, exactly as with the other strategies that accept
+one.) Once the two coincide, Ferris keeps them in step:
+
+- The Desk does not paint a synthetic `ID` on a new form for `Field`: the source
+  field is the identifier the user fills.
+- A list hides the implicit `name` column when the naming field is already a
+  visible column, so the same value is not painted twice.
+- Once `name == naming_field`, an update that changes the field is refused with
+  a validation error; rename the document instead. `rename` moves `name` and the
+  field in the same transaction, and an amended copy (`NAME-1`) moves its field
+  with the new key.
+- A legacy row whose `name` is not the field value (for example a UUID minted
+  before the DocType declared `Field`) keeps its field as ordinary data and
+  remains editable; only the coincident pair is locked.
+- To freeze the value at the schema level as well, mark the field
+  `set_only_once`; the engine then rejects any later change even if the row is
+  not the current naming pair.
+
+## Real priority on insert
 
 ```text
 1. BeforeNaming (puede fijar `name` directamente)
@@ -60,106 +83,108 @@ por defecto, que es el lado seguro para un identificador.
 3. ctx.naming_type
 ```
 
-Si tras `BeforeNaming` el `name` sigue vacío, se acuña. En un **Single** no se
-acuña nada: el nombre es el del DocType (`DoctypeMeta::single_name`), porque una
-serie acuñaría un segundo nombre y la lectura por nombre fijo no lo encontraría.
+If after `BeforeNaming` the `name` is still empty, it is minted. In a **Single**
+nothing is minted: the name is the DocType's (`DoctypeMeta::single_name`), because
+a series would mint a second name and the read by fixed name would not find it.
 
 ## Document Naming Rule
 
-Es metadata opcional (tabla `tabDocumentNamingRule`). Si la tabla no existe, hay
-cero reglas: eso no es un error.
+It is optional metadata (table `tabDocumentNamingRule`). If the table does not
+exist, there are zero rules: that is not an error.
 
-Selección:
+Selection:
 
-- se descartan las reglas con `disabled` verdadero y las de otro `document_type`;
-- se ordenan por `priority` **descendente**, con el nombre de la fila como
-  desempate (dos reglas de la misma prioridad no pueden aplicarse en orden distinto
-  entre procesos);
-- gana la primera que **case** con el documento.
+- rules with a true `disabled` and those of another `document_type` are discarded;
+- they are sorted by **descending** `priority`, with the row name as tiebreaker
+  (two rules with the same priority cannot be applied in a different order between
+  processes);
+- the first one that **matches** the document wins.
 
-Condiciones, en sus dos formas:
+Conditions, in their two forms:
 
 ```json
-// lista de condiciones, todas AND
+// condition list, all AND
 { "conditions": [ { "field": "company", "condition": "=", "value": "ACME" } ] }
 
-// forma con apply_if
+// apply_if form
 { "apply_if": "Fieldname", "fieldname": "company" }
 { "apply_if": "Condition", "condition": "qty > 10" }
 ```
 
-Operadores admitidos: `=`, `==`, `!=`, `<>`, `>`, `<`, `>=`, `<=`. Compara número
-contra número cuando ambos lo son, y texto en caso contrario. Un operador
-desconocido es un `400`, no un "no case": evaluar código arbitrario es justo lo
-que este proyecto no hace.
+Accepted operators: `=`, `==`, `!=`, `<>`, `>`, `<`, `>=`, `<=`. It compares
+number against number when both are numbers, and text otherwise. An unknown
+operator is a `400`, not a "no match": evaluating arbitrary code is exactly what
+this project does not do.
 
-Formato del nombre:
+Name format:
 
 ```text
 {prefix}{counter:0{prefix_digits}$}
 ```
 
-- `prefix` es literal.
-- `prefix_digits` (o `digits`) es el ancho; por defecto `5`.
-- `counter` se incrementa y se persiste sobre el **mismo `WriteSink`** que la
-  escritura: dentro de un `apply` o `create_bulk` participa de su transacción, así
-  que un rollback del lote no quema un número.
+- `prefix` is literal.
+- `prefix_digits` (or `digits`) is the width; `5` by default.
+- `counter` is incremented and persisted on the **same `WriteSink`** as the
+  write: inside an `apply` or `create_bulk` it participates in their transaction,
+  so a batch rollback does not burn a number.
 
-## El contador: `tab_series`
+## The counter: `tab_series`
 
-`NamingSeriesStore` implementa el contador sobre una tabla de dos columnas:
+`NamingSeriesStore` implements the counter on a two-column table:
 
 ```rust
 Column::new("name", "VARCHAR(255)").not_null().primary_key(),
 Column::new("current", "BIGINT").not_null().default("0"),
 ```
 
-Cada acuñación hace, dentro de una transacción:
+Each mint does, inside a transaction:
 
 ```sql
-INSERT ... ON CONFLICT DO NOTHING   -- asegura la fila sin pisarla
+INSERT ... ON CONFLICT DO NOTHING   -- ensures the row without overwriting it
 UPDATE tab_series SET current = current + 1 WHERE name = ?
 SELECT current FROM tab_series WHERE name = ?
 ```
 
-Y rechaza un contador negativo con `DocumentError::NamingSeriesExhausted`.
+And rejects a negative counter with `DocumentError::NamingSeriesExhausted`.
 
-Claves distintas por estrategia, para que no colisionen entre sí:
+Different keys per strategy, so they do not collide with each other:
 
-| Estrategia | Clave |
+| Strategy | Key |
 |---|---|
-| Serie | el patrón (`TASK-.#####`) |
+| Series | the pattern (`TASK-.#####`) |
 | Autoincrement | `autoincrement:<DocType>` |
-| Expression | `expression:<DocType>:<patrón>` |
-| Expression old style | `expression_old_style:<DocType>:<patrón>` |
+| Expression | `expression:<DocType>:<pattern>` |
+| Expression old style | `expression_old_style:<DocType>:<pattern>` |
 
-`next_via` acepta un `WriteSink`, así que el contador puede acuñarse dentro de la
-transacción de un `apply` o un `create_bulk`. Una transacción nueva ahí abriría una
-segunda conexión (deadlock con un pool de una conexión) y escaparía del rollback
-del batch. La tabla se asegura **antes** de abrir la transacción: DDL dentro de
-una transacción es exactamente lo que este diseño evita.
+`next_via` accepts a `WriteSink`, so the counter can be minted inside the
+transaction of an `apply` or a `create_bulk`. A new transaction there would open a
+second connection (deadlock with a single-connection pool) and escape the batch
+rollback. The table is ensured **before** opening the transaction: DDL inside a
+transaction is exactly what this design avoids.
 
-## Formatos de plantilla
+## Template formats
 
-**`Series`** (`TASK-.#####`) entiende, tras un punto: una tirada de `#`, `YY`,
-`YYYY`, `MM` y `DD`. Todo lo demás es literal.
+**`Series`** (`TASK-.#####`) understands, after a dot: a run of `#`, `YY`,
+`YYYY`, `MM` and `DD`. Everything else is literal. The dot that introduces a
+token is **not** emitted: `PT-2026-0001` is `PT-.YYYY-.####`, not
+`PT-.YYYY.-.####` (the latter prints a dot after the year).
 
-**`Expression`** separa por `.` y concatena sin separador, así que el patrón trae
-sus propios guiones. Cada parte puede ser: una tirada de `#` → el contador, una
-sola vez por patrón; un token de fecha (`YYYY`, `YY`, `MM`, `DD`, `WW`, `HH`,
-`mm`, `ss`, `timestamp`), con guiones alrededor permitidos; un nombre de campo sin
-llaves (`{campo}` también vale); o texto literal.
+**`Expression`** splits by `.` and concatenates without a separator, so the
+pattern brings its own hyphens. Each part can be: a run of `#` → the counter,
+once per pattern; a date token (`YYYY`, `YY`, `MM`, `DD`, `WW`, `HH`, `mm`, `ss`,
+`timestamp`), with surrounding hyphens allowed; a field name without braces
+(`{campo}` also works); or literal text.
 
-**`ExpressionOldStyle`** es una sola cadena con llaves: `{#####}` es el contador,
-`{YYYY}`/`{MM}`/… son fechas, `{campo}` es un valor del documento. Un token
-desconocido se deja tal cual para que un error de escritura se vea en el nombre
-generado. **`Random`** produce 10 caracteres del alfabeto `0-9a-v` (base32hex, sin
-relleno), el mismo que Frappe, a partir de los bytes de un UUID v4.
+**`ExpressionOldStyle`** is a single string with braces: `{#####}` is the counter,
+`{YYYY}`/`{MM}`/… are dates, `{campo}` is a document value. An unknown token is
+left as is so that a write error shows up in the generated name. **`Random`**
+produces 10 characters from the `0-9a-v` alphabet (base32hex, no padding), the
+same as Frappe, from the bytes of a UUID v4.
 
-## `Script`: un proveedor Rust
+## `Script`: a Rust provider
 
-No hay intérprete embebido. Un DocType que declara `Script` necesita un proveedor
-registrado:
+There is no embedded interpreter. A DocType that declares `Script` needs a
+registered provider:
 
 ```rust
 use ferris_document::{register_naming_provider, EngineContext};
@@ -174,28 +199,28 @@ fn next_ticket(doc: &Value, _ctx: &EngineContext<'_>) -> Result<String> {
 register_naming_provider("Ticket", next_ticket);
 ```
 
-`NamingProvider` es `fn(&Value, &EngineContext<'_>) -> Result<String>`. Recibe el
-documento tal como quedó tras `BeforeNaming` y el contexto (DocType, usuario).
-Re-registrar el mismo DocType **sustituye** el proveedor, así que una recarga del
-dev-server es idempotente. Si no hay proveedor:
-`DocumentError::NamingScriptUndeclared`; si devuelve cadena vacía:
+`NamingProvider` is `fn(&Value, &EngineContext<'_>) -> Result<String>`. It receives
+the document as it was left after `BeforeNaming` and the context (DocType, user).
+Re-registering the same DocType **replaces** the provider, so a dev-server reload
+is idempotent. If there is no provider:
+`DocumentError::NamingScriptUndeclared`; if it returns an empty string:
 `ValidationError::Invalid`.
 
-## Sufijo de amend
+## Amend suffix
 
-Una copia enmendada se llama `NAME-1`, `NAME-2`, … (`naming::next_amend_name`).
-La búsqueda es un `LIKE 'NAME-%'` acotado a las enmiendas de ese documento, con
-`ESCAPE '!'` para ser portable (MySQL trata la barra invertida dentro de un
-literal), y después comprueba explícitamente que el candidato no exista. Un número
-liberado no se reutiliza.
+An amended copy is named `NAME-1`, `NAME-2`, … (`naming::next_amend_name`). The
+search is a `LIKE 'NAME-%'` limited to the amendments of that document, with
+`ESCAPE '!'` to be portable (MySQL treats the backslash inside a literal), and
+then it explicitly checks that the candidate does not exist. A released number is
+not reused.
 
-## Errores de naming
+## Naming errors
 
-| Error | Cuándo |
+| Error | When |
 |---|---|
-| `NameRequired` | `Prompt` sin `name`. |
-| `NamingFieldUndeclared` | `Field` sin `naming_field`. |
-| `NamingFieldEmpty` | `Field` con el campo vacío. |
-| `NamingSeriesMissing` | `NamingSeries` sin valor ni patrón por defecto. |
-| `NamingScriptUndeclared` | `Script` sin proveedor registrado. |
-| `NamingSeriesExhausted` | Contador negativo. |
+| `NameRequired` | `Prompt` without `name`. |
+| `NamingFieldUndeclared` | `Field` without `naming_field`. |
+| `NamingFieldEmpty` | `Field` with an empty field. |
+| `NamingSeriesMissing` | `NamingSeries` without a value or a default pattern. |
+| `NamingScriptUndeclared` | `Script` without a registered provider. |
+| `NamingSeriesExhausted` | Negative counter. |

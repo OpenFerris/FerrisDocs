@@ -1,26 +1,25 @@
 ---
 title: Email
-description: API mínima de correo sobre los DocTypes, con cola SMTP, IMAP entrante, plantillas, grupos, permisos y límites; sin composer ni bandeja propios.
+description: Minimal email API over the DocTypes, with SMTP queue, inbound IMAP, templates, groups, permissions and limits; no composer or inbox of its own.
 ---
 
-El correo de Ferris tiene dos direcciones y una **cola** en el medio: se encola
-un envío, un worker lo entrega por SMTP y el resultado queda en `Email Queue`;
-un poller por cuenta lee el buzón por IMAP y guarda cada mensaje como `Inbound
-Email`.
+Ferris email has two directions and a **queue** in the middle: a send is queued, a
+worker delivers it over SMTP and the result stays in `Email Queue`; a per-account
+poller reads the mailbox over IMAP and stores each message as `Inbound Email`.
 
-La superficie nativa es deliberadamente mínima: **los DocTypes y cuatro rutas**.
-No hay composer, bandeja ni diálogo de respuesta propios; se usan el listado y
-el formulario genéricos de `Inbound Email`, `Email Template`, `Email Group` y
-`Email Queue`. Una bandeja con carpetas, hilos o redacción es una **app WASM**
-que lee esos DocTypes y llama a estas rutas.
+The native surface is deliberately minimal: **the DocTypes and four routes**.
+There is no composer, inbox or reply dialog of its own; the generic list and form
+of `Inbound Email`, `Email Template`, `Email Group` and `Email Queue` are used. An
+inbox with folders, threads or drafting is a **WASM app** that reads those
+DocTypes and calls these routes.
 
-:::caution[El transporte es SMTP saliente + IMAP entrante]
-Ferris envía por SMTP y recibe por IMAP. No hay integración con APIs
-propietarias de envío (SendGrid, Mailgun, SES-API…) en esta versión. Si tu
-proveedor solo ofrece API HTTP, necesitas un relay SMTP delante.
+:::caution[The transport is outbound SMTP + inbound IMAP]
+Ferris sends over SMTP and receives over IMAP. There is no integration with
+proprietary sending APIs (SendGrid, Mailgun, SES-API…) in this version. If your
+provider only offers an HTTP API, you need an SMTP relay in front.
 :::
 
-## Configuración
+## Configuration
 
 ```toml
 [features]
@@ -29,7 +28,7 @@ email = true
 [email]
 default_account = "notificaciones"
 queue_concurrency = 4
-# Se leen, pero el handler fija 3 intentos con su propio timeout.
+# Read, but the handler fixes 3 attempts with its own timeout.
 retry_attempts = 3
 retry_delay_secs = 60
 
@@ -42,7 +41,7 @@ smtp_username = "no-reply@example.com"
 smtp_password = "…"
 smtp_tls = false
 smtp_starttls = true
-# Entrante: con `imap_host` el poller de esta cuenta arranca; sin él, no.
+# Inbound: with `imap_host` this account's poller starts; without it, it does not.
 imap_host = "imap.example.com"
 imap_port = 993
 imap_username = "no-reply@example.com"
@@ -51,92 +50,91 @@ imap_tls = true
 imap_starttls = false
 ```
 
-| Clave | Efecto |
+| Key | Effect |
 |---|---|
-| `default_account` | cuenta usada cuando el envío no nombra una |
-| `queue_concurrency` | envíos en paralelo del worker |
-| `retry_attempts` / `retry_delay_secs` | la espera base del backoff; el handler fija 3 intentos y 60 s de timeout |
-| `smtp_tls` | TLS implícito (normalmente puerto 465) |
-| `smtp_starttls` | upgrade STARTTLS (normalmente 587) |
-| `imap_host` | servidor entrante; su ausencia desactiva IMAP para la cuenta |
-| `imap_port` | 993 con TLS implícito, 143 con STARTTLS |
-| `imap_username` | usuario IMAP; si falta se usa `email` |
-| `imap_password` | contraseña IMAP |
-| `imap_tls` / `imap_starttls` | TLS implícito o upgrade STARTTLS; excluyentes |
+| `default_account` | account used when the send does not name one |
+| `queue_concurrency` | parallel sends of the worker |
+| `retry_attempts` / `retry_delay_secs` | the backoff base wait; the handler fixes 3 attempts and a 60 s timeout |
+| `smtp_tls` | implicit TLS (usually port 465) |
+| `smtp_starttls` | STARTTLS upgrade (usually 587) |
+| `imap_host` | inbound server; its absence disables IMAP for the account |
+| `imap_port` | 993 with implicit TLS, 143 with STARTTLS |
+| `imap_username` | IMAP user; if missing, `email` is used |
+| `imap_password` | IMAP password |
+| `imap_tls` / `imap_starttls` | implicit TLS or STARTTLS upgrade; mutually exclusive |
 
-`Password` es un `Secret`: `Debug` lo redacta y ningún informe de `ferris config
-show` lo imprime. Las credenciales que usa el runtime viven en
-`[email.accounts]`; el DocType `Email Account` replica el buzón en el Desk y
-declara `smtp_password`/`imap_password` como `Secret`, pero el hub y el poller se
-construyen desde el TOML.
+`Password` is a `Secret`: `Debug` redacts it and no `ferris config show` report
+prints it. The credentials the runtime uses live in `[email.accounts]`; the
+`Email Account` DocType mirrors the mailbox in the Desk and declares
+`smtp_password`/`imap_password` as `Secret`, but the hub and the poller are built
+from the TOML.
 
-:::note[El runtime lee `[email.accounts]`]
-Crear o editar una fila de `Email Account` en el Desk **no** arranca un poller ni
-cambia el transporte en caliente. Para recibir correo, configura la cuenta en
-`[email.accounts]` y reinicia el proceso.
+:::note[The runtime reads `[email.accounts]`]
+Creating or editing an `Email Account` row in the Desk does **not** start a poller
+or change the transport live. To receive mail, configure the account in
+`[email.accounts]` and restart the process.
 :::
 
-Las credenciales usan `rustls` (backend `ring`), nunca `native-tls`. Una cuenta
-con `imap_host` pero sin TLS ni STARTTLS se rechaza al arrancar: el cliente no
-autentica en claro salvo que se pida explícitamente (`allow_plaintext`,
-reservado a loopback y pruebas), y el servidor no expone esa opción en
+The credentials use `rustls` (backend `ring`), never `native-tls`. An account with
+`imap_host` but without TLS or STARTTLS is rejected at boot: the client does not
+authenticate in the clear unless explicitly asked (`allow_plaintext`, reserved for
+loopback and tests), and the server does not expose that option in
 `[email.accounts]`.
 
-## Entrante: de IMAP a `Inbound Email`
+## Inbound: from IMAP to `Inbound Email`
 
-Con `imap_host` configurado, el proceso que tiene el rol `worker` o `scheduler`
-arranca **un poller por cuenta**. El poller vive con el hub y se apaga con el
-`shutdown` del servidor.
+With `imap_host` configured, the process that has the `worker` or `scheduler` role
+starts **one poller per account**. The poller lives with the hub and shuts down
+with the server's `shutdown`.
 
 ```text
-conectar (TLS 993 | STARTTLS 143) → LOGIN → SELECT INBOX
+connect (TLS 993 | STARTTLS 143) → LOGIN → SELECT INBOX
   → UID SEARCH UNSEEN
-  → por cada UID: UID FETCH <uid> (UID RFC822)
-       → MIME (from/to/subject/text/html/adjuntos)
-       → escribir Inbound Email
-       → notificación in-app
+  → for each UID: UID FETCH <uid> (UID RFC822)
+       → MIME (from/to/subject/text/html/attachments)
+       → write Inbound Email
+       → in-app notification
        → UID STORE +FLAGS (\Seen)
   → LOGOUT
 ```
 
-| Aspecto | Comportamiento |
+| Aspect | Behaviour |
 |---|---|
-| Cadencia | polling cada 60 s; **no** hay IDLE |
-| Límite por mensaje | 25 MiB; uno mayor se descarta del ciclo y queda sin leer |
-| Fallo de guardado | no se marca leído; se reintenta con backoff (10 s → 15 min) |
-| Mensaje malformado | se registra el UID y queda sin leer; el resto sigue |
-| Idempotencia | clave `(account, mailbox, imap_uid)`; un re-fetch no duplica |
-| Hilo | `In-Reply-To` enlaza con el `Inbound Email` cuyo `message_id` coincide |
-| Adjuntos | el documento guarda nombre, tipo y tamaño; los bytes no se copian |
+| Cadence | polling every 60 s; there is **no** IDLE |
+| Limit per message | 25 MiB; a larger one is discarded from the cycle and left unread |
+| Save failure | not marked as read; retried with backoff (10 s → 15 min) |
+| Malformed message | the UID is logged and left unread; the rest continues |
+| Idempotency | key `(account, mailbox, imap_uid)`; a re-fetch does not duplicate |
+| Thread | `In-Reply-To` links to the `Inbound Email` whose `message_id` matches |
+| Attachments | the document stores name, type and size; the bytes are not copied |
 
-`Inbound Email` conserva `subject`, `from`, `to`, `cc`, `body`, `html`, `raw`
-(el fuente RFC822), `status` (`New`, `Replied`, `Archived`, `Spam`),
-`message_id`, `in_reply_to`, `references`, `thread`, `account`, `mailbox`,
-`imap_uid`, `received_at`, `attachment_count` y `attachments`. El aviso in-app
-se dirige a la dirección de la cuenta.
+`Inbound Email` keeps `subject`, `from`, `to`, `cc`, `body`, `html`, `raw` (the
+RFC822 source), `status` (`New`, `Replied`, `Archived`, `Spam`), `message_id`,
+`in_reply_to`, `references`, `thread`, `account`, `mailbox`, `imap_uid`,
+`received_at`, `attachment_count` and `attachments`. The in-app notice is
+addressed to the account's address.
 
-El mensaje se lee y se archiva en el **formulario genérico** de `Inbound Email`.
-No hay una pantalla de inbox propia: una lista filtrada por `status`, una
-columna de asunto y el formulario del documento son la superficie. El botón de
-responder de una app llama a la ruta de abajo.
+The message is read and filed in the **generic form** of `Inbound Email`. There is
+no inbox screen of its own: a list filtered by `status`, a subject column and the
+document's form are the surface. An app's reply button calls the route below.
 
-## Las cuatro rutas
+## The four routes
 
-Todas están dentro del router autenticado y del gate CSRF; el cuerpo va en JSON
-y la respuesta también. Sin documento de referencia exigen `System Manager`; un
-envío con `reference_doctype`/`reference_name` exige `Email` sobre ese documento
-(y poder leerlo), que es lo que permite enviar desde el formulario. Las rutas de
-envío usan siempre la cuenta configurada como remitente: la petición **no elige**
-un `From`.
+All of them are inside the authenticated router and the CSRF gate; the body goes
+in JSON and the response too. Without a reference document they require
+`System Manager`; a send with `reference_doctype`/`reference_name` requires `Email`
+on that document (and being able to read it), which is what allows sending from
+the form. The send routes always use the account configured as sender: the request
+**does not choose** a `From`.
 
-| Método | Ruta | Qué hace |
+| Method | Route | What it does |
 |---|---|---|
-| `POST` | `/api/email/send` | encola un mensaje compuesto |
-| `POST` | `/api/email/inbox/{name}/reply` | responde a un `Inbound Email` |
-| `POST` | `/api/email/inbox/{name}/status` | archiva o cambia el estado |
-| `POST` | `/api/email/groups/{name}/send` | escribe a los miembros de un grupo |
+| `POST` | `/api/email/send` | queues a composed message |
+| `POST` | `/api/email/inbox/{name}/reply` | replies to an `Inbound Email` |
+| `POST` | `/api/email/inbox/{name}/status` | archives or changes the status |
+| `POST` | `/api/email/groups/{name}/send` | writes to a group's members |
 
-### Enviar
+### Sending
 
 ```http
 POST /api/email/send
@@ -152,32 +150,32 @@ X-CSRF-Token: 9f2c…
 }
 ```
 
-| Campo | Notas |
+| Field | Notes |
 |---|---|
-| `to` | 1–20 direcciones; se deduplican sin distinguir mayúsculas |
-| `subject` | obligatorio salvo que lo ponga la plantilla; máx. 200 caracteres |
-| `body` | obligatorio salvo que lo ponga la plantilla; máx. 100 000 bytes |
-| `reply_to` | una dirección |
-| `in_reply_to`, `references` | identificadores de mensaje; se normalizan entre `<>` |
-| `template`, `template_context` | plantilla guardada y sus variables |
-| `html` | `true` si `body` es HTML; por defecto es texto plano |
-| `reference_doctype`, `reference_name` | documento del que trata el mensaje; deben ir juntos y el llamante necesita `Email` sobre él |
-| `attachments` | ids de `File` o URLs `/api/files/<id>`; el llamante debe poder leer cada archivo (máx. 20) |
+| `to` | 1–20 addresses; deduplicated case-insensitively |
+| `subject` | mandatory unless the template provides it; max 200 characters |
+| `body` | mandatory unless the template provides it; max 100 000 bytes |
+| `reply_to` | one address |
+| `in_reply_to`, `references` | message identifiers; normalized between `<>` |
+| `template`, `template_context` | stored template and its variables |
+| `html` | `true` if `body` is HTML; plain text by default |
+| `reference_doctype`, `reference_name` | document the message is about; they must go together and the caller needs `Email` on it |
+| `attachments` | `File` ids or `/api/files/<id>` URLs; the caller must be able to read each file (max 20) |
 
-La respuesta es `202 Accepted`:
+The response is `202 Accepted`:
 
 ```json
 { "queued": true, "job": "email:…" }
 ```
 
-Encolar no es entregar. El worker entrega después; el resultado final está en
-`Email Queue` (`status`, `attempts`, `error`, `sent_at`, `message_id`). Con una
-referencia, la entrega crea además la `Communication` con ese
-`reference_doctype`/`reference_name`, que es la fila que aparece en la actividad
-del documento; sin referencia, la `Communication` queda ligada a su
+Queuing is not delivering. The worker delivers later; the final result is in
+`Email Queue` (`status`, `attempts`, `error`, `sent_at`, `message_id`). With a
+reference, delivery also creates the `Communication` with that
+`reference_doctype`/`reference_name`, which is the row that appears in the
+document's activity; without a reference, the `Communication` stays linked to its
 `Email Queue`.
 
-### Responder
+### Replying
 
 ```http
 POST /api/email/inbox/IMAP-0001/reply
@@ -186,19 +184,20 @@ Content-Type: application/json
 { "body": "Gracias, lo revisamos.", "html": false }
 ```
 
-- `to` es opcional; por defecto responde al `from` guardado.
-- El asunto sale del original: `Re: …` (no duplica el prefijo si ya lo tiene).
-- Usa la cuenta que recibió el mensaje si sigue configurada; si no, la cuenta
-  por defecto.
-- Enlaza `in_reply_to` y `references` con el mensaje original.
-- Al encolar, marca el `Inbound Email` como `Replied`. Si ese guardado falla, la
-  respuesta sigue siendo `202` con un `warning`: el correo ya está en cola.
+- `to` is optional; by default it replies to the stored `from`.
+- The subject comes from the original: `Re: …` (it does not duplicate the prefix
+  if it already has it).
+- It uses the account that received the message if it is still configured; if not,
+  the default account.
+- It links `in_reply_to` and `references` with the original message.
+- On queueing, it marks the `Inbound Email` as `Replied`. If that save fails, the
+  response is still `202` with a `warning`: the mail is already queued.
 
 ```json
 { "queued": true, "job": "email:…", "status": "Replied" }
 ```
 
-### Archivar o cambiar el estado
+### Archiving or changing the status
 
 ```http
 POST /api/email/inbox/IMAP-0001/status
@@ -207,11 +206,11 @@ Content-Type: application/json
 { "status": "Archived" }
 ```
 
-`status` debe ser `New`, `Replied`, `Archived` o `Spam`; cualquier otro valor es
-un `400`. La respuesta es `{ "name": "IMAP-0001", "status": "Archived" }`. Es la
-misma escritura que harías en el formulario genérico del DocType.
+`status` must be `New`, `Replied`, `Archived` or `Spam`; any other value is a
+`400`. The response is `{ "name": "IMAP-0001", "status": "Archived" }`. It is the
+same write you would do in the DocType's generic form.
 
-### Escribir a un grupo
+### Writing to a group
 
 ```http
 POST /api/email/groups/boletin/send
@@ -225,26 +224,26 @@ Content-Type: application/json
 }
 ```
 
-`Email Group` guarda `group_name`, `description`, `members` y `unsubscribed`,
-con una dirección por línea. El envío:
+`Email Group` stores `group_name`, `description`, `members` and `unsubscribed`,
+with one address per line. The send:
 
-- resuelve `members` menos `unsubscribed`, sin duplicados;
-- encola **un mensaje por miembro** (un `Bcc` compartido mostraría la lista y
-  haría imposible respetar una baja);
-- añade al texto las instrucciones de baja del grupo;
-- usa la cuenta por defecto;
-- falla si el grupo no existe o supera los 500 destinatarios.
+- resolves `members` minus `unsubscribed`, without duplicates;
+- queues **one message per member** (a shared `Bcc` would show the list and make
+  it impossible to honour an opt-out);
+- adds the group's unsubscribe instructions to the text;
+- uses the default account;
+- fails if the group does not exist or exceeds 500 recipients.
 
 ```json
 { "queued": 42, "group": "boletin" }
 ```
 
-## Plantillas
+## Templates
 
-`Email Template` es un documento con `template_name`, `subject`,
-`html_template`, `text_template` y `variables` (una por línea). El motor
-sustituye `{{ nombre }}` con el `template_context`; una variable que falta deja
-el hueco visible, no rompe el envío.
+`Email Template` is a document with `template_name`, `subject`, `html_template`,
+`text_template` and `variables` (one per line). The engine substitutes
+`{{ nombre }}` with the `template_context`; a missing variable leaves the gap
+visible, it does not break the send.
 
 ```json
 {
@@ -256,112 +255,113 @@ el hueco visible, no rompe el envío.
 }
 ```
 
-El registro de plantillas se carga **una vez al arrancar** el hub: crear o
-editar una fila de `Email Template` no cambia el proceso en caliente. Una
-plantilla inexistente en `/api/email/send` es un `400`; en el worker, el job
-falla y queda en `Email Queue` como fallo.
+The template registry is loaded **once when the hub boots**: creating or editing an
+`Email Template` row does not change the process live. A template that does not
+exist in `/api/email/send` is a `400`; in the worker, the job fails and stays in
+`Email Queue` as a failure.
 
-## Flujo completo
+## Full flow
 
 ```text
-Inbound Email ──(reply)──→ cola ──→ worker ──→ SMTP
-      ▲                         │
-      │                         └──→ Email Queue (estado, intentos, error)
+Inbound Email ──(reply)──→ queue ──→ worker ──→ SMTP
+      ▲                        │
+      │                        └──→ Email Queue (status, attempts, error)
       │
 IMAP poller ──→ Inbound Email
 
-Email Template ──(send/grupo)──→ cola
-Email Group ──(members − unsubscribed)──→ una cola por miembro
+Email Template ──(send/group)──→ queue
+Email Group ──(members − unsubscribed)──→ one queue per member
 ```
 
-| DocType | Papel |
+| DocType | Role |
 |---|---|
-| `Inbound Email` | mensaje recibido, su hilo y su estado |
-| `Email Template` | asunto y cuerpos con `{{ variables }}` |
-| `Email Group` | lista de miembros y bajas |
-| `Email Queue` | registro durable de cada entrega |
-| `Email Account` | réplica del buzón en el Desk; el runtime usa el TOML |
-| `Email Settings` | Single con la cuenta saliente por defecto y el flag de envío |
+| `Inbound Email` | received message, its thread and its status |
+| `Email Template` | subject and bodies with `{{ variables }}` |
+| `Email Group` | member list and opt-outs |
+| `Email Queue` | durable record of each delivery |
+| `Email Account` | mirror of the mailbox in the Desk; the runtime uses the TOML |
+| `Email Settings` | Single with the default outbound account and the sending flag |
 
-La UI es el **listado y el formulario genéricos** de esos DocTypes. No hay
-`ReplyDialog`, ni alias `/desk/email/inbox`, ni composer propio.
+The UI is the **generic list and form** of those DocTypes. There is no
+`ReplyDialog`, no `/desk/email/inbox` alias and no composer of its own.
 
-## Permisos
+## Permissions
 
-- Las cuatro rutas exigen `System Manager`, el mismo rol que declaran los
-  DocTypes de correo.
-- El remitente es siempre la cuenta configurada; no se acepta un `From` del
-  cuerpo.
-- Las cabeceras rechazan CR/LF y los destinatarios se validan uno a uno.
-- Con `[features] email = true` en un binario sin `email`, el arranque falla
-  diciendo qué recompilar.
+- The four routes require `System Manager`, the same role the email DocTypes
+  declare.
+- The sender is always the configured account; a `From` in the body is not
+  accepted.
+- Headers reject CR/LF and recipients are validated one by one.
+- With `[features] email = true` on a binary without `email`, boot fails saying
+  what to rebuild.
 
-## Límites
+## Limits
 
-| Límite | Valor |
+| Limit | Value |
 |---|---|
-| destinatarios por `/send` | 20 |
-| asunto | 200 caracteres |
-| valor de cabecera | 900 bytes |
-| cuerpo | 100 000 bytes |
-| envíos por usuario | 20 por minuto |
-| envíos a grupos por usuario | 5 por minuto |
-| destinatarios de un grupo | 500 |
-| ventana del rate limit | 60 s |
+| recipients per `/send` | 20 |
+| subject | 200 characters |
+| header value | 900 bytes |
+| body | 100 000 bytes |
+| sends per user | 20 per minute |
+| group sends per user | 5 per minute |
+| recipients of a group | 500 |
+| rate limit window | 60 s |
 
-Un envío por encima del presupuesto responde `429`. Si el proceso no tiene el
-hub de email (no corre el rol `worker`), las rutas de envío responden `503`: no
-fingen haber encolado.
+A send above the budget responds `429`. If the process does not have the email hub
+(it does not run the `worker` role), the send routes respond `503`: they do not
+pretend to have queued.
 
-## Fallos y reintentos
+## Failures and retries
 
 ```text
-encolar → worker → SMTP acepta        → enviado
-                 → SMTP 5xx           → fallo permanente
-                 → SMTP 4xx           → temporal: reintento con backoff
-                 → timeout / conexión → temporal: reintento con backoff
-                 → 3 intentos         → fallo final, visible en Email Queue
+queue → worker → SMTP accepts          → sent
+               → SMTP 5xx              → permanent failure
+               → SMTP 4xx              → temporary: retry with backoff
+               → timeout / connection  → temporary: retry with backoff
+               → 3 attempts            → final failure, visible in Email Queue
 ```
 
-El estado final vive en `Email Queue`, no en un log. Un fallo permanente no se
-reintenta: es la diferencia entre «el buzón no existe» y «el servidor no
-responde». SMTP solo confirma la aceptación; una rebaja o un rebote llegan
-después, por IMAP o fuera del sistema. No prometas entrega en tu UI.
+The final state lives in `Email Queue`, not in a log. A permanent failure is not
+retried: that is the difference between "the mailbox does not exist" and "the
+server does not respond". SMTP only confirms acceptance; a bounce or a rejection
+arrives later, over IMAP or outside the system. Do not promise delivery in your
+UI.
 
-## Seguridad
+## Security
 
-- **Nunca** pongas credenciales SMTP en un DocType que el guest pueda leer: usa
-  el campo `Secret` o el TOML con `SecretValue`.
-- El host no registra el cuerpo del mensaje en los logs de fallo, solo la cuenta
-  y el destinatario.
-- Una app puede pedir `events::notify(..., "email", ...)` sin gestionar SMTP: el
-  transporte es del host.
-- No hay unsubscribe público con token firmado; la baja se guarda en
-  `Email Group.unsubscribed` y la aplicación que la ofrece debe autenticar quién
-  la pide.
+- **Never** put SMTP credentials in a DocType the guest can read: use the `Secret`
+  field or the TOML with `SecretValue`.
+- The host does not log the message body in failure logs, only the account and the
+  recipient.
+- An app can ask for `events::notify(..., "email", ...)` without managing SMTP: the
+  transport belongs to the host.
+- There is no public unsubscribe with a signed token; the opt-out is stored in
+  `Email Group.unsubscribed` and the application offering it must authenticate who
+  requests it.
 
-## Una bandeja propia es una app WASM
+## An inbox of your own is a WASM app
 
-El core conserva el motor y las rutas; la composición visual es de la app. Una
-bandeja con carpetas, hilos, redacción o adjuntos se publica como página de app
-y usa estas rutas más `/api/resource` sobre los DocTypes. No se añade un segundo
-motor de correo ni se reabre un `ReplyDialog` nativo.
+The core keeps the engine and the routes; the visual composition belongs to the
+app. An inbox with folders, threads, drafting or attachments is published as an
+app page and uses these routes plus `/api/resource` over the DocTypes. No second
+mail engine is added and no native `ReplyDialog` is reopened.
 
-Siguen fuera, también para una app que quiera implementarlos por su cuenta:
-adjuntos salientes y entrantes, unsubscribe público con token firmado,
-navegación de carpetas IMAP y un composer dedicado en el host.
+Still out of scope, also for an app that wants to implement them on its own:
+outbound and inbound attachments, public unsubscribe with a signed token, IMAP
+folder navigation and a dedicated composer in the host.
 
 ## Checklist
 
-- [ ] `email` compilado y `[features] email = true`.
-- [ ] `default_account` existe en `[[email.accounts]]`.
-- [ ] Puerto y modo TLS coinciden (`465` + `smtp_tls`, o `587` + `smtp_starttls`).
-- [ ] Un proceso con el rol `worker` consume la cola.
-- [ ] La plantilla existe y se cargó al arrancar antes de usarla.
-- [ ] El llamante tiene `System Manager` y envía `X-CSRF-Token`.
-- [ ] El grupo tiene `members` y sus `unsubscribed` están al día.
-- [ ] Para entrante: `imap_host` + credenciales y `imap_tls`/`imap_starttls`
-      coherentes con el puerto.
-- [ ] El proceso que recibe tiene rol `worker` o `scheduler`.
-- [ ] El buzón remoto conserva los mensajes no leídos que Ferris no pudo
-      guardar; no los borres a mano antes del siguiente ciclo.
+- [ ] `email` compiled and `[features] email = true`.
+- [ ] `default_account` exists in `[[email.accounts]]`.
+- [ ] Port and TLS mode match (`465` + `smtp_tls`, or `587` + `smtp_starttls`).
+- [ ] A process with the `worker` role consumes the queue.
+- [ ] The template exists and was loaded at boot before being used.
+- [ ] The caller has `System Manager` and sends `X-CSRF-Token`.
+- [ ] The group has `members` and its `unsubscribed` is up to date.
+- [ ] For inbound: `imap_host` + credentials and `imap_tls`/`imap_starttls`
+      consistent with the port.
+- [ ] The receiving process has the `worker` or `scheduler` role.
+- [ ] The remote mailbox keeps the unread messages Ferris could not save; do not
+      delete them by hand before the next cycle.

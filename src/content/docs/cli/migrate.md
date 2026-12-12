@@ -1,130 +1,133 @@
 ---
 title: ferris migrate
-description: Qué aplica ferris migrate, cómo se generan y registran las migraciones de DocType, la idempotencia, el guardián de checksum y las customizaciones de los mundos de plugin.
+description: What ferris migrate applies, how DocType migrations are generated and registered, idempotency, the checksum guard and plugin-world customizations.
 ---
 
-`ferris migrate` corre las migraciones **en proceso** contra la base configurada
-en `config/ferris.toml`. No invoca binarios externos ni arranca el servidor.
+`ferris migrate` runs migrations **in process** against the database configured
+in `config/ferris.toml`. It does not invoke external binaries or start the
+server.
 
 ```bash
 ferris migrate [-t VERSION] [--dry-run] [--force]
 ```
 
-| Flag | Efecto |
+| Flag | Effect |
 |---|---|
-| `-t`, `--target <VERSION>` | Se detiene en la última migración con versión ≤ `VERSION`. |
-| `--dry-run` | Lista las migraciones pendientes y sale sin aplicar nada. |
-| `--force` | Convierte un desajuste de checksum en aviso en vez de error. |
+| `-t`, `--target <VERSION>` | Stops at the last migration with version ≤ `VERSION`. |
+| `--dry-run` | Lists the pending migrations and exits without applying anything. |
+| `--force` | Turns a checksum mismatch into a warning instead of an error. |
 
-## Qué hace, en orden
+## What it does, in order
 
-1. Comprueba que hay proyecto (`Cargo.toml`) y abre el pool. `create_pool` crea
-   si falta la tabla de contabilidad `_ferris_migrations`
+1. Checks that there is a project (`Cargo.toml`) and opens the pool. `create_pool`
+   creates the `_ferris_migrations` ledger table if it is missing
    (`version`, `name`, `checksum`, `applied_at`, `execution_time_ms`).
-2. Construye el runner con el dialecto **del pool**: PostgreSQL, MySQL o SQLite
-   según la conexión, para que el DDL y la base no puedan discrepar.
-3. Registra una migración por cada DocType que conozca el registro del proceso.
-   La versión se deriva solo del nombre del DocType (FNV-1a por encima de
-   `1_000_000`, espacio reservado a las migraciones escritas a mano), de modo que
-   añadir o quitar otros DocTypes no renumera los existentes. Dos nombres que
-   colisionen son un error explícito, no una tabla perdida en silencio.
-4. Con `--dry-run`, imprime `versión  nombre` de cada pendiente y termina. No
-   aplica migraciones **ni** customizaciones.
-5. Aplica las pendientes en orden ascendente de versión y registra versión y
-   checksum de cada una. Un fallo se cuenta y el comando termina con error.
-6. Materializa el esquema nativo de cada `DocType`: columnas de sistema, una
-   columna por campo declarado y una tabla real por campo `Table`
-   (`ensure_table`, idempotente). No hay blob que rellenar.
-7. Aplica las customizaciones de los mundos de plugin (ver más abajo).
+2. Builds the runner with the **pool's** dialect: PostgreSQL, MySQL or SQLite
+   depending on the connection, so that the DDL and the database cannot
+   disagree.
+3. Registers one migration per DocType the process registry knows about. The
+   version is derived from the DocType name alone (FNV-1a above `1_000_000`, a
+   space reserved for hand-written migrations), so adding or removing other
+   DocTypes does not renumber the existing ones. Two colliding names are an
+   explicit error, not a table silently lost.
+4. With `--dry-run`, it prints `version  name` for each pending one and exits. It
+   applies **neither** migrations **nor** customizations.
+5. Applies the pending ones in ascending version order and records the version
+   and checksum of each. A failure is counted and the command exits with an
+   error.
+6. Materialises the native schema of each `DocType`: system columns, one column
+   per declared field and a real table per `Table` field (`ensure_table`,
+   idempotent). There is no blob to fill in.
+7. Applies the plugin-world customizations (see below).
 
-## Qué contiene cada migración
+## What each migration contains
 
-Cada DocType genera `create_table_<doctype>` con:
+Each DocType generates `create_table_<doctype>` with:
 
-- `CREATE TABLE tab<DocType>` con las columnas de sistema `name`
-  (`VARCHAR(255)`, clave primaria), `owner`, `docstatus` (`SMALLINT`, por
-  defecto 0), `creation` y `modified` (`BIGINT`), `modified_by`,
-  `amended_from` y `workflow_state` (`VARCHAR(255)`), más una columna por campo
-  declarado y una tabla hija por campo `Table`. Las columnas y las tablas hijas
-  son la única fuente de verdad: el documento se reconstruye desde ellas, no hay
-  columna JSON `data`.
-- Los tres índices estándar: `idx_owner`, `idx_modified` e `idx_docstatus`.
-- Los índices declarados en `meta.indexes`. Si todos sus campos son columnas
-  reales, se crea un índice normal; un índice que dependa de un campo sin
-  columna se omite, porque no tiene una forma portable.
-- `DROP TABLE IF EXISTS tab<DocType>` como `down_sql`.
+- `CREATE TABLE tab<DocType>` with the system columns `name`
+  (`VARCHAR(255)`, primary key), `owner`, `docstatus` (`SMALLINT`, default 0),
+  `creation` and `modified` (`BIGINT`), `modified_by`, `amended_from` and
+  `workflow_state` (`VARCHAR(255)`), plus one column per declared field and one
+  child table per `Table` field. The columns and child tables are the only source
+  of truth: the document is reconstructed from them, there is no JSON `data`
+  column.
+- The three standard indexes: `idx_owner`, `idx_modified` and `idx_docstatus`.
+- The indexes declared in `meta.indexes`. If all their fields are real columns,
+  a normal index is created; an index that depends on a field with no column is
+  skipped, because it has no portable form.
+- `DROP TABLE IF EXISTS tab<DocType>` as `down_sql`.
 
-El nombre de la tabla se forma quitando espacios y exigiendo solo caracteres
-ASCII alfanuméricos o `_`; `To Do` y `ToDo` dan `tabToDo`.
+The table name is formed by removing spaces and allowing only ASCII
+alphanumeric characters or `_`; `To Do` and `ToDo` both give `tabToDo`.
 
-:::note Las tablas también se crean de forma perezosa
-`migrate` no arranca el servidor ni carga plugins: su registro solo contiene los
-DocTypes que el proceso de la CLI haya registrado. En la práctica, las tablas del
-framework aparecen cuando el servidor sirve por primera vez ese DocType, porque
-el motor hace `CREATE TABLE IF NOT EXISTS` antes de leer o escribir. Lo mismo
-vale para las tablas auxiliares `tab_series` (contadores de naming),
-`tab_version` (historial), `tab_share` (comparticiones) y `tab_assignment`
-(asignaciones): se materializan en el primer uso.
+:::note Tables are also created lazily
+`migrate` does not start the server or load plugins: its registry only contains
+the DocTypes the CLI process has registered. In practice, the framework's tables
+appear when the server first serves that DocType, because the engine runs
+`CREATE TABLE IF NOT EXISTS` before reading or writing. The same holds for the
+auxiliary tables `tab_series` (naming counters), `tab_version` (history),
+`tab_share` (shares) and `tab_assignment` (assignments): they are materialised on
+first use.
 :::
 
-## Idempotencia
+## Idempotency
 
-- Reejecutar `ferris migrate` no repite nada: cada versión aplicada está en
+- Re-running `ferris migrate` repeats nothing: every applied version is in
   `_ferris_migrations`.
-- Si el SQL de una migración ya aplicada cambia, el checksum registrado deja de
-  coincidir y el comando **falla** con la lista de versiones afectadas. Es la
-  señal de que la base y el código discrepan. `--force` lo degrada a aviso; no
-  reescribe la fila ni el esquema.
-- Las customizaciones de los mundos son *upserts*: aplicar dos veces el mismo
-  fichero deja una sola fila. Borrar un campo del mundo **no** borra la fila de
-  la base; eso es una acción explícita del Desk.
-- En PostgreSQL y MySQL la tanda se aplica bajo un lock de la base
-  (`pg_advisory_lock` y `GET_LOCK`), así que dos procesos que migran a la vez no
-  aplican la misma versión por duplicado. SQLite no toma ese lock.
+- If the SQL of an already applied migration changes, the recorded checksum stops
+  matching and the command **fails** with the list of affected versions. It is the
+  signal that the database and the code disagree. `--force` downgrades it to a
+  warning; it does not rewrite the row or the schema.
+- The world customizations are *upserts*: applying the same file twice leaves a
+  single row. Deleting a field from the world does **not** delete the row from the
+  database; that is an explicit action in the Desk.
+- On PostgreSQL and MySQL the batch is applied under a database lock
+  (`pg_advisory_lock` and `GET_LOCK`), so two migrating processes do not apply the
+  same version twice. SQLite does not take that lock.
 
-## Customizaciones de los mundos de plugin
+## Plugin-world customizations
 
-Después de las migraciones, `migrate` recorre los mundos de `<apps.wasm_dir>`
-(en un bench, `apps/`; en un `--standalone`, `plugins/`) y, para cada app
-habilitada, lee `customizations/*.json` en orden de nombre de fichero y lo aplica
-a `tab_custom_field` y `tab_property_setter`. El fichero guarda el DocType dentro
-del JSON (`doctype`, `fields`, `properties`), porque el nombre del fichero está
-saneado y no se puede invertir.
+After the migrations, `migrate` walks the worlds of `<apps.wasm_dir>` (in a
+bench, `apps/`; in a `--standalone`, `plugins/`) and, for each enabled app, reads
+`customizations/*.json` in file-name order and applies it to `tab_custom_field`
+and `tab_property_setter`. The file stores the DocType inside the JSON
+(`doctype`, `fields`, `properties`), because the file name is sanitised and
+cannot be reversed.
 
-Esto es el modelo de *fixtures* de Frappe: la app es dueña del payload y la base
-es una proyección. Se aplica en **migrate**, no en cada arranque, para que una
-personalización hecha en el Desk y aún no exportada no se revierta al reiniciar.
-Un fichero malformado falla la migración nombrando el fichero; no se salta en
-silencio. Si el directorio no existe, no es un error: un despliegue solo de
-framework migra igual.
+This is Frappe's *fixtures* model: the app owns the payload and the database is a
+projection. It is applied in **migrate**, not on every boot, so that a
+customization made in the Desk and not yet exported is not reverted on restart.
+A malformed file fails the migration naming the file; it is not skipped
+silently. If the directory does not exist, it is not an error: a
+framework-only deployment migrates the same way.
 
-## Ejemplos
+## Examples
 
 ```bash
-# ver qué falta, sin tocar la base
+# see what is missing, without touching the database
 ferris migrate --dry-run
 
-# aplicar todo
+# apply everything
 ferris migrate
 
-# aplicar hasta una versión concreta
+# apply up to a specific version
 ferris migrate --target 1000005
 
-# aceptar deriva de checksum (con aviso)
+# accept checksum drift (with a warning)
 ferris migrate --force
 
-# el proyecto de otro directorio
+# the project in another directory
 ferris --dir /srv/billing migrate
 ```
 
-Salida típica de una migración aplicada:
+Typical output of an applied migration:
 
 ```text
   ✓ 1000007 (create_table_invoice) in 12ms
 ```
 
-:::danger No edites una migración ya aplicada
-Cambiar el SQL de una versión registrada invalida el checksum y bloquea el
-siguiente `migrate` hasta usar `--force`. Añade una migración nueva en vez de
-reescribir la historia.
+:::danger Do not edit an already applied migration
+Changing the SQL of a recorded version invalidates the checksum and blocks the
+next `migrate` until you use `--force`. Add a new migration instead of rewriting
+history.
 :::

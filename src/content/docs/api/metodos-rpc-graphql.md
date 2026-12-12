@@ -1,15 +1,15 @@
 ---
-title: Métodos, JSON-RPC y GraphQL
-description: Llama métodos registrados, usa JSON-RPC 2.0 y batch, y consulta DocTypes con el subconjunto de GraphQL que Ferris implementa.
+title: Methods, JSON-RPC and GraphQL
+description: Call registered methods, use JSON-RPC 2.0 and batch, and query DocTypes with the GraphQL subset Ferris implements.
 ---
 
-Además del CRUD genérico, un DocType o una app pueden publicar **métodos**. Hay
-cinco puertas de entrada y conviene saber cuál usar antes de escribir código.
+Besides the generic CRUD, a DocType or an app can publish **methods**. There are
+five entry points and it is worth knowing which one to use before writing code.
 
 ## `POST /api/method/{method}`
 
-La forma directa: el cuerpo JSON se pasa como `params` y la respuesta es el valor
-devuelto por el handler, sin envoltorio.
+The direct form: the JSON body is passed as `params` and the response is the value
+returned by the handler, with no wrapper.
 
 ```bash
 curl -s -b cookies.txt -X POST http://localhost:8000/api/method/files.list \
@@ -17,57 +17,57 @@ curl -s -b cookies.txt -X POST http://localhost:8000/api/method/files.list \
   -d '{"limit":20,"search":"invoice"}'
 ```
 
-La respuesta es un array de ficheros (`id`, `name`, `content_type`, `size`,
-`created_at`, `url`). El tamaño de página por defecto es 100 si no mandas
-`limit`, y `search` filtra por subcadena del nombre.
+The response is an array of files (`id`, `name`, `content_type`, `size`,
+`created_at`, `url`). The default page size is 100 if you do not send
+`limit`, and `search` filters by substring of the name.
 
-Un nombre desconocido responde `404` con `document not found: method/<name>`,
-porque el registro reutiliza el error tipado de documento.
+An unknown name responds `404` with `document not found: method/<name>`,
+because the registry reuses the typed document error.
 
-### Qué métodos existen
+### What methods exist
 
-El registro es una **cadena ordenada por nombre**: una base del framework y,
-encima, una entrada por app que la sobrescribe. La resolución es *last wins* y el
-orden entre apps es el de su nombre, así que es determinista.
+The registry is a **chain ordered by name**: a framework base and, on top,
+one entry per app that overrides it. Resolution is *last wins* and the
+order among apps is their name order, so it is deterministic.
 
-- **Bases del framework:** hoy solo `files.list` (montada cuando la feature
-  `files` está compilada y el rol `api` activo). Es la que adapta
-  `GET /api/files` y la que un app puede sobrescribir.
-- **Apps WASM:** cada `declaration` `method` se registra al cargar el plugin. Un método con `overrides: true` exige que el nombre ya exista y que la
-  app tenga la capacidad `overrides`.
+- **Framework bases:** today only `files.list` (mounted when the `files`
+  feature is compiled and the `api` role is active). It is the one that adapts
+  `GET /api/files` and the one an app can override.
+- **WASM apps:** every `method` `declaration` is registered when the plugin loads. A method with `overrides: true` requires that the name already exists and that the
+  app has the `overrides` capability.
 
-No hay un `ping` ni un `version` universales. Para descubrir qué hay montado en
-tu proceso:
+There is no universal `ping` or `version`. To discover what is mounted in
+your process:
 
 ```bash
 curl -s -b cookies.txt http://localhost:8000/api/openapi.json \
   | jq -r '.info.version, .["x-ferris-methods"][]'
 ```
 
-`x-ferris-methods` es la lista ordenada de nombres registrados; además, el
-documento genera una entrada `/api/method/<nombre>` por cada uno.
+`x-ferris-methods` is the ordered list of registered names; the
+document also generates a `/api/method/<name>` entry for each one.
 
-:::note[No inventes un método]
-No existe un registro de métodos declarado en configuración ni un catálogo
-estático en la documentación: la lista real sale del binario compilado y de los
-plugins cargados. Si un método no aparece en `x-ferris-methods`, no está.
+:::note[Do not invent a method]
+There is no method registry declared in configuration nor a static catalogue
+in the documentation: the real list comes from the compiled binary and the
+loaded plugins. If a method does not appear in `x-ferris-methods`, it is not there.
 :::
 
-### Herencia explícita
+### Explicit inheritance
 
-Una app que sobrescribe `files.list` puede llamar a la implementación de debajo
-con `data::call` (el `super` explícito). El registro expone
-`call_next(name, caller, params)`: si `caller` no tiene entrada en esa cadena, la
-llamada se rechaza con `PermissionDenied`. **No hay fallback automático en caso
-de error**: si el override falla, la llamada falla. Caer a la base convertiría
-una app rota en una API silenciosamente distinta.
+An app that overrides `files.list` can call the implementation below it
+with `data::call` (the explicit `super`). The registry exposes
+`call_next(name, caller, params)`: if `caller` has no entry in that chain, the
+call is rejected with `PermissionDenied`. **There is no automatic fallback on
+error**: if the override fails, the call fails. Falling back to the base would turn
+a broken app into a silently different API.
 
 ## `POST /api/method/run_doc_method`
 
-Un método de controlador en Frappe se invoca sobre un documento
-(`doc.run_method("recalculate")`). Ferris no tiene una clase controlador: el
-equivalente es cargar un documento con los permisos del llamante y despachar un
-método registrado con `doc`/`doctype`/`name`/`args` como `params`.
+A controller method in Frappe is invoked on a document
+(`doc.run_method("recalculate")`). Ferris has no controller class: the
+equivalent is loading a document with the caller's permissions and dispatching a
+registered method with `doc`/`doctype`/`name`/`args` as `params`.
 
 ```bash
 curl -s -b cookies.txt -X POST http://localhost:8000/api/method/run_doc_method \
@@ -76,28 +76,28 @@ curl -s -b cookies.txt -X POST http://localhost:8000/api/method/run_doc_method \
        "args":{"round":2}}'
 ```
 
-| Campo | Obligatorio | Notas |
+| Field | Required | Notes |
 |---|---|---|
-| `doctype` | sí | DocType del documento |
-| `name` | sí | Clave primaria del documento |
-| `method` | sí | Nombre corto (`recalculate`) o nombre registrado completo (`Invoice.recalculate`) |
-| `args` | no | Se entrega tal cual; ausente equivale a `null` |
+| `doctype` | yes | Document DocType |
+| `name` | yes | Document primary key |
+| `method` | yes | Short name (`recalculate`) or full registered name (`Invoice.recalculate`) |
+| `args` | no | Delivered as is; absent is equivalent to `null` |
 
-La resolución intenta primero `"{doctype}.{method}"` y, si no existe, el nombre
-exacto; así conviven un método por DocType y uno compartido (`files.list`). El
-documento se lee con `DocStore::get`, así que la misma política que
-`GET /api/resource` decide: un documento inexistente es `404`, uno que el
-llamante no puede leer es `403` y un método no registrado es `404` (antes de
-ejecutar nada). El handler recibe:
+Resolution tries `"{doctype}.{method}"` first and, if it does not exist, the exact
+name; that is how a per-DocType method and a shared one (`files.list`) coexist. The
+document is read with `DocStore::get`, so the same policy as
+`GET /api/resource` decides: a nonexistent document is `404`, one the
+caller cannot read is `403` and an unregistered method is `404` (before
+running anything). The handler receives:
 
 ```json
 { "doc": { "name": "INV-00001", "...": "..." },
   "doctype": "Invoice", "name": "INV-00001", "args": { "round": 2 } }
 ```
 
-La respuesta es el valor JSON que devuelve el método, sin envoltorio. Un método
-de documento para una app WASM/Rust o un `Server Script` API se registra igual
-que cualquier otro; no hay controladores Python.
+The response is the JSON value the method returns, with no wrapper. A document
+method for a WASM/Rust app or an API `Server Script` is registered the same
+way as any other; there are no Python controllers.
 
 ## JSON-RPC 2.0
 
@@ -111,24 +111,24 @@ curl -s -b cookies.txt -X POST http://localhost:8000/api/jsonrpc \
 { "jsonrpc": "2.0", "result": [{ "id": "…", "name": "factura.pdf" }], "id": 1 }
 ```
 
-Forma de la petición (`JsonRpcRequest`):
+Request shape (`JsonRpcRequest`):
 
-| Campo | Obligatorio | Notas |
+| Field | Required | Notes |
 |---|---|---|
-| `method` | sí | Nombre registrado |
-| `params` | no | Se pasa tal cual; ausente equivale a `null` |
-| `id` | no | Se devuelve sin interpretar; puede ser número, string o null |
-| `jsonrpc` | no | Se ignora en la entrada; la respuesta siempre dice `"2.0"` |
+| `method` | yes | Registered name |
+| `params` | no | Passed as is; absent is equivalent to `null` |
+| `id` | no | Returned without interpretation; can be a number, string or null |
+| `jsonrpc` | no | Ignored on input; the response always says `"2.0"` |
 
-Códigos de error:
+Error codes:
 
-| Código | Significado | Origen |
+| Code | Meaning | Origin |
 |---|---|---|
 | `-32601` | Method not found | `DocumentError::NotFound` |
 | `-32602` | Invalid params | `ValidationError` |
-| `-32603` | Internal error | Cualquier otro fallo |
+| `-32603` | Internal error | Any other failure |
 
-El endpoint siempre responde `200`: el fallo va en el objeto `error`.
+The endpoint always responds `200`: the failure goes in the `error` object.
 
 ## Batch
 
@@ -141,9 +141,9 @@ curl -s -b cookies.txt -X POST http://localhost:8000/api/batch \
   ]'
 ```
 
-El cuerpo es un **array** de peticiones y la respuesta es un array con **una
-respuesta por entrada**, en el mismo orden. Un fallo no cancela el resto ni
-cambia el estado HTTP. No es una transacción: cada método corre por separado.
+The body is an **array** of requests and the response is an array with **one
+response per entry**, in the same order. One failure neither cancels the rest nor
+changes the HTTP status. It is not a transaction: each method runs separately.
 
 ## GraphQL
 
@@ -156,25 +156,25 @@ curl -s -b cookies.txt -X POST http://localhost:8000/api/graphql \
   }'
 ```
 
-Ferris implementa un **subconjunto** de GraphQL, no el lenguaje completo:
+Ferris implements a **subset** of GraphQL, not the full language:
 
-- Cada campo raíz es el **nombre de un DocType** (`Task`, `SalesOrder` sin
-  espacios no; el nombre es el del DocType y puede llevar espacios).
-- Argumentos soportados: `name` (devuelve un documento), `limit`, `offset`.
-- Alias de campo y `__typename` funcionan.
-- `__schema` devuelve una introspección mínima: `queryType`, `mutationType:
-  null`, `subscriptionType: null` y la lista de DocTypes con `kind: OBJECT`.
-- `variables` debe ser un objeto JSON; cualquier otra cosa se trata como "sin
+- Each root field is the **name of a DocType** (`Task`; `SalesOrder` without
+  spaces no; the name is the DocType's and may contain spaces).
+- Supported arguments: `name` (returns a single document), `limit`, `offset`.
+- Field aliases and `__typename` work.
+- `__schema` returns a minimal introspection: `queryType`, `mutationType:
+  null`, `subscriptionType: null` and the list of DocTypes with `kind: OBJECT`.
+- `variables` must be a JSON object; anything else is treated as "no
   variables".
-- El campo `operation_name` se acepta pero **no se usa**: una operación por
-  petición.
+- The `operation_name` field is accepted but **not used**: one operation per
+  request.
 
-Lo que **no** hay: mutaciones, suscripciones, fragmentos con `... on`, filtros
-por argumento, directivas ni introspección completa. Para escribir, usa REST.
+What **is not** there: mutations, subscriptions, fragments with `... on`, argument
+filters, directives or full introspection. To write, use REST.
 
-La respuesta es siempre `200`. Si el documento entero no parsea, llega solo
-`errors`; si un campo raíz falla, `data` trae `null` en esa clave y `errors` el
-motivo con su `path`:
+The response is always `200`. If the whole document does not parse, only
+`errors` arrives; if a root field fails, `data` carries `null` under that key and `errors`
+the reason with its `path`:
 
 ```json
 {
@@ -183,24 +183,24 @@ motivo con su `path`:
 }
 ```
 
-Las lecturas pasan por `DocStore`, es decir, por las mismas comprobaciones de
-permiso que el REST.
+Reads go through `DocStore`, that is, through the same permission
+checks as REST.
 
-## Cuándo usar cada uno
+## When to use each one
 
-| Necesidad | Usa |
+| Need | Use |
 |---|---|
-| Leer o escribir un documento | [Recursos](/api/recursos/) (`/api/resource/…`) |
-| Invocar una acción de negocio publicada | `/api/method/{method}` |
-| Invocar un método sobre un documento concreto | `/api/method/run_doc_method` |
-| Escritura parcial de campos | `PATCH /api/resource/{doctype}/{name}` |
-| Varias llamadas y una sola ida y vuelta | `/api/batch` (sin transacción) |
-| Cliente que ya habla JSON-RPC | `/api/jsonrpc` |
-| Traer un documento con una forma concreta | `/api/graphql` para lecturas simples |
-| Agregados o filtros ricos | `POST /api/resource/{doctype}/list` |
+| Read or write a document | [Resources](/api/recursos/) (`/api/resource/…`) |
+| Invoke a published business action | `/api/method/{method}` |
+| Invoke a method on a specific document | `/api/method/run_doc_method` |
+| Partial field write | `PATCH /api/resource/{doctype}/{name}` |
+| Several calls in a single round trip | `/api/batch` (no transaction) |
+| A client that already speaks JSON-RPC | `/api/jsonrpc` |
+| Fetch a document with a specific shape | `/api/graphql` for simple reads |
+| Aggregates or rich filters | `POST /api/resource/{doctype}/list` |
 
-:::caution[Batch no es transaccional]
-`/api/batch` es un bucle sobre `dispatch`. Si la segunda entrada falla, la
-primera ya se aplicó. Para atomicidad real, la app debe exponer **un** método que
-haga el trabajo dentro de una transacción (`data::apply` en el guest).
+:::caution[Batch is not transactional]
+`/api/batch` is a loop over `dispatch`. If the second entry fails, the
+first one was already applied. For real atomicity, the app must expose **one** method that
+does the work inside a transaction (`data::apply` in the guest).
 :::

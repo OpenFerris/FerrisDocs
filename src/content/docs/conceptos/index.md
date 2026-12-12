@@ -1,80 +1,81 @@
 ---
-title: Índice
-description: Los conceptos de Ferris ordenados por la pregunta que responde cada uno.
+title: Index
+description: The concepts of Ferris ordered by the question each one answers.
 ---
 
-Esta sección explica el vocabulario del framework en el orden en que se necesita.
-No es una lista alfabética: cada página asume la anterior.
+This section explains the vocabulary of the framework in the order it is needed.
+It is not an alphabetical list: each page assumes the previous one.
 
-## Modelar datos
+## Modeling data
 
-**[DocTypes](/conceptos/doctypes/)** — la unidad de modelado. Qué declara, cómo se
-compila con `#[doctype]`, cómo se registra en runtime y cómo se relaciona con su
-tabla.
+**[DocTypes](/conceptos/doctypes/)** — the modeling unit. What it declares, how it
+is compiled with `#[doctype]`, how it is registered at runtime and how it relates
+to its table.
 
-**[Campos y fieldtypes](/conceptos/campos-y-fieldtypes/)** — las casi cincuenta
-propiedades de un campo y los 47 fieldtypes canónicos, agrupados por familia.
-Incluye el nombre canónico y qué rechaza el allowlist estricto.
+**[Fields and fieldtypes](/conceptos/campos-y-fieldtypes/)** — the almost fifty
+properties of a field and the 47 canonical fieldtypes, grouped by family. It
+includes the canonical name and what the strict allowlist rejects.
 
-**[Naming](/conceptos/naming/)** — cómo se acuña el `name`, que es la clave
-primaria. Los nueve métodos de Frappe, el `Series` propio de Ferris, las Document
-Naming Rules y el contador transaccional.
+**[Naming](/conceptos/naming/)** — how the `name`, which is the primary key, is
+minted. The nine Frappe methods, Ferris's own `Series`, the Document Naming Rules
+and the transactional counter.
 
-## Ciclo de vida
+## Lifecycle
 
-**[DocStatus](/conceptos/docstatus/)** — `0/1/2`, las transiciones válidas y qué
-significa cada una en la base de datos y en el JSON.
+**[DocStatus](/conceptos/docstatus/)** — `0/1/2`, the valid transitions and what
+each one means in the database and in JSON.
 
-**[Controladores y hooks](/conceptos/controladores/)** — los 20 `HookPoint`, el
-registro global, la prioridad y cómo se reenvía un evento a un plugin WASM.
+**[Controllers and hooks](/conceptos/controladores/)** — the 20 `HookPoint`
+variants, the global registry, priority and how an event is forwarded to a WASM
+plugin.
 
-**[Workflows](/conceptos/workflows/)** — estados y transiciones con roles,
-condiciones y campos obligatorios, por encima del DocStatus.
+**[Workflows](/conceptos/workflows/)** — states and transitions with roles,
+conditions and required fields, on top of DocStatus.
 
-## Acceso
+## Access
 
-**[Permisos](/conceptos/permisos/)** — `PermissionRule`/DocPerm, el motor de
-políticas con deny-wins, `if_owner`, `permlevel`, `Custom DocPerm` y `ReadScope`.
+**[Permissions](/conceptos/permisos/)** — `PermissionRule`/DocPerm, the policy
+engine with deny-wins, `if_owner`, `permlevel`, `Custom DocPerm` and `ReadScope`.
 
-## Extensiones sin recompilar
+## Extensions without recompiling
 
-**[Campos virtuales](/conceptos/campos-virtuales/)** — un campo que no se persiste y
-se calcula al leer.
+**[Virtual fields](/conceptos/campos-virtuales/)** — a field that is not persisted
+and is computed on read.
 
-**[DocTypes virtuales](/conceptos/doctypes-virtuales/)** — un DocType entero cuyas
-filas viven fuera de las tablas de documentos.
+**[Virtual DocTypes](/conceptos/doctypes-virtuales/)** — an entire DocType whose
+rows live outside the document tables.
 
-**[Actions, Links y Customize](/conceptos/actions-links-customize/)** — acciones de
-documento, colección, fila y globales, panel de Connections, Custom Fields,
-Property Setters y la postura del proyecto sobre scripts.
+**[Actions, Links and Customize](/conceptos/actions-links-customize/)** — document,
+collection, row and global actions, the Connections panel, Custom Fields,
+Property Setters and the project's stance on scripts.
 
-## Qué página abrir según la pregunta
+## Which page to open depending on the question
 
-| Si te preguntas… | Abre |
+| If you are asking yourself… | Open |
 |---|---|
-| ¿Dónde declaro un campo? | [DocTypes](/conceptos/doctypes/) |
-| ¿Qué tipos de campo existen? | [Campos y fieldtypes](/conceptos/campos-y-fieldtypes/) |
-| ¿Por qué mi documento se llama `TASK-0042`? | [Naming](/conceptos/naming/) |
-| ¿Por qué no puedo editar un documento enviado? | [DocStatus](/conceptos/docstatus/) |
-| ¿Dónde meto la lógica de negocio? | [Controladores](/conceptos/controladores/) |
-| ¿Cómo añado un estado de aprobación? | [Workflows](/conceptos/workflows/) |
-| ¿Por qué un rol no ve un documento? | [Permisos](/conceptos/permisos/) |
-| ¿Cómo añado un campo sin recompilar? | [Actions, Links y Customize](/conceptos/actions-links-customize/) |
+| Where do I declare a field? | [DocTypes](/conceptos/doctypes/) |
+| What field types exist? | [Fields and fieldtypes](/conceptos/campos-y-fieldtypes/) |
+| Why is my document called `TASK-0042`? | [Naming](/conceptos/naming/) |
+| Why can't I edit a submitted document? | [DocStatus](/conceptos/docstatus/) |
+| Where do I put business logic? | [Controllers](/conceptos/controladores/) |
+| How do I add an approval state? | [Workflows](/conceptos/workflows/) |
+| Why can't a role see a document? | [Permissions](/conceptos/permisos/) |
+| How do I add a field without recompiling? | [Actions, Links and Customize](/conceptos/actions-links-customize/) |
 
-## Por dónde seguir
+## Where to go next
 
-Si acabas de llegar, el recorrido natural es:
+If you have just arrived, the natural path is:
 
 ```text
 DocTypes → Campos y fieldtypes → Naming → DocStatus → Controladores → Permisos
 ```
 
-Si lo que quieres es entender una escritura completa, salta a
-[ciclo de vida](/arquitectura/ciclo-de-vida/) y
-[el viaje de una petición HTTP](/arquitectura/peticion-http/).
+If what you want is to understand a complete write, jump to
+[lifecycle](/arquitectura/ciclo-de-vida/) and
+[the journey of an HTTP request](/arquitectura/peticion-http/).
 
-:::tip[La regla que evita casi todos los errores]
-Si una pantalla necesita un dato que no está en la metadata, el arreglo es extender
-la metadata —un campo, un flag, una entrada del contrato—, no escribir el dato en
-la vista. Todo lo demás se deriva.
+:::tip[The rule that avoids almost every mistake]
+If a screen needs a piece of data that is not in the metadata, the fix is to
+extend the metadata —a field, a flag, an entry in the contract—, not to write the
+data in the view. Everything else is derived.
 :::

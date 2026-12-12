@@ -1,13 +1,12 @@
 ---
 title: DocStatus
-description: Los tres estados de un documento, sus transiciones legales y cómo se guardan en la base de datos y en el JSON.
+description: The three states of a document, their legal transitions and how they are stored in the database and in JSON.
 ---
 
-`docstatus` expresa en qué punto del ciclo de vida está un documento. Es la
-representación de Ferris del mismo concepto de Frappe, con los mismos valores
-numéricos.
+`docstatus` expresses where a document is in its lifecycle. It is Ferris's
+representation of the same Frappe concept, with the same numeric values.
 
-## Los tres estados
+## The three states
 
 ```rust
 pub enum DocStatus {
@@ -17,15 +16,15 @@ pub enum DocStatus {
 }
 ```
 
-`ferris_core::hooks::DocStatus` se serializa en minúsculas (`"draft"`,
-`"submitted"`, `"cancelled"`) y expone `as_i64()` / `from_i64()`.
+`ferris_core::hooks::DocStatus` serializes in lowercase (`"draft"`,
+`"submitted"`, `"cancelled"`) and exposes `as_i64()` / `from_i64()`.
 
-`from_i64` devuelve `Option<Self>`: un valor distinto de 0, 1 o 2 es `None`, no se
-mapea al estado más parecido. Un `docstatus` corrupto debe notarse.
+`from_i64` returns `Option<Self>`: a value other than 0, 1 or 2 is `None`, it is
+not mapped to the closest state. A corrupted `docstatus` must be noticed.
 
-## Transiciones válidas
+## Valid transitions
 
-`can_transition_to` define exactamente tres aristas:
+`can_transition_to` defines exactly three edges:
 
 ```text
 Draft ──submit──▶ Submitted ──cancel──▶ Cancelled
@@ -33,7 +32,7 @@ Draft ──submit──▶ Submitted ──cancel──▶ Cancelled
   └──────────────amend─────────────────────┘
 ```
 
-En código:
+In code:
 
 ```rust
 matches!(
@@ -42,26 +41,26 @@ matches!(
 )
 ```
 
-No hay `Draft → Cancelled`, ni `Submitted → Draft` directo, ni
-`Cancelled → Submitted`. Cualquier otra combinación es
+There is no `Draft → Cancelled`, no direct `Submitted → Draft`, and no
+`Cancelled → Submitted`. Any other combination is
 `ValidationError::Invalid("invalid transition …")`.
 
-## Qué significa "enviado"
+## What "submitted" means
 
-Un DocType solo tiene ciclo de vida si declara `is_submittable`. En uno que no lo
-declare, la columna `docstatus` existe igualmente, pero las transiciones no forman
-parte del modelo de negocio y los permisos
-`Submit`/`Cancel` no se conceden (la traducción de `DocPerm` los elimina cuando el
-DocType no es submittable). El motor no comprueba el flag por sí mismo: quien lo
-hace cumplir es la concesión de permisos, y `System Manager` se la salta.
+A DocType only has a lifecycle if it declares `is_submittable`. In one that does
+not, the `docstatus` column exists anyway, but the transitions are not part of the
+business model and the `Submit`/`Cancel` permissions are not granted (the
+`DocPerm` translation removes them when the DocType is not submittable). The
+engine does not check the flag on its own: the permission grant is what enforces
+it, and `System Manager` bypasses that.
 
-Un documento enviado es la verdad registrada de una transacción: no se puede
-borrar, y solo se puede editar en los campos marcados `allow_on_submit`. Uno
-cancelado está bloqueado por completo.
+A submitted document is the recorded truth of a transaction: it cannot be
+deleted, and it can only be edited in fields marked `allow_on_submit`. A
+cancelled one is blocked entirely.
 
-## Submit y cancel
+## Submit and cancel
 
-`DocumentEngine::set_docstatus` es una transacción única:
+`DocumentEngine::set_docstatus` is a single transaction:
 
 ```text
 read row
@@ -74,19 +73,19 @@ read row
   → hook OnSubmit | OnCancel | AfterSave
 ```
 
-Detalles que importan:
+Details that matter:
 
-- El permiso se comprueba **después** de la transición y del workflow, así que un
-  workflow que no permite la acción gana sobre un rol que sí la permitiría.
-- El `modified` se sella igual que en cualquier otro save, así que una transición
-  no deja la marca obsoleta.
-- La lectura y la escritura ocurren en la **misma** transacción, así que una
-  escritura concurrente no se pierde entre ambas.
-- La versión se registra dentro de la misma transacción, con el mismo `WriteSink`.
+- The permission is checked **after** the transition and the workflow, so a
+  workflow that does not allow the action wins over a role that would allow it.
+- `modified` is stamped just like in any other save, so a transition does not
+  leave the mark stale.
+- The read and the write happen in the **same** transaction, so a concurrent
+  write is not lost between them.
+- The version is recorded inside the same transaction, with the same `WriteSink`.
 
 ## Amend
 
-Amend no es una transición in-place: es una **copia** que nace como draft.
+Amend is not an in-place transition: it is a **copy** that is born as a draft.
 
 ```text
 get_for(source, Permission::Amend)
@@ -98,16 +97,16 @@ get_for(source, Permission::Amend)
   → create(...)   // vuelve a pasar por naming, validación y hooks
 ```
 
-Consecuencias:
+Consequences:
 
-- El dueño de la copia es quien hace el amend, no el dueño original.
-- La cadena queda legible: `INV-0001 → INV-0001-1 → INV-0001-1-1`.
-- Un número de amend borrado **no** se reutiliza.
-- Hace falta `Permission::Amend` sobre el documento origen, no solo `Read`.
+- The owner of the copy is whoever performs the amend, not the original owner.
+- The chain stays readable: `INV-0001 → INV-0001-1 → INV-0001-1-1`.
+- A deleted amend number is **not** reused.
+- `Permission::Amend` is required on the source document, not just `Read`.
 
-## Bloqueo post-submit
+## Post-submit lock {#bloqueo-post-submit}
 
-`guard_update_after_submit` se ejecuta en cada update, antes de autorizar:
+`guard_update_after_submit` runs on every update, before authorizing:
 
 ```text
 cancelled  → cualquier campo no interno modificado = 400
@@ -115,80 +114,82 @@ submitted  → solo campos con allow_on_submit = true pueden cambiar
 draft      → sin restricciones
 ```
 
-Los campos que el motor sella (`owner`, `creation`, `modified`, `modified_by`,
-`name`, `docstatus`) nunca cuentan como "cambio del usuario", así que un save que
-solo actualiza `modified` no dispara el bloqueo.
+The fields the engine stamps (`owner`, `creation`, `modified`, `modified_by`,
+`name`, `docstatus`) never count as a "user change", so a save that only updates
+`modified` does not trigger the lock.
 
-Si no hay metadata disponible, no se puede demostrar que un campo sea
-`allow_on_submit`, y el resultado conservador es **rechazar** todo cambio en un
-documento post-submit.
+If no metadata is available, it cannot be proven that a field is
+`allow_on_submit`, and the conservative result is to **reject** every change on a
+post-submit document.
 
-## `docstatus` no es un campo del payload
+## `docstatus` is not a payload field
 
-En un insert, el body solo puede traer `docstatus` si vale `0` o `"draft"`. Cualquier
-otro valor es:
+On insert, the body can only carry `docstatus` if it is `0` or `"draft"`. Any
+other value is:
 
 ```text
 400 `docstatus` transitions are a workflow action, not a payload field (got …)
 ```
 
-La razón es de seguridad: aceptar `"submitted"` en el body crearía una fila ya
-enviada sin pasar por ninguna comprobación de permiso ni por `can_transition_to`.
+The reason is security: accepting `"submitted"` in the body would create an
+already submitted row without going through any permission check or
+`can_transition_to`.
 
-En un update, el `docstatus` del body se compara con el almacenado y se rechaza si
-difiere. Enviar el mismo valor es el no-op que es.
+On update, the body's `docstatus` is compared with the stored one and rejected if
+it differs. Sending the same value is the no-op it is.
 
-## Representación en disco y en JSON
+## Representation on disk and in JSON
 
-Hay dos representaciones del mismo valor:
+There are two representations of the same value:
 
-| Sitio | Forma |
+| Place | Form |
 |---|---|
-| Columna `docstatus` | `SMALLINT` (`0`, `1`, `2`), `NOT NULL DEFAULT 0` |
-| Documento en JSON (API, hooks y plugins) | Palabra: `"draft"`, `"submitted"`, `"cancelled"` |
+| `docstatus` column | `SMALLINT` (`0`, `1`, `2`), `NOT NULL DEFAULT 0` |
+| Document in JSON (API, hooks and plugins) | Word: `"draft"`, `"submitted"`, `"cancelled"` |
 
 ```sql
 -- en disco
 SELECT name, docstatus FROM tabInvoice WHERE docstatus = 1;
 ```
 
-Las dos salen del mismo valor: el documento reconstruido desde columnas expone la
-palabra al exterior. Filtrar por la columna es lo correcto para listas y
-recuentos: tiene índice (`idx_docstatus`).
+Both come from the same value: the document reconstructed from columns exposes
+the word to the outside. Filtering by the column is the right thing for lists and
+counts: it has an index (`idx_docstatus`).
 
-## Permisos por acción
+## Permissions per action
 
-Las tres acciones del ciclo tienen permiso propio en `DocPerm`, y ninguna se
-implica de otra:
+The three lifecycle actions have their own permission in `DocPerm`, and none is
+implied by another:
 
-| Acción | Permiso | Nota |
+| Action | Permission | Note |
 |---|---|---|
-| Enviar | `submit` | Solo si el DocType es submittable. |
-| Cancelar | `cancel` | Solo si el DocType es submittable. |
-| Enmendar | `amend` | Se comprueba sobre el documento **origen**. |
+| Submit | `submit` | Only if the DocType is submittable. |
+| Cancel | `cancel` | Only if the DocType is submittable. |
+| Amend | `amend` | Checked on the **source** document. |
 
-`Permission::Manage` en una regla `DocPerm` significa `read && write && delete`
-(en la fila), no "todos los derechos". En una política instalada, en cambio,
-`Manage` se expande a todas las acciones. La diferencia está fijada por test,
-porque confundirlas convertiría una regla de tres derechos en una de trece.
+`Permission::Manage` in a `DocPerm` row means `read && write && delete` (in the
+row), not "all rights". In an installed policy, by contrast, `Manage` expands to
+every action. The difference is fixed by a test, because confusing them would turn
+a three-right rule into a thirteen-right one.
 
-El atajo de owner concede `Read`, `Write` y `Amend` sobre el propio documento,
-pero **nunca** `Submit`, `Cancel`, `Delete`, `Import` ni `Export`.
+The owner shortcut grants `Read`, `Write` and `Amend` on one's own document, but
+**never** `Submit`, `Cancel`, `Delete`, `Import` or `Export`.
 
-## Errores típicos
+## Typical errors
 
-| Situación | Error |
+| Situation | Error |
 |---|---|
 | `Draft → Cancelled` | `ValidationError::Invalid("invalid transition …")` |
-| Borrar un enviado | `"Submitted Record cannot be deleted. You must Cancel it first."` |
-| Editar un campo bloqueado | `"`x` cannot be changed on a submitted document (allow_on_submit = false)"` |
-| Editar un cancelado | `"`x` cannot be changed on a cancelled document"` |
-| Enviar sin permiso o fuera del workflow | `AuthzError::PermissionDenied`, `WorkflowError::InvalidTransition` o `ConditionNotMet` |
+| Deleting a submitted document | `"Submitted Record cannot be deleted. You must Cancel it first."` |
+| Editing a locked field | `"`x` cannot be changed on a submitted document (allow_on_submit = false)"` |
+| Editing a cancelled document | `"`x` cannot be changed on a cancelled document"` |
+| Submitting without permission or outside the workflow | `AuthzError::PermissionDenied`, `WorkflowError::InvalidTransition` or `ConditionNotMet` |
 
-## Interacción con workflows
+## Interaction with workflows
 
-Si el DocType tiene un workflow registrado, `set_docstatus` no basta: el workflow
-decide si la acción es legal para los roles del llamante y el estado resultante
-debe declarar exactamente el `doc_status` pedido. Si el workflow dice que la
-transición aterriza en draft, no se puede usar para llegar a submitted. Detalle en
-[Workflows](/conceptos/workflows/).
+If the DocType has a `Workflow`, `set_docstatus` is not enough: the
+workflow decides whether the action is legal for the caller's roles and the
+current state must advertise the matching capability (`submit`, `cancel` or
+`amend`). The resulting state must declare exactly the requested `doc_status`.
+If the workflow says the transition lands in draft, it cannot be used to reach
+submitted. Detail in [Workflows](/conceptos/workflows).

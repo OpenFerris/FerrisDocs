@@ -1,23 +1,23 @@
 ---
 title: OpenAPI
-description: Qué describe /api/openapi.json, qué queda fuera y cómo consumirlo sin engaños.
+description: What /api/openapi.json describes, what is left out and how to consume it without being misled.
 ---
 
 ```bash
-# La ruta está bajo `require_auth`: usa la cookie de sesión o un API token.
+# The route is under `require_auth`: use the session cookie or an API token.
 curl -s -b cookies.txt http://localhost:8000/api/openapi.json | jq
 ```
 
-No es un endpoint público: sin sesión o token válido devuelve 401. El documento
-se genera en cada petición a partir de la versión del paquete y de la
-lista de métodos registrados. Es OpenAPI **3.0.3**.
+It is not a public endpoint: without a session or a valid token it returns 401. The document
+is generated on every request from the package version and the
+list of registered methods. It is OpenAPI **3.0.3**.
 
 ```json
 {
   "openapi": "3.0.3",
   "info": {
     "title": "Ferris API",
-    "version": "0.4.0",
+    "version": "0.4.5",
     "description": "Ferris REST, JSON-RPC and batch API."
   },
   "x-ferris-methods": ["files.list"],
@@ -26,68 +26,68 @@ lista de métodos registrados. Es OpenAPI **3.0.3**.
 }
 ```
 
-## Qué cubre
+## What it covers
 
-`paths` contiene:
+`paths` contains:
 
-| Ruta | Operaciones |
+| Route | Operations |
 |---|---|
-| `/api/resource/{doctype}` | `get` (lista), `post` (crear) |
+| `/api/resource/{doctype}` | `get` (list), `post` (create) |
 | `/api/resource/{doctype}/{name}` | `get`, `put`, `patch`, `delete` |
 | `/api/method/{method}` | `post` |
 | `/api/method/run_doc_method` | `post` |
-| `/api/method/<nombre>` | Un `post` concreto por cada método registrado |
+| `/api/method/<nombre>` | One specific `post` per registered method |
 | `/api/jsonrpc` | `post` |
 | `/api/batch` | `post` |
 | `/api/graphql` | `post` |
 | `/api/openapi.json` | `get` |
 
-`components.schemas` define:
+`components.schemas` defines:
 
-| Esquema | Contenido |
+| Schema | Content |
 |---|---|
-| `Document` | `type: object`, `additionalProperties: true` — cualquier documento |
+| `Document` | `type: object`, `additionalProperties: true` — any document |
 | `ListResponse` | `data`, `total`, `limit`, `offset` |
 | `Error` | `error`, `message` |
-| `JsonRpcRequest` | `jsonrpc`, `method` (requerido), `params`, `id` |
+| `JsonRpcRequest` | `jsonrpc`, `method` (required), `params`, `id` |
 | `JsonRpcResponse` | `jsonrpc`, `result`, `error`, `id` |
-| `GraphQlRequest` | `query` (requerido), `variables`, `operationName` |
+| `GraphQlRequest` | `query` (required), `variables`, `operationName` |
 | `GraphQlResponse` | `data`, `errors` |
 
-`x-ferris-methods` es la extensión de vendor con los nombres ordenados que acepta
-`/api/method/{method}` en **este** proceso. Es lo único que te dice qué hay
-montado de verdad.
+`x-ferris-methods` is the vendor extension with the ordered names accepted by
+`/api/method/{method}` in **this** process. It is the only thing that tells you what is
+actually mounted.
 
-## Qué NO cubre
+## What it does NOT cover
 
-Es genérico por necesidad: los DocTypes son dinámicos. Fuera del
-documento quedan:
+It is generic out of necessity: DocTypes are dynamic. Left out of the
+document are:
 
-- **Todas las rutas de autenticación**: `/api/auth/login`, `/session`,
+- **All the authentication routes**: `/api/auth/login`, `/session`,
   `/logout`, `/mfa/*`, `/api/oauth/*`.
-- **`POST /api/resource/{doctype}/list`**, la lista real del Desk: el spec solo
-  declara el `GET` genérico. Si integras contra el spec, no verás los filtros
-  estructurales ni `only_liked`.
-- Ciclo de vida (`submit`, `cancel`, `amend`, `rename`), `neighbors` y los
+- **`POST /api/resource/{doctype}/list`**, the Desk's real list: the spec only
+  declares the generic `GET`. If you integrate against the spec, you will not see the structural
+  filters or `only_liked`.
+- Lifecycle (`submit`, `cancel`, `amend`, `rename`), `neighbors` and the
   Singles (`/api/single/{doctype}`).
-- Metadatos (`/api/doctype/*`), permisos (`/api/authz/*`), personalización,
-  engagement, actividad, desired-state, notificaciones, dashboards, widgets,
-  impresión e informes.
-- **Esquemas de seguridad**: no hay `components.securitySchemes` ni requisitos
-  `security`. La cookie `ferris_session` y la cabecera `X-CSRF-Token` no se
-  describen.
-- **Campos de cada DocType**: un `Document` es un objeto abierto. Los campos
-  concretos salen de `GET /api/doctype/meta/{doctype}`.
+- Metadata (`/api/doctype/*`), permissions (`/api/authz/*`), customization,
+  engagement, activity, desired-state, notifications, dashboards, widgets,
+  print and reports.
+- **Security schemes**: there is no `components.securitySchemes` nor `security`
+  requirements. The `ferris_session` cookie and the `X-CSRF-Token` header are not
+  described.
+- **Fields of each DocType**: a `Document` is an open object. The specific
+  fields come from `GET /api/doctype/meta/{doctype}`.
 
-:::caution[Una discrepancia conocida]
-El esquema `GraphQlRequest` documenta `operationName`, pero el handler
-deserializa `operation_name` (y lo ignora). Si generas un cliente desde el spec,
-envía `operation_name` o simplemente omítelo.
+:::caution[A known discrepancy]
+The `GraphQlRequest` schema documents `operationName`, but the handler
+deserializes `operation_name` (and ignores it). If you generate a client from the spec,
+send `operation_name` or simply omit it.
 :::
 
-## Cómo consumirlo
+## How to consume it
 
-### Generar un cliente
+### Generating a client
 
 ```bash
 curl -s http://localhost:8000/api/openapi.json > openapi.json
@@ -95,31 +95,31 @@ npx @openapitools/openapi-generator-cli generate \
   -i openapi.json -g rust -o client/
 ```
 
-Como los recursos son genéricos, el cliente que salga tendrá métodos con
-`doctype` y `name` como parámetros. Para tipar por DocType, genera un cliente por
-DocType a partir de la metadata o escribe un wrapper.
+Since the resources are generic, the resulting client will have methods with
+`doctype` and `name` as parameters. To type per DocType, generate one client per
+DocType from the metadata or write a wrapper.
 
-### Validar contra un servidor
+### Validating against a server
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' \
   http://localhost:8000/api/resource/Task
 ```
 
-El spec no incluye `servers`; añade la base URL tú (`http://localhost:8000`, o
-la de `[server] external_url` en producción).
+The spec does not include `servers`; add the base URL yourself (`http://localhost:8000`, or
+the one from `[server] external_url` in production).
 
-### Descubrir métodos
+### Discovering methods
 
 ```bash
 curl -s http://localhost:8000/api/openapi.json \
   | jq -r '.["x-ferris-methods"][]'
 ```
 
-## Introspección de GraphQL
+## GraphQL introspection
 
-No hay un endpoint de introspección estándar. El subconjunto que Ferris
-implementa responde a `__schema` dentro de una consulta normal:
+There is no standard introspection endpoint. The subset that Ferris
+implements answers `__schema` inside a normal query:
 
 ```bash
 curl -s -b cookies.txt -X POST http://localhost:8000/api/graphql \
@@ -127,13 +127,13 @@ curl -s -b cookies.txt -X POST http://localhost:8000/api/graphql \
   -d '{"query":"{ __schema { queryType { name } types { name kind } } }"}'
 ```
 
-Devuelve `queryType.name = "Query"`, `mutationType: null`,
-`subscriptionType: null` y la lista de DocTypes con `kind: "OBJECT"`. No incluye
-campos, argumentos, tipos de entrada ni directivas. Para el modelo real de un
-DocType, usa `/api/doctype/meta/{doctype}`.
+It returns `queryType.name = "Query"`, `mutationType: null`,
+`subscriptionType: null` and the list of DocTypes with `kind: "OBJECT"`. It does not include
+fields, arguments, input types or directives. For the real model of a
+DocType, use `/api/doctype/meta/{doctype}`.
 
-:::tip[El spec es el contrato mínimo, no la documentación completa]
-Úsalo para saber si un endpoint existe y con qué forma básica, y esta sección de
-[API HTTP](/api/) para lo que el spec calla: sesión, CSRF, filtros y rutas de
-metadatos.
+:::tip[The spec is the minimal contract, not the full documentation]
+Use it to know whether an endpoint exists and with what basic shape, and this section of
+[HTTP API](/api/) for what the spec does not say: session, CSRF, filters and
+metadata routes.
 :::

@@ -1,32 +1,31 @@
 ---
-title: Inicio rápido
-description: Crea un bench con ferris new, arranca la app con ferris dev, publica el paquete y sirve un sitio con ferris serve --site.
+title: Quick start
+description: Create a bench with ferris new, start the app with ferris dev, publish the package and serve a site with ferris serve --site.
 ---
 
-Esta página recorre el camino mínimo: un bench nuevo, su app, la migración, el
-primer login y un sitio que sirve esa app. Todos los comandos se ejecutan dentro
-del servicio `ferris` de `compose.yaml`, que monta el repositorio en
-`/workspace`. Si aún no tienes la imagen, empieza por
-[instalación](/getting-started/instalacion/).
+This page walks the minimal path: a new bench, its app, the migration, the first
+login and a site that serves that app. All commands run inside the `ferris`
+service of `compose.yaml`, which mounts the repository at `/workspace`. If you do
+not have the image yet, start with [installation](/getting-started/instalacion/).
 
-## 1. Compila el producto una vez
+## 1. Build the product once
 
 ```bash
 docker compose run --rm ferris make PROFILE=release build
 ```
 
-`make build` compila el Desk SPA, el binario `ferris` y `ferris-appd` (el worker
-de las apps aisladas en proceso). Los artefactos quedan bajo el `target/` del
-checkout (el Makefile imprime las rutas exactas), visibles también en el host.
-La CLI no se instala dentro de cada app: se invoca por ruta absoluta desde el
-directorio del bench. La primera compilación tarda varios minutos y usa el
-toolchain **1.100.0** de la imagen.
+`make build` compiles the Desk SPA, the `ferris` binary and `ferris-appd` (the
+worker for apps isolated in their own process). The artifacts are left under the
+checkout's `target/` (the Makefile prints the exact paths), also visible on the
+host. The CLI is not installed inside each app: it is invoked by absolute path
+from the bench directory. The first build takes several minutes and uses the
+image's **1.100.0** toolchain.
 
-## 2. Inicializa el bench y crea la app
+## 2. Initialize the bench and create the app
 
-El directorio de trabajo **es** el bench. Primero `ferris init` crea la
-estructura en una carpeta existente (configuración, `apps/`, `sites/`), y
-después `ferris new` añade la app bajo `apps/`:
+The working directory **is** the bench. First `ferris init` creates the structure
+in an existing folder (configuration, `apps/`, `sites/`), and then `ferris new`
+adds the app under `apps/`:
 
 ```bash
 mkdir -p bench
@@ -38,24 +37,25 @@ docker compose run --rm --workdir /workspace/bench \
 
 ```text
 bench/
-├── config/ferris.toml     # una sola configuración para apps y sitios
+├── config/ferris.toml     # a single configuration for apps and sites
 ├── apps/
-│   └── billing/           # el crate WIT/WASM
+│   └── billing/           # the WIT/WASM crate
 └── sites/
     └── common_site_config.json
 ```
 
-`ferris init` no borra nada y se niega a ejecutarse si ya hay un bench. `ferris
-new` es atómico: si un paso falla, borra lo que había creado. Rechaza nombres
-que no empiecen por letra ASCII o que contengan algo distinto de letras,
-dígitos, `-` y `_`, y falla si el destino ya existe. Si necesitas una app
-autocontenida fuera de un bench (`./billing/` con su propia configuración), usa
-`ferris new billing --standalone`; lo explica [ferris new](/cli/new/).
+`ferris init` deletes nothing and refuses to run if a bench already exists.
+`ferris new` is atomic: if a step fails, it deletes what it had created. It
+rejects names that do not start with an ASCII letter or that contain anything
+other than letters, digits, `-` and `_`, and it fails if the destination already
+exists. If you need a self-contained app outside a bench (`./billing/` with its
+own configuration), use `ferris new billing --standalone`; it is explained in
+[ferris new](/cli/new/).
 
-Los comandos disponibles dependen de dónde estés: la raíz del bench, un sitio o
-una app. [ferris init y contexto](/cli/init-y-contexto/) lo resume en una tabla.
+The available commands depend on where you are: the bench root, a site or an
+app. [ferris init and context](/cli/init-y-contexto/) sums it up in a table.
 
-## 3. Revisa `config/ferris.toml`
+## 3. Review `config/ferris.toml`
 
 ```toml
 [database]
@@ -69,7 +69,7 @@ port = 8000
 roles = ["api", "web", "realtime"]
 
 [apps]
-wasm_dir = "apps"        # el catálogo global
+wasm_dir = "apps"        # the global catalogue
 enabled = []
 
 [i18n]
@@ -77,51 +77,52 @@ default_locale = "en"
 supported = ["en", "es"]
 ```
 
-`wasm_dir = "apps"` es lo que hace del bench un catálogo: `ferris build` publica
-el paquete en `apps/<app>/` y `ferris site install-app` lo copia a un sitio. Para
-PostgreSQL, cambia el bloque y arranca el servicio `postgres`; `host = "postgres"`
-funciona porque ambos contenedores comparten la red de Compose.
+`wasm_dir = "apps"` is what turns the bench into a catalogue: `ferris build`
+publishes the package into `apps/<app>/` and `ferris site install-app` copies it
+to a site. For PostgreSQL, change the block and start the `postgres` service;
+`host = "postgres"` works because both containers share the Compose network.
 
-## 4. Migra
+## 4. Migrate
 
 ```bash
 docker compose run --rm --workdir /workspace/bench \
   ferris /workspace/target/release/ferris migrate
 ```
 
-Aplica las migraciones del framework contra `ferris.db` y las customizaciones
-que cada app habilitada exporta en su mundo. Para verlo antes de aplicarlo:
+It applies the framework migrations against `ferris.db` and the customizations
+that each enabled app exports in its world. To see it before applying it:
 
 ```bash
 docker compose run --rm --workdir /workspace/bench \
   ferris /workspace/target/release/ferris migrate --dry-run
 ```
 
-## 5. Arranca en desarrollo
+## 5. Start in development
 
-Desde la raíz del bench, con `--app`:
+From the bench root, with `--app`:
 
 ```bash
 docker compose run --rm --service-ports --workdir /workspace/bench \
   ferris /workspace/target/release/ferris dev --app billing
 ```
 
-Con una sola app bajo `apps/` el flag es opcional; con varias es obligatorio (o
-entras en `apps/<app>/` y ejecutas `ferris dev` allí). El comando compila a
-`wasm32-wasip3`, sirve API, Desk SPA y realtime en el puerto 8000 y recarga la
-app al cambiar sus fuentes. `--service-ports` publica `8000` y `4321` en el host.
+With a single app under `apps/` the flag is optional; with several it is
+mandatory (or you enter `apps/<app>/` and run `ferris dev` there). The command
+compiles to `wasm32-wasip3`, serves the API, the Desk SPA and realtime on port
+8000 and reloads the app when its sources change. `--service-ports` publishes
+`8000` and `4321` on the host.
 
-Si `ferris-desk-web/dist` no existe, `ferris dev` construye el bundle con Bun
-(`bun install --frozen-lockfile` y `bun run build`); si Bun no está disponible,
-falla con un mensaje que dice cómo generarlo. En desarrollo el `index.html` y
-los assets del Desk se sirven sin caché.
+If `ferris-desk-web/dist` does not exist, `ferris dev` builds the bundle with Bun
+(`bun install --frozen-lockfile` and `bun run build`); if Bun is not available,
+it fails with a message that says how to generate it. In development the Desk's
+`index.html` and assets are served without cache.
 
-La primera ejecución necesita red si faltan dependencias en la caché de Cargo.
-`Ctrl+C` detiene el servidor.
+The first run needs network access if dependencies are missing from the Cargo
+cache. `Ctrl+C` stops the server.
 
-## 6. Inicia sesión
+## 6. Log in
 
-`ferris dev` crea, si la tabla de usuarios está vacía, la cuenta:
+`ferris dev` creates, if the users table is empty, the account:
 
 ```text
 email:    admin@local
@@ -129,38 +130,38 @@ password: ferrisAdmin123
 rol:      System Manager
 ```
 
-La siembra es idempotente y **es una credencial de desarrollo**: cámbiala en
-cuanto salgas del entorno local. Abre:
+The seed is idempotent and **it is a development credential**: change it as soon
+as you leave the local environment. Open:
 
 - Desk: `http://localhost:8000/desk`
 - Login: `http://localhost:8000/login`
-- Salud: `http://localhost:8000/health`
-- Descriptor de la app: `http://localhost:8000/plugins/billing`
+- Health: `http://localhost:8000/health`
+- App descriptor: `http://localhost:8000/plugins/billing`
 
-El login es un `POST /api/auth/login` que abre una sesión en cookie y devuelve el
-token CSRF en `X-CSRF-Token`. El Desk lo hace por ti; para llamar a la API a
-mano, lee [autenticación](/api/autenticacion/).
+Login is a `POST /api/auth/login` that opens a cookie session and returns the
+CSRF token in `X-CSRF-Token`. The Desk does it for you; to call the API by hand,
+read [authentication](/api/autenticacion/).
 
-## 7. Publica y sirve un sitio
+## 7. Publish and serve a site
 
-El build escribe dos artefactos: el componente plano en
-`apps/billing/plugins/billing.wasm` y el **paquete de catálogo** en
-`apps/billing/billing.wasm` con `plugin.toml`, `world/` y `assets/`.
+The build writes two artifacts: the flat component at
+`apps/billing/plugins/billing.wasm` and the **catalogue package** at
+`apps/billing/billing.wasm` with `plugin.toml`, `world/` and `assets/`.
 
 ```bash
 ferris build --app billing
 ```
 
-Un sitio recibe una **copia** del paquete y fija su versión en
-`site_config.json`; reemplazar el catálogo no cambia lo que sirve un sitio ya
-instalado.
+A site receives a **copy** of the package and fixes its version in
+`site_config.json`; replacing the catalogue does not change what an
+already-installed site serves.
 
 ```bash
 docker compose run --rm --service-ports --workdir /workspace/bench \
   ferris bash
 ```
 
-Dentro del contenedor, en la raíz del bench:
+Inside the container, at the bench root:
 
 ```bash
 export FERRIS=/workspace/target/release/ferris
@@ -171,52 +172,51 @@ $FERRIS site new acme --host acme.localhost --db-type sqlite \
   --admin-email admin@acme.local
 $FERRIS site install-app billing --site acme
 $FERRIS site migrate --site acme
-$FERRIS site info acme               # incluye versions: billing=0.1.0
-$FERRIS serve --site acme            # sin flags de rol: usa [server] roles
+$FERRIS site info acme               # includes versions: billing=0.1.0
+$FERRIS serve --site acme            # without role flags: uses [server] roles
 ```
 
-Entra en `http://acme.localhost:8000/desk` con `admin@acme.local` y la contraseña
-que exportaste. Un `Host` distinto recibe `421 Misdirected Request`.
+Enter `http://acme.localhost:8000/desk` with `admin@acme.local` and the password
+you exported. A different `Host` receives `421 Misdirected Request`.
 
-Para servir todos los sitios habilitados desde un solo puerto y despachar por
-`Host`:
+To serve every enabled site from a single port and dispatch by `Host`:
 
 ```bash
 $FERRIS serve --all-sites --port 8000
 ```
 
-Los límites de ese despachador (TLS delante, HTTP/1.1 y WebSocket) están en
-[ferris serve y run](/cli/serve-y-run/).
+The limits of that dispatcher (TLS in front, HTTP/1.1 and WebSocket) are in
+[ferris serve and run](/cli/serve-y-run/).
 
-## 8. Comprueba la instalación
+## 8. Check the installation
 
-Con el servidor parado o en otra terminal:
+With the server stopped or in another terminal:
 
 ```bash
 docker compose run --rm --workdir /workspace/bench \
   ferris /workspace/target/release/ferris doctor
 ```
 
-`doctor` valida toolchain, layout del bench o de la app, configuración, matriz de
-features, política de recursos WASM, stack del worker, base de datos (incluido el aviso
-de SQLite multi-escritor), Redis, secretos, migraciones, target wasm y, dentro
-de una app, que `wit/ferris.wit` coincide con la versión del host. Un fallo
-crítico devuelve código distinto de cero, así que sirve en CI.
+`doctor` validates the toolchain, the bench or app layout, the configuration, the
+feature matrix, the WASM resource policy, the worker stack, the database
+(including the multi-writer SQLite warning), Redis, secrets, migrations, the wasm
+target and, inside an app, that `wit/ferris.wit` matches the host version. A
+critical failure returns a non-zero code, so it is useful in CI.
 
-## 9. Siguiente paso
+## 9. Next step
 
-El scaffold declara un DocType `Task` con tres campos (`subject`, `status`,
-`due_date`) en `doctypes/Task.json`. Para entenderlo y declarar el tuyo:
+The scaffold declares a `Task` DocType with three fields (`subject`, `status`,
+`due_date`) in `doctypes/Task.json`. To understand it and declare yours:
 
-→ [Tu primer DocType](/getting-started/primer-doctype/)
+→ [Your first DocType](/getting-started/primer-doctype/)
 
-:::tip[Qué mirar si algo falla]
-- `no roles selected` → el fichero no define `[server] roles` y no pasaste
-  ningún flag de rol.
-- `invalid config value for [features]` → tu binario no compila ese subsistema;
-  reconstruye con la feature o apaga el gate.
-- `Project structure` o `WIT version` en rojo → `doctor` exige `apps/` + `sites/`
-  en la raíz del bench, o `src/` + `wit/ferris.wit` dentro de la app.
-- La página no carga en `localhost:8000` → el contenedor no publicó el puerto;
-  repite el arranque con `--service-ports` o `-p 8000:8000`.
+:::tip[What to look at if something fails]
+- `no roles selected` → the file does not define `[server] roles` and you did not
+  pass any role flag.
+- `invalid config value for [features]` → your binary does not compile that
+  subsystem; rebuild with the feature or turn the gate off.
+- `Project structure` or `WIT version` in red → `doctor` requires `apps/` +
+  `sites/` at the bench root, or `src/` + `wit/ferris.wit` inside the app.
+- The page does not load at `localhost:8000` → the container did not publish the
+  port; repeat the start with `--service-ports` or `-p 8000:8000`.
 :::

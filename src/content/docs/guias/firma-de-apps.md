@@ -1,68 +1,70 @@
 ---
-title: Firma y grants de apps
-description: Cómo se firma un paquete, cómo se verifica al instalar y qué grants tiene que aprobar el operador.
+title: Signing and app grants
+description: How a package is signed, how it is verified on install and which grants the operator has to approve.
 ---
 
-Un manifiesto **pide** capacidades; `grants.toml` es la **aprobación** del
-operador. El host comprueba las dos cosas.
+A manifest **requests** capabilities; `grants.toml` is the operator's
+**approval**. The host checks both.
 
-## Firmar
+## Signing
 
 ```bash
 openssl genpkey -algorithm ED25519 -out publisher.pem
 ferris app sign --app apps/billing --key publisher.pem
 ```
 
-El comando escribe el `key_id` en `plugin.toml`, el hash SHA-256 de
-`<app>.wasm` y `app.sig` junto al manifiesto. La firma es Ed25519 sobre los
-bytes canónicos del manifiesto (campos ordenados y listas normalizadas), así que
-reordenar un TOML no invalida la firma, pero cambiar un campo sí.
+The command writes the `key_id` into `plugin.toml`, the SHA-256 hash of
+`<app>.wasm` and `app.sig` next to the manifest. The signature is Ed25519 over
+the canonical bytes of the manifest (fields sorted and lists normalized), so
+reordering a TOML does not invalidate the signature, but changing a field does.
 
-## Verificar e instalar
+## Verifying and installing
 
 ```bash
 ferris app verify --app apps/billing --trust trusted-keys.toml
 ferris app install apps/billing --trust trusted-keys.toml
 ```
 
-`--trust` es un fichero TOML o JSON con las claves públicas de los publishers
-(`[[keys]] key_id = "..." public_key = "<base64>"`). La instalación:
+`--trust` is a TOML or JSON file with the publishers' public keys
+(`[[keys]] key_id = "..." public_key = "<base64>"`). Installation:
 
-1. reconstruye el manifiesto desde disco y verifica el hash del wasm;
-2. verifica `app.sig` contra la clave del `key_id`;
-3. imprime publisher, versión y **todos** los grants pedidos, incluidos los
+1. rebuilds the manifest from disk and verifies the wasm hash;
+2. verifies `app.sig` against the key of the `key_id`;
+3. prints publisher, version and **all** requested grants, including the
    `service_roles`;
-4. exige `--yes`, uno o más `--grant <item>` y/o `--grant-role <ROL>`; un rol
-   pedido y no aprobado aborta la instalación;
-5. solo entonces copia el paquete y escribe `grants.toml`.
+4. requires `--yes`, one or more `--grant <item>` and/or `--grant-role <ROLE>`; a
+   requested and unapproved role aborts the installation;
+5. only then copies the package and writes `grants.toml`.
 
-Sin `app.sig`, la instalación falla salvo `--allow-unsigned`, que deja el
-paquete sin atribución y sin grants aprobados. Un paquete firmado sin `--trust`
-también falla: una firma que nadie verifica no es confianza.
+Without `app.sig`, the installation fails unless `--allow-unsigned` is passed,
+which leaves the package without attribution and without approved grants. A
+signed package without `--trust` also fails: a signature nobody verifies is not
+trust.
 
-Los grants son capacidades (`process`, `raw-sockets`, …), hosts HTTP
-(`http:api.example.com`), binarios de `process` (`process:bin/tool`) y roles de
-servicio (`--grant-role "Sales User"`), que viajan en el mismo `grants.toml` como
+Grants are capabilities (`process`, `raw-sockets`, …), HTTP hosts
+(`http:api.example.com`), `process` binaries (`process:bin/tool`) and service
+roles (`--grant-role "Sales User"`), which travel in the same `grants.toml` as
 `service_roles`.
 
-## Qué aplica el host
+## What the host enforces
 
-- **Primordiales** (mundo, rutas, HTTP saliente, document store, config,
-  scheduler, notificaciones, pubsub): manda el manifiesto.
-- **Específicas** (`process`, `http-unrestricted`, `tls-*`, `streams*`,
-  `raw-sockets`, `udp`, `dns-server`, `pki`, `overrides`, `threads`): hacen
-  falta el manifiesto **y** el grant aprobado.
-- **Roles de servicio** (`service_roles`): la app los pide en `plugin.toml` y el
-  operador los aprueba en `grants.toml`; todos los pedidos deben estar aprobados
-  o la instalación falla. Son la identidad de sus jobs anónimos y de cron.
-- **HTTP saliente**: el host debe estar en el allow-list del manifiesto y en
+- **Primordial** (world, routes, outbound HTTP, document store, config,
+  scheduler, notifications, pubsub): the manifest decides.
+- **Specific** (`process`, `http-unrestricted`, `tls-*`, `streams*`,
+  `raw-sockets`, `udp`, `dns-server`, `pki`, `overrides`, `threads`): both the
+  manifest **and** the approved grant are required.
+- **Service roles** (`service_roles`): the app requests them in `plugin.toml` and
+  the operator approves them in `grants.toml`; all requested ones must be
+  approved or the installation fails. They are the identity of its anonymous and
+  cron jobs.
+- **Outbound HTTP**: the host must be in the manifest's allow-list and in
   `approved.http_hosts`.
-- **`process`**: allow-list de binarios, timeout, tope de salida y el grant
-  aprobado; un `grants.toml` ausente deniega.
+- **`process`**: binary allow-list, timeout, output cap and the approved grant;
+  a missing `grants.toml` denies.
 
-## Límites actuales
+## Current limits
 
-- La firma se comprueba al **instalar**, no en cada arranque.
-- No hay revocación ni rotación de claves desde el Desk.
-- Un paquete instalado con `--allow-unsigned` no pide grants y queda limitado a
-  las capacidades primordiales y a lo que el operador le conceda después.
+- The signature is checked at **install** time, not on every boot.
+- There is no revocation or key rotation from the Desk.
+- A package installed with `--allow-unsigned` requests no grants and is limited
+  to the primordial capabilities and to whatever the operator grants it later.

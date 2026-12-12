@@ -1,13 +1,13 @@
 ---
-title: API HTTP
-description: Base URL, convenciones, autenticación, CSRF, grupos de endpoints y forma de los errores de la API de Ferris.
+title: HTTP API
+description: Base URL, conventions, authentication, CSRF, endpoint groups and the shape of Ferris API errors.
 ---
 
-La API la sirve el rol `api` del proceso (`[server] roles` o `ferris serve --api`).
-La mayoría de las rutas de datos viven bajo `/api`, pero el servidor monta
-además `/health`, `/login`, `/socket.io`, `/events` y las rutas/páginas de los
-plugins. Las rutas de recurso son genéricas por DocType: un DocType nuevo queda
-servido sin escribir un endpoint, y las reglas viven en su metadata, no en el
+The API is served by the process's `api` role (`[server] roles` or `ferris serve --api`).
+Most data routes live under `/api`, but the server also mounts
+`/health`, `/login`, `/socket.io`, `/events` and the routes/pages of the
+plugins. Resource routes are generic per DocType: a new DocType is
+served without writing an endpoint, and the rules live in its metadata, not in the
 router.
 
 ## Base URL
@@ -16,37 +16,37 @@ router.
 http://localhost:8000
 ```
 
-El puerto sale de `[server] port` en `config/ferris.toml`, o de `--port` en
-`ferris serve`/`ferris dev` (8000 por defecto). Detrás de un proxy inverso, la
-URL pública es la que configures en `[server] external_url`.
+The port comes from `[server] port` in `config/ferris.toml`, or from `--port` in
+`ferris serve`/`ferris dev` (8000 by default). Behind a reverse proxy, the public
+URL is the one you configure in `[server] external_url`.
 
-## Versionado
+## Versioning
 
-No hay versión en la ruta: no existe `/api/v1/…`. El número de versión aparece
-solo en el documento OpenAPI:
+There is no version in the path: `/api/v1/…` does not exist. The version number appears
+only in the OpenAPI document:
 
 ```bash
 curl -s http://localhost:8000/api/openapi.json | jq '.info'
 ```
 
-`info.version` es la versión del paquete (`0.4.0`). Un cambio incompatible se
-comunica con la versión del paquete y con el contrato WIT, no con un prefijo de
-URL.
+`info.version` is the package version (`0.4.5`). A breaking change is
+communicated with the package version and with the WIT contract, not with a URL
+prefix.
 
-## Convenciones
+## Conventions
 
-| Aspecto | Convención |
+| Aspect | Convention |
 |---|---|
-| Cuerpo | JSON (`application/json`), objeto o array según el endpoint |
-| Identificadores | `{doctype}` es el nombre del DocType tal cual (`"Task"`, `"Sales Order"`) |
-| `{name}` | La clave primaria del documento, no un id numérico |
-| Mayúsculas | Los nombres de campo son los de la metadata (`due_date`, `docstatus`) |
-| Listas | Devuelven `data`, `total`, `limit`, `offset`, `page`, `page_size` |
-| Crear | `POST` responde `201` con el documento |
-| Borrar | `DELETE` responde `204` sin cuerpo |
-| Seguridad | Cookie de sesión + `X-CSRF-Token` en métodos mutantes |
+| Body | JSON (`application/json`), object or array depending on the endpoint |
+| Identifiers | `{doctype}` is the DocType name as is (`"Task"`, `"Sales Order"`) |
+| `{name}` | The document's primary key, not a numeric id |
+| Casing | Field names are the metadata ones (`due_date`, `docstatus`) |
+| Lists | Return `data`, `total`, `limit`, `offset`, `page`, `page_size` |
+| Create | `POST` responds `201` with the document |
+| Delete | `DELETE` responds `204` with no body |
+| Security | Session cookie + `X-CSRF-Token` on mutating methods |
 
-Un listado real:
+A real listing:
 
 ```json
 {
@@ -59,82 +59,82 @@ Un listado real:
 }
 ```
 
-## Autenticación
+## Authentication
 
-Tres credenciales distintas, resueltas por el middleware:
+Three different credentials, resolved by the middleware:
 
-1. Cookie de sesión `ferris_session`, la que abre el login.
-2. `Authorization: token <key>:<secret>` — API key de Frappe.
-3. Certificado de cliente en el handshake TLS, **solo** para `/api/method`:
-   el servidor exige una CA de cliente (`[server.tls] client_ca_path`) y lo
-   adjunta a la petición como identidad de cliente.
+1. `ferris_session` session cookie, the one the login opens.
+2. `Authorization: token <key>:<secret>` — Frappe API key.
+3. Client certificate in the TLS handshake, **only** for `/api/method`:
+   the server requires a client CA (`[server.tls] client_ca_path`) and attaches
+   it to the request as the client identity.
 
-El login por HTTP abre una **sesión en cookie** y devuelve el token CSRF en la
-cabecera `X-CSRF-Token`. Todos los detalles, incluidos MFA y OAuth, están en
-[autenticación](/api/autenticacion/).
+Login over HTTP opens a **cookie session** and returns the CSRF token in the
+`X-CSRF-Token` header. All the details, including MFA and OAuth, are in
+[authentication](/api/autenticacion/).
 
-:::danger[CSRF en métodos mutantes]
-Si autenticas con cookie, `POST`, `PUT`, `PATCH` y `DELETE` exigen la cabecera
-`X-CSRF-Token` con el token de **esa** sesión. Sin ella la respuesta es `403`
-con el texto `CSRF token missing or invalid`. `GET`/`HEAD`/`OPTIONS` están
-exentos, igual que las llamadas con clave de API.
+:::danger[CSRF on mutating methods]
+If you authenticate with a cookie, `POST`, `PUT`, `PATCH` and `DELETE` require the
+`X-CSRF-Token` header with **that** session's token. Without it the response is `403`
+with the text `CSRF token missing or invalid`. `GET`/`HEAD`/`OPTIONS` are
+exempt, as are calls with an API key.
 :::
 
-## Grupos de endpoints
+## Endpoint groups
 
-| Grupo | Rutas |
+| Group | Routes |
 |---|---|
-| Sesión | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`, `POST /api/auth/mfa/verify` |
+| Session | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`, `POST /api/auth/mfa/verify` |
 | MFA | `POST /api/auth/mfa/enable`, `/activate`, `/disable` |
 | OAuth | `GET /api/oauth/providers`, `/api/oauth/{provider}/login`, `/callback` |
-| Recursos | `GET/POST /api/resource/{doctype}`, `POST /api/resource/{doctype}/list`, `GET/PUT/PATCH/DELETE /api/resource/{doctype}/{name}` |
-| Ciclo de vida | `POST …/{name}/submit`, `/cancel`, `/amend`, `/rename`, `GET …/{name}/neighbors` |
+| Resources | `GET/POST /api/resource/{doctype}`, `POST /api/resource/{doctype}/list`, `GET/PUT/PATCH/DELETE /api/resource/{doctype}/{name}` |
+| Lifecycle | `POST …/{name}/submit`, `/cancel`, `/amend`, `/rename`, `GET …/{name}/neighbors` |
 | Singles | `GET/PUT /api/single/{doctype}` |
-| Metadatos | `GET /api/doctype/meta/{doctype}`, `/api/doctype/actions/{doctype}`, `/connections`, `/permissions` |
-| Acciones | `POST /api/action/{doctype}/{action}`, `POST /api/action/global/{action}`, `GET /api/actions` |
-| Permisos | `GET/PUT /api/doctype/permissions/{doctype}/manage`, `GET/POST/DELETE /api/authz/role-permissions` |
-| Métodos | `POST /api/method/{method}`, `POST /api/method/run_doc_method`, `/api/jsonrpc`, `/api/batch`, `/api/graphql` |
-| Esquema | `GET /api/openapi.json` |
+| Metadata | `GET /api/doctype/meta/{doctype}`, `/api/doctype/actions/{doctype}`, `/connections`, `/permissions` |
+| Actions | `POST /api/action/{doctype}/{action}`, `POST /api/action/global/{action}`, `GET /api/actions` |
+| Permissions | `GET/PUT /api/doctype/permissions/{doctype}/manage`, `GET/POST/DELETE /api/authz/role-permissions` |
+| Methods | `POST /api/method/{method}`, `POST /api/method/run_doc_method`, `/api/jsonrpc`, `/api/batch`, `/api/graphql` |
+| Schema | `GET /api/openapi.json` |
 | Desk | `GET /api/modules`, `/api/site-settings`, `/api/themes`, `/api/ui-extensions` |
-| Paneles | `GET /api/notifications`, `…/stream`, `POST …/read`, `…/{name}/read`, `…/dismiss`, `GET /api/events`, `/api/notification-settings`, `/api/desk-layout` |
+| Panels | `GET /api/notifications`, `…/stream`, `POST …/read`, `…/{name}/read`, `…/dismiss`, `GET /api/events`, `/api/notification-settings`, `/api/desk-layout` |
 | Dashboards | `GET/PUT/DELETE /api/dashboard-layout/{owner}/{dashboard}`, `GET/PUT /api/dashboard-layout/doc/{doctype}/{name}`, `GET/PUT /api/dashboard-settings` |
-| Búsqueda | `GET /api/search?q=…` (solo si `[features] search`) |
+| Search | `GET /api/search?q=…` (only if `[features] search`) |
 | Engagement | `/api/engagement/{doctype}/{name}/…` (like, comments, assignments, attachments, shares) |
-| Actividad | `GET /api/activity/{doctype}/{name}` |
-| Personalización | `/api/customization/{doctype}/…` |
+| Activity | `GET /api/activity/{doctype}/{name}` |
+| Customization | `/api/customization/{doctype}/…` |
 | Desired state | `GET /api/desired-state`, `GET/PUT/DELETE /api/desired-state/{entity}` |
-| Impresión | `/api/print/…` (solo con `print`) |
-| Informes | `/api/report/…` (solo con `report`) |
+| Print | `/api/print/…` (only with `print`) |
+| Reports | `/api/report/…` (only with `report`) |
 
-Las rutas de una feature apagada **no existen**: el servidor responde `404`, que
-es distinto de "sin resultados".
+The routes of a disabled feature **do not exist**: the server responds `404`, which
+is different from "no results".
 
-## Cabeceras útiles
+## Useful headers
 
-| Cabecera | Uso |
+| Header | Use |
 |---|---|
-| `Content-Type: application/json` | Obligatoria en cuerpos JSON |
-| `Cookie: ferris_session=…` | Sesión abierta por el login |
-| `X-CSRF-Token` | Token de la sesión, exigido al mutar con cookie |
-| `If-None-Match` | Pull condicional de `/api/desired-state/{entity}` (responde `304`) |
+| `Content-Type: application/json` | Required on JSON bodies |
+| `Cookie: ferris_session=…` | Session opened by the login |
+| `X-CSRF-Token` | Session token, required when mutating with a cookie |
+| `If-None-Match` | Conditional pull of `/api/desired-state/{entity}` (responds `304`) |
 
-La IP que registra el bloqueo es el peer TCP; `X-Forwarded-For` y `X-Real-IP`
-no se consultan.
+The IP the lockout records is the TCP peer; `X-Forwarded-For` and `X-Real-IP`
+are not consulted.
 
-## Errores
+## Errors
 
-El cuerpo de error es siempre el mismo objeto:
+The error body is always the same object:
 
 ```json
 { "error": "not_found", "message": "document not found: Task/TASK.99999" }
 ```
 
-- `error` es una etiqueta estable derivada del estado HTTP (`not_found`,
+- `error` is a stable label derived from the HTTP status (`not_found`,
   `bad_request`, `conflict`, `unauthorized`, `forbidden`, `internal_error`, …).
-- `message` describe el fallo en un `4xx` y es **siempre** `"internal error"` en
-  un `5xx`; el detalle se registra en el log, no se filtra al cliente.
-- Un `401` añade `Cache-Control: no-store`.
+- `message` describes the failure in a `4xx` and is **always** `"internal error"` in
+  a `5xx`; the detail is written to the log, not leaked to the client.
+- A `401` adds `Cache-Control: no-store`.
 
-La tabla completa de mapeos está en
-[errores y permisos](/api/errores-y-permisos/); la taxonomía interna, en
-[referencia de errores](/referencia/errores/).
+The full mapping table is in
+[errors and permissions](/api/errores-y-permisos/); the internal taxonomy, in
+[errors reference](/referencia/errores/).

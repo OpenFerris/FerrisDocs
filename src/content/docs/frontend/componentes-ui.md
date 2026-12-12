@@ -1,116 +1,113 @@
 ---
-title: Biblioteca de componentes
-description: Las primitivas Solid UI del Desk, el catálogo de clases, las reglas de cn y class, y la accesibilidad que se exige a cada vista.
+title: Component library
+description: The Desk's Solid UI primitives, the class catalogue, the cn and class rules, and the accessibility every view must meet.
 ---
 
-La capa visual del Desk vive en `ferris-desk-web/src/components/ui/`. Son
-**primitivas Solid UI** generadas con `solidui-cli@1.0` (preset **Vega**,
-declarado en `components.json`), copiadas al repositorio y mantenidas aquí: no
-hay una dependencia que las traiga en tiempo de ejecución. Editar una primitiva
-es editarla en su fichero, y eso es deliberado (**copy-and-own**): cuando el
-Desk necesita una API que el componente generado no tiene, se extiende en su
-sitio en vez de envolverlo en una capa nueva.
+The Desk's visual layer lives in `ferris-desk-web/src/components/ui/`. They are
+**Solid UI primitives** generated with `solidui-cli@1.0` (the **Vega** preset,
+declared in `components.json`), copied into the repository and maintained here:
+there is no dependency that brings them in at runtime. Editing a primitive means
+editing it in its file, and that is deliberate (**copy-and-own**): when the Desk
+needs an API the generated component does not have, it is extended in place
+instead of being wrapped in a new layer.
 
-## Catálogo por familia
+## Catalogue by family
 
-| Familia | Ficheros en `src/components/ui/` |
+| Family | Files in `src/components/ui/` |
 |---|---|
-| Superficie | `card`, `separator`, `skeleton`, `empty`, `page` (`PageHeader`, `PageLoading`, `Notice`) |
+| Surface | `card`, `separator`, `skeleton`, `empty`, `page` (`PageHeader`, `PageLoading`, `Notice`) |
 | Overlays | `dialog` (`Dialog` + `AppDialog`), `sheet` (`Sheet` + `AppSheet`), `popover`, `tooltip`, `dropdown` (`DropdownMenu`, `Dropdown`), `command` |
-| Entradas | `input`, `input-group`, `textarea`, `native-select`, `combobox`, `checkbox`, `switch`, `field`, `label`, `button`, `button-group` |
-| Datos | `table` (`Table`, `TableViewport`, `TableRow`, `TableCell`), `badge`, `avatar`, `progress`, `spinner` |
-| Navegación | `breadcrumb`, `tabs`, `sidebar` (`SidebarProvider` y partes), `kbd` |
-| Feedback | `alert`, `toast` (`Toaster`; `pushToast` se importa de `lib/effects`) |
+| Inputs | `input`, `input-group`, `textarea`, `native-select`, `combobox`, `checkbox`, `switch`, `field`, `label`, `button`, `button-group` |
+| Data | `table` (`Table`, `TableViewport`, `TableRow`, `TableCell`), `badge`, `avatar`, `progress`, `spinner` |
+| Navigation | `breadcrumb`, `tabs`, `sidebar` (`SidebarProvider` and parts), `kbd` |
+| Feedback | `alert`, `toast` (`Toaster`; `pushToast` is imported from `lib/effects`) |
 
-Encima de las primitivas viven los componentes propios del Desk: `AppDialog` y
-`AppSheet` (el `open` es una señal y el cierre por ESC, backdrop o botón escribe
-en ella), la `Table` virtual de la lista, `FormBar` (el registro de la barra
-superior), `WidgetHost` (el cuerpo de un widget), `CodeWidget` (un widget de app
-montado como custom element) y `DocViewHost` (el `form.view` declarado por una
-app).
+On top of the primitives live the Desk's own components: `AppDialog` and
+`AppSheet` (`open` is a signal and closing via ESC, backdrop or button writes to
+it), the list's virtual `Table`, `FormBar` (the top bar registry), `WidgetHost`
+(the body of a widget), `CodeWidget` (an app widget mounted as a custom element)
+and `DocViewHost` (the `form.view` declared by an app).
 
-## `cn`, `cva` y la fusión de clases
+## `cn`, `cva` and class merging
 
-- `cn(...)` en `src/lib/utils.ts` es `twMerge(clsx(...))`: resuelve colisiones de
-  utilidades Tailwind y conserva la última. Es la forma canónica de aceptar una
-  `class` de fuera.
-- Las variantes de un componente se declaran con `cva` de
-  `class-variance-authority`, como hace `button.tsx` con `buttonVariants`. Una
-  variante nueva se **añade al componente**, no se improvisa en la vista ni se
-  compone concatenando clases en runtime.
-- La `class` del llamante sirve para layout, tamaño o posición. No se usa para
-  recolorear una variante: el color es del token.
+- `cn(...)` in `src/lib/utils.ts` is `twMerge(clsx(...))`: it resolves Tailwind
+  utility collisions and keeps the last one. It is the canonical way to accept
+  an outside `class`.
+- A component's variants are declared with `cva` from
+  `class-variance-authority`, as `button.tsx` does with `buttonVariants`. A new
+  variant is **added to the component**, not improvised in the view or composed
+  by concatenating classes at runtime.
+- The caller's `class` is for layout, size or position. It is not used to
+  recolour a variant: colour belongs to the token.
 
-## Tabla virtual
+## Virtual table
 
-La lista no usa una tabla de filas reales: usa un grid medido.
+The list does not use a table of real rows: it uses a measured grid.
 
-- `TableViewport` es el contenedor con scroll que lee `lib/virtual.ts`
-  (`createVirtualizer`), un windowing local de altura fija porque el adaptador
-  Solid de TanStack todavía apunta a 1.x.
-- El ancho de cada columna se mide una vez y se convierte en
-  `minmax(<medido>px, 1fr)`. **La misma plantilla** se pasa a la cabecera y a
-  cada fila (`TableRow columns={gridTemplate()}`): si cada grid resolviera su
-  propio `max-content`, la cabecera y el cuerpo se desalinearían en un móvil.
-- La primera columna se limita en móvil para que el título siga visible, y la
-  cabecera es sticky y queda fuera de la ventana virtual.
+- `TableViewport` is the scroll container that reads `lib/virtual.ts`
+  (`createVirtualizer`), a local fixed-height windowing because the Solid adapter
+  of TanStack still targets 1.x.
+- Each column's width is measured once and turned into
+  `minmax(<measured>px, 1fr)`. **The same template** is passed to the header and
+  to every row (`TableRow columns={gridTemplate()}`): if each grid resolved its
+  own `max-content`, the header and the body would misalign on a phone.
+- The first column is capped on mobile so the title stays visible, and the
+  header is sticky and stays outside the virtual window.
 
-## Reglas de JSX (Solid 2)
+## JSX rules (Solid 2)
 
-- Los tipos de JSX y `render` vienen de `@solidjs/web`.
-- Atributos HTML en minúscula: `tabindex`, `readonly`, `colspan`.
-- Los atributos ARIA y booleanos se escriben como texto con
-  `ariaBool`/`boolAttr` (`lib/aria.ts`); un booleano crudo se serializa mal en
-  Solid 2.
-- `class` acepta cadena, objeto o array. Nunca `classList` ni `class:`.
-- Las props son memos perezosos: no leas una prop por primera vez dentro de un
-  efecto rastreado o de `onSettled`; hazlo en la fase de cálculo o en el render.
-- Los efectos nuevos usan la forma dividida `createEffect(compute, apply)`. Los
-  `createTrackedEffect` que quedan son el puente documentado de la migración
-  desde 1.x (ADR 0004); no se añaden nuevos.
+- JSX types and `render` come from `@solidjs/web`.
+- Lowercase HTML attributes: `tabindex`, `readonly`, `colspan`.
+- ARIA and boolean attributes are written as text with `ariaBool`/`boolAttr`
+  (`lib/aria.ts`); a raw boolean serialises badly in Solid 2.
+- `class` accepts a string, object or array. Never `classList` or `class:`.
+- Props are lazy memos: do not read a prop for the first time inside a tracked
+  effect or `onSettled`; do it in the compute phase or during render.
+- New effects use the split form `createEffect(compute, apply)`. The remaining
+  `createTrackedEffect` calls are the documented bridge of the migration from 1.x
+  (ADR 0004); no new ones are added.
 
-## Tokens, no colores
+## Tokens, not colours
 
-Permitido: `bg-background`, `text-foreground`, `bg-card`, `text-muted-foreground`,
+Allowed: `bg-background`, `text-foreground`, `bg-card`, `text-muted-foreground`,
 `bg-primary`, `text-primary-foreground`, `border-border`, `ring-ring`,
 `bg-success`, `text-warning-foreground`, `bg-sidebar`…
 
-Prohibido en el código del Desk: `#hex`, `rgb()`, `hsl()`, `oklch()` escritos a
-mano, `style=` para color y clases de paleta con tono (`bg-zinc-200`,
-`text-gray-500`, `bg-blue-600`). El detalle está en [Theming](/frontend/theming/).
+Forbidden in the Desk code: hand-written `#hex`, `rgb()`, `hsl()`, `oklch()`,
+`style=` for colour and tinted palette classes (`bg-zinc-200`, `text-gray-500`,
+`bg-blue-600`). The detail is in [Theming](/frontend/theming/).
 
-El catálogo `.ferris-*` de `src/styles/components.css` se conserva para el chrome
-y los componentes que lo emiten:
+The `.ferris-*` catalogue in `src/styles/components.css` is kept for the chrome
+and the components that emit it:
 
 ```text
-.ferris-<componente>                    raíz
-.ferris-<componente>--<variante|size>   variante o tamaño
-.ferris-<componente>__<parte>           parte estructural
+.ferris-<component>                    root
+.ferris-<component>--<variant|size>    variant or size
+.ferris-<component>__<part>            structural part
 ```
 
-Toda regla lee `var(--token)`. Un tema repinta el token y el componente sigue;
-un plugin puede apuntar a `.ferris-*` con su propio CSS (inyectado sin capa, así
-que gana) para retocar un componente concreto.
+Every rule reads `var(--token)`. A theme repaints the token and the component
+follows; a plugin can target `.ferris-*` with its own CSS (injected without a
+layer, so it wins) to tweak a specific component.
 
 :::tip
-Añadir una primitiva significa tres cosas: el fichero en `src/components/ui/`,
-su exportación desde donde la consuma el Desk y, si tiene color propio, la regla
-en `components.css` con el token correspondiente.
+Adding a primitive means three things: the file in `src/components/ui/`, its
+export from wherever the Desk consumes it and, if it has a colour of its own, the
+rule in `components.css` with the matching token.
 :::
 
-## Accesibilidad
+## Accessibility
 
-La accesibilidad forma parte de "hecho":
+Accessibility is part of "done":
 
-- Todo control interactivo es un `<button>` o un `<a>` real, con `type`,
-  `disabled`, `aria-*` y anillo de foco visible. Nada de `onClick` en un `<div>`
-  para simular un botón.
-- Los overlays atrapan el foco, se cierran con Escape y devuelven el foco al
-  disparador.
-- Un botón que solo lleva icono necesita nombre accesible (`aria-label` o texto
-  oculto). Una `aria-label` vacía es peor que ninguna.
-- Un estado no se comunica solo por color: badge con texto, icono o `role`.
-- Cada vista de datos cubre **carga**, **vacío** y **error**, con un reintento
-  real cuando el error es recuperable.
+- Every interactive control is a real `<button>` or `<a>`, with `type`,
+  `disabled`, `aria-*` and a visible focus ring. No `onClick` on a `<div>` to
+  simulate a button.
+- Overlays trap focus, close with Escape and return focus to the trigger.
+- A button that only carries an icon needs an accessible name (`aria-label` or
+  hidden text). An empty `aria-label` is worse than none.
+- A state is not communicated by colour alone: badge with text, icon or `role`.
+- Every data view covers **loading**, **empty** and **error**, with a real retry
+  when the error is recoverable.
 
-Siguiente: [Formularios](/frontend/formularios/).
+Next: [Forms](/frontend/formularios/).

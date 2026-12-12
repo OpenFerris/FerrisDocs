@@ -1,260 +1,267 @@
 ---
-title: Capacidades
-description: Las nueve capacidades primordiales, las doce específicas, cómo se piden y se aprueban, qué devuelve permission-denied y quién posee los sockets, los procesos y los certificados.
+title: Capabilities
+description: The nine primordial capabilities, the twelve specific ones, how they are requested and approved, what permission-denied returns and who owns sockets, processes and certificates.
 ---
 
-Una **capacidad** es un permiso sobre la app, no sobre una persona. Decide si la
-app puede *llamar* a un import. Después, el host decide además qué filas ve el
-usuario que actúa. Las dos comprobaciones son independientes y ambas obligatorias.
+A **capability** is a permission on the app, not on a person. It decides whether
+the app can *call* an import. After that, the host also decides which rows the
+acting user sees. The two checks are independent and both mandatory.
 
-En el contrato `0.4.0` todos los imports son `async func`: las llamadas de los
-ejemplos (`platform::grants()`, `platform::features()`, …) se esperan en el guest
-(`.await` en Rust).
+In the `0.4.5` contract every import is `async func`: the calls in the examples
+(`platform::grants()`, `platform::features()`, …) are awaited in the guest
+(`.await` in Rust).
 
-No hay perfiles ni una segunda tabla de aprobación para lo primordial. Una
-capacidad **específica** añade un paso: el operador la aprueba en `grants.toml`.
-La app no puede autoconcederse ni una ni otra.
+There are no profiles and no second approval table for the primordial ones. A
+**specific** capability adds a step: the operator approves it in `grants.toml`.
+The app cannot grant itself either kind.
 
-## Primordiales — siempre concedidas
+## Primordial — always granted
 
-Están desde que la app se instancia. No hace falta declararlas (listarlas es
-redundante pero inocuo), no se configuran y no se pueden retirar:
+They are there from the moment the app is instantiated. You do not need to
+declare them (listing them is redundant but harmless), they are not configured
+and they cannot be withdrawn:
 
-| Capacidad | Qué abre |
+| Capability | What it opens |
 |---|---|
-| `routes` | declarar rutas y recibirlas en `handle-request` |
-| `http` | HTTP saliente bajo `http-policy` y los topes del host |
-| `docstore-read` | `data::list`, `get`, `count`, `aggregate`, metadatos |
+| `routes` | declare routes and receive them in `handle-request` |
+| `http` | outbound HTTP under `http-policy` and the host caps |
+| `docstore-read` | `data::list`, `get`, `count`, `aggregate`, metadata |
 | `docstore-write` | `data::write`, `apply`, `next-name` |
-| `filesystem` | el mundo propio, `<wasm_dir>/<app>/` montado en `/world` |
-| `config` | claves de configuración no secretas de la app |
+| `filesystem` | the app's own world, `<wasm_dir>/<app>/` mounted at `/world` |
+| `config` | the app's non-secret configuration keys |
 | `scheduler` | `jobs::schedule`, `enqueue`, `enqueue-id`, `status`, `cancel`, `%list` |
 | `notifications` | `events::notify` |
-| `pubsub` | `events::publish` en los canales declarados |
+| `pubsub` | `events::publish` on the declared channels |
 
-El guest recibe WASI preview 2 para reloj, random y stdio; `wasi:filesystem` solo se enlaza con el world montado, así que `std::fs` ve `/world` y nada más. Los sockets no se enlazan: toda la red pasa por `http`, `streams`, `datagrams` y `dns`.
+The guest receives WASI preview 2 for clock, random and stdio;
+`wasi:filesystem` is only linked with the world mounted, so `std::fs` sees
+`/world` and nothing else. Sockets are not linked: all networking goes through
+`http`, `streams`, `datagrams` and `dns`.
 
-`filesystem` es primordial porque el montaje se resuelve al **instanciar**, antes
-de que `describe()` pueda ejecutarse. Si dependiera de una declaración, ninguna
-app tendría mundo. El preopen es el límite, no un flag posterior.
+`filesystem` is primordial because the mount is resolved at **instantiation**,
+before `describe()` can run. If it depended on a declaration, no app would have a
+world. The preopen is the boundary, not a later flag.
 
-La **caché efímera** (`cache::get/set/delete/clear`) es primordial:
-está disponible desde que la app se instancia, sin declararla y sin aprobación
-del operador. No añade una variante al enum `capability` —eso sería un cambio de
-cable incompatible con los guests ya compilados— ni aparece en `grants()`; su
-frontera es el namespace de la app y sus topes (256 bytes de clave, 64 KiB de
-valor, 24 h de TTL, 1 024 entradas y 4 MiB por app), no un permiso. No es Redis:
-vive en la memoria del proceso y no sobrevive a un reinicio. Se documenta en
-[el contrato WIT](/apps/wit/#config-caché-y-trabajos).
+The **ephemeral cache** (`cache::get/set/delete/clear`) is primordial: it is
+available from the moment the app is instantiated, without declaring it and
+without the operator's approval. It adds no variant to the `capability` enum —
+that would be a wire change incompatible with already compiled guests — and it
+does not appear in `grants()`; its boundary is the app's namespace and its caps
+(256-byte key, 64 KiB value, 24 h TTL, 1 024 entries and 4 MiB per app), not a
+permission. It is not Redis: it lives in the process's memory and does not survive
+a restart. It is documented in
+[the WIT contract](/apps/wit/#config-caché-y-trabajos).
 
-## Específicas — declarar y aprobar
+## Specific — declare and approve
 
-Se piden en `describe().capabilities` y el operador las aprueba al instalar:
+They are requested in `describe().capabilities` and the operator approves them at
+install time:
 
 ```bash
 ferris app install apps/mi-app --yes
 ferris app install apps/mi-app --grant tls-client --grant process
 ```
 
-La aprobación queda en `grants.toml`, junto al manifiesto; el host comprueba la
-declaración **y** el grant. Sin `grants.toml`, o con una capacidad no aprobada,
-la llamada falla con `permission-denied` nombrando la app y el archivo que el
-host buscó. `ferris app list` muestra lo aprobado.
+The approval is stored in `grants.toml`, next to the manifest; the host checks the
+declaration **and** the grant. Without `grants.toml`, or with an unapproved
+capability, the call fails with `permission-denied` naming the app and the file
+the host looked for. `ferris app list` shows what was approved.
 
-| Capacidad | Qué amplía |
+| Capability | What it widens |
 |---|---|
-| `http-unrestricted` | ignora `allowed-hosts` y `allow-private`; conserva tamaño, timeout y redirects |
-| `tls-client` | TLS saliente con certificado de cliente, CA propia, SNI y ALPN |
-| `tls-server` | servir TLS/mTLS con el material de la app |
-| `streams` | abrir streams salientes y recibir los entrantes aceptados |
-| `streams-listen` | bindear un listener propio (`streams::listen`) |
-| `overrides` | sustituir un método existente (base del host u otra app) |
-| `pki` | firmar CSR con la CA del host, leer su certificado, revocar lo propio |
-| `udp` | abrir sockets UDP (`datagrams::udp-connect`, `udp-listen`) y recibir datagramas |
-| `dns-server` | servir una zona autoritativa (`dns::serve`) sobre UDP y TCP |
-| `raw-sockets` | abrir sockets raw/ICMP (`datagrams::raw-open`) y construir paquetes enteros |
-| `process` | ejecutar programas del mundo (`process::run`/`spawn`) |
-| `threads` | usar los hilos del propio guest (propuesta threads de WebAssembly) |
+| `http-unrestricted` | ignores `allowed-hosts` and `allow-private`; keeps size, timeout and redirects |
+| `tls-client` | outbound TLS with a client certificate, own CA, SNI and ALPN |
+| `tls-server` | serve TLS/mTLS with the app's material |
+| `streams` | open outbound streams and receive accepted inbound ones |
+| `streams-listen` | bind a listener of your own (`streams::listen`) |
+| `overrides` | replace an existing method (a host base or another app) |
+| `pki` | sign CSRs with the host CA, read its certificate, revoke your own |
+| `udp` | open UDP sockets (`datagrams::udp-connect`, `udp-listen`) and receive datagrams |
+| `dns-server` | serve an authoritative zone (`dns::serve`) over UDP and TCP |
+| `raw-sockets` | open raw/ICMP sockets (`datagrams::raw-open`) and build whole packets |
+| `process` | run programs from the world (`process::run`/`spawn`) |
+| `threads` | use the guest's own threads (WebAssembly threads proposal) |
 
 ```wit
-// En describe()
+// In describe()
 capabilities: [tls-client, overrides, pki],
 ```
 
-`tls-server` y `streams-listen` abren puertos del host; por eso quedan visibles en
-`/plugins/<app>` y en el log al instalar la app. `tls-client` y `http-unrestricted`
-son concesiones de **egreso**: el operador también puede limitarlas con la
-política del host.
+`tls-server` and `streams-listen` open host ports; that is why they stay visible
+at `/plugins/<app>` and in the log when the app is installed. `tls-client` and
+`http-unrestricted` are **egress** grants: the operator can also restrict them
+with the host policy.
 
-## Datagramas, DNS, raw, procesos e hilos
+## Datagrams, DNS, raw, processes and threads
 
-Las capacidades específicas de red y ejecución siguen la regla de
-siempre: **el host ejecuta; la app controla**. La app declara la capacidad,
-decide el protocolo y el payload; el host posee el descriptor, el socket, el
-proceso y los límites. Ninguna de ellas se configura por app en el operador.
+The specific networking and execution capabilities follow the usual rule: **the
+host executes; the app controls**. The app declares the capability, decides the
+protocol and the payload; the host owns the descriptor, the socket, the process
+and the limits. None of them is configured per app in the operator.
 
-| Capacidad | La app controla | El host posee |
+| Capability | The app controls | The host owns |
 |---|---|---|
-| `udp` | cada datagrama y su respuesta | el socket, el bind, el tamaño y los timeouts |
-| `dns-server` | la zona: `origin`, registros y `soa` | los sockets UDP y TCP, el puerto y las respuestas |
-| `raw-sockets` | las cabeceras IP del paquete completo | el descriptor y la política de egress |
-| `process` | programa, argumentos, entorno, `cwd` y `stdin` | el fork, las tuberías, el deadline y la limpieza |
-| `threads` | los hilos del propio guest | solo reporta si el motor los soporta |
+| `udp` | each datagram and its response | the socket, the bind, the size and the timeouts |
+| `dns-server` | the zone: `origin`, records and `soa` | the UDP and TCP sockets, the port and the answers |
+| `raw-sockets` | the IP headers of the whole packet | the descriptor and the egress policy |
+| `process` | program, arguments, environment, `cwd` and `stdin` | the fork, the pipes, the deadline and the cleanup |
+| `threads` | the guest's own threads | only reports whether the engine supports them |
 
-`udp` y `raw-sockets` reciben los datagramas en `handle-datagram`, nunca en
+`udp` and `raw-sockets` receive the datagrams in `handle-datagram`, never in
 `handle-stream`:
 
 ```wit
-// Un datagrama entra con su peer; los bytes devueltos salen al mismo peer.
+// A datagram comes in with its peer; the returned bytes go out to the same peer.
 export handle-datagram: async func(stream-id: string, data: list<u8>, peer: string)
     -> result<list<u8>, error>;
 ```
 
-`streams::describe(id).protocol` dice `udp`, `raw` o `icmp`, y
-`local-addr`/`remote-addr` el par efectivo. En un socket raw la app construye la
-cabecera IP completa; el host solo mueve los bytes y aplica sus topes.
+`streams::describe(id).protocol` says `udp`, `raw` or `icmp`, and
+`local-addr`/`remote-addr` the effective pair. On a raw socket the app builds the
+full IP header; the host only moves the bytes and applies its caps.
 
-`dns-server` es la excepción deliberada: la app entrega la zona y **nunca ve una
-consulta ni un socket**. El host contesta las preguntas con los registros
-declarados, liga UDP y TCP en el mismo puerto (53 por defecto) y aplica
-`dns::update` de forma atómica.
+`dns-server` is the deliberate exception: the app hands over the zone and **never
+sees a query or a socket**. The host answers the questions with the declared
+records, binds UDP and TCP on the same port (53 by default) and applies
+`dns::update` atomically.
 
-`process` ejecuta programas que viven en el mundo de la app, sin shell: los
-argumentos llegan literales y el entorno es el declarado (el host añade solo
-`PATH` y un `HOME` dentro del directorio de trabajo temporal). `process::run`
-espera y devuelve `stdout`/`stderr` capturados; `process::spawn`/`wait`/`kill`
-cubren el ciclo largo. Un proceso que supera el tope de salida se mata y la
-llamada falla con `validation-failed` nombrando el tope: nunca se trunca en
-silencio.
+`process` runs programs that live in the app's world, without a shell: the
+arguments arrive literally and the environment is the declared one (the host adds
+only `PATH` and a `HOME` inside the temporary working directory). `process::run`
+waits and returns the captured `stdout`/`stderr`; `process::spawn`/`wait`/`kill`
+cover the long cycle. A process that exceeds the output cap is killed and the call
+fails with `validation-failed` naming the cap: it is never truncated silently.
 
-`threads` no tiene función WIT: el guest arranca sus hilos con su runtime y el
-host solo lo anuncia en `platform::features()` y `platform::grants()`. Si el
-motor no soporta la propuesta, la entrada no aparece y la capacidad no se
-concede.
+`threads` has no WIT function: the guest starts its threads with its runtime and
+the host only announces it in `platform::features()` and `platform::grants()`. If
+the engine does not support the proposal, the entry does not appear and the
+capability is not granted.
 
-### Puertos y configuración
+### Ports and configuration
 
-Los puertos y direcciones no se configuran por app: cada llamada lleva
-`address`/`port`, `none`/`0` significa **inferido** y `streams::describe` reporta
-el par efectivo. `dns::serve` usa 53 cuando el host puede ligarlo y un puerto
-inferido en caso contrario; `0` siempre pide uno inferido. No existe una tabla
-de límites por app: los topes globales del host se aplican a todas por igual, así
-que una app nueva no necesita una treintena de parámetros para arrancar.
+Ports and addresses are not configured per app: each call carries
+`address`/`port`, `none`/`0` means **inferred** and `streams::describe` reports the
+effective pair. `dns::serve` uses 53 when the host can bind it and an inferred
+port otherwise; `0` always asks for an inferred one. There is no per-app limits
+table: the host's global caps apply to all of them equally, so a new app does not
+need thirty parameters to start.
 
-## `permission-denied` nombra la capacidad
+## `permission-denied` names the capability
 
-Una llamada fuera de la concesión devuelve:
+A call outside the grant returns:
 
 ```wit
 permission-denied("http-unrestricted")
 ```
 
-El texto es el nombre kebab-case de la capacidad, no un mensaje libre. El host lo
-traduce a **403**. Si el grant existe en la declaración pero falta la aprobación,
-el mensaje nombra `grants.toml` y la app. Ramifica sobre `platform::grants()` en
-lugar de probar llamadas y capturar fallos:
+The text is the capability's kebab-case name, not a free-form message. The host
+translates it to **403**. If the grant exists in the declaration but the approval
+is missing, the message names `grants.toml` and the app. Branch on
+`platform::grants()` instead of trying calls and catching failures:
 
 ```text
 grant-set = platform::grants()
 puede_pki = "pki" in grant-set.capabilities
 ```
 
-`grants()` responde «¿qué declaró esta app, más lo primordial?». No responde
-«¿qué aprobó el operador?»: una capacidad específica puede aparecer en la lista y
-aun así ser denegada si no está en `grants.toml`. Para la aprobación, mira
-`ferris app list` o el archivo. Para saber qué compiló el host, hay otra llamada.
+`grants()` answers "what did this app declare, plus the primordial ones?". It does
+not answer "what did the operator approve?": a specific capability can appear in
+the list and still be denied if it is not in `grants.toml`. For the approval, look
+at `ferris app list` or the file. To know what the host compiled, there is another
+call.
 
-## `platform::features()` no es una concesión
+## `platform::features()` is not a grant
 
-| Pregunta | Responde | Significado |
+| Question | Answers | Meaning |
 |---|---|---|
-| `platform::grants()` | ¿qué puede esta app? | la concesión efectiva |
-| `platform::features()` | ¿qué compiló este host? | qué superficies existen |
+| `platform::grants()` | what can this app do? | the effective grant |
+| `platform::features()` | what did this host compile? | which surfaces exist |
 
-Una app necesita **las dos**. `features()` devuelve nombres como `api`, `web`,
-`realtime`, `jobs`, `scheduler`, `email`, `files`, `print`, `report`,
-`integrations`, `wasm` y `full`, ordenados. La lista es abierta: una
-entrada desconocida es una feature nueva, no un error.
+An app needs **both**. `features()` returns names such as `api`, `web`, `realtime`,
+`jobs`, `scheduler`, `email`, `files`, `print`, `report`, `integrations`, `wasm`
+and `full`, sorted. The list is open: an unknown entry is a new feature, not an
+error.
 
 ```text
 features = platform::features()
 puede_pki = "pki" in platform::grants().capabilities
 ```
 
-Cuando el host no compiló el subsistema, la superficie no existe: llamarla
-devuelve la variante tipada `unsupported` (o `unimplemented` si no hay
-implementación alguna). Es la señal de «este binario no tiene la superficie»,
-deliberadamente distinta de un error de la petición.
+When the host did not compile the subsystem, the surface does not exist: calling
+it returns the typed `unsupported` variant (or `unimplemented` if there is no
+implementation at all). That is the signal for "this binary does not have the
+surface", deliberately different from a request error.
 
-## El host es el dueño del socket
+## The host owns the socket
 
-La app **nunca** resuelve un nombre, abre un socket ni hace un handshake. Declara
-política y material; el host conecta:
+The app **never** resolves a name, opens a socket or performs a handshake. It
+declares policy and material; the host connects:
 
 ```wit
 record http-policy {
-    allowed-hosts: list<string>,   // host exacto o "*.sufijo"; vacío = cualquiera
+    allowed-hosts: list<string>,   // exact host or "*.suffix"; empty = any
     allow-private: bool,           // loopback, RFC 1918, link-local
     max-body: option<u64>,
     timeout-ms: option<u32>,
     redirects: redirect-policy,    // none | limited(u8) | follow
-    allow-credentials: bool,       // reenvía Authorization/Cookie
+    allow-credentials: bool,       // forwards Authorization/Cookie
 }
 ```
 
-La política efectiva es la **más estricta** entre la declaración de la app, la de
-la llamada concreta y los topes del host. Una llamada solo puede endurecer, nunca
-ampliar. `max-body`, `timeout-ms` y `redirects` no se eluden ni con
+The effective policy is the **strictest** among the app's declaration, the one of
+the specific call and the host caps. A call can only tighten, never widen.
+`max-body`, `timeout-ms` and `redirects` are not bypassed even with
 `http-unrestricted`.
 
-Lo mismo vale para TLS: el material tiene dos formas.
+The same holds for TLS: the material has two forms.
 
 ```wit
 variant tls-material {
-    pem(string),      // inline; el host lo redacta en toda proyección JSON
-    secret(string),   // ruta dentro del mundo, p. ej. "secrets/client.pem"
+    pem(string),      // inline; the host redacts it in every JSON projection
+    secret(string),   // path inside the world, e.g. "secrets/client.pem"
 }
 ```
 
-`secret` es la forma recomendada para cualquier clave privada: rota sin un nuevo
-`describe()`, no aparece en `/plugins/<app>` y el fichero vive en tu mundo, que es
-tuyo.
+`secret` is the recommended form for any private key: it rotates without a new
+`describe()`, it does not appear at `/plugins/<app>` and the file lives in your
+world, which is yours.
 
-:::danger[`verify: false` necesita `http-unrestricted`]
-Desactivar la verificación del par es ampliar un límite de seguridad. Sin
-`http-unrestricted`, la llamada es `permission-denied`, aunque tengas
+:::danger[`verify: false` needs `http-unrestricted`]
+Disabling peer verification widens a security limit. Without
+`http-unrestricted`, the call is `permission-denied`, even if you have
 `tls-client`.
 :::
 
-## Las claves `secret` son del operador
+## `secret` keys belong to the operator
 
-Una clave declarada con `config-item.value-type = "secret"` no se puede leer ni
-escribir desde el guest:
+A key declared with `config-item.value-type = "secret"` cannot be read or written
+from the guest:
 
 ```wit
 permission-denied("config key `route.ingest.token` is `secret`")
 ```
 
-El host la resuelve él mismo cuando la necesita (material TLS detrás de
-`tls-material.secret`). Los secretos **de la app** van en `/world/secrets/`, que
-es su propio directorio y no pasa por la configuración.
+The host resolves it itself when it needs it (TLS material behind
+`tls-material.secret`). The **app's** secrets go in `/world/secrets/`, which is its
+own directory and does not go through configuration.
 
-## Qué no hace una capacidad
+## What a capability does not do
 
-- No salta los permisos por rol: una lectura que el usuario no puede hacer sigue
-  siendo `permission-denied` con `docstore-read`.
-- No añade un vertical al binario: `print` en `grants()` no crea la superficie si
-  `features()` no lo lista.
-- No autoriza a otra app: cada concesión está ligada a la app que la declaró.
-- No es un secreto: `/plugins/<app>` publica las capacidades declaradas.
+- It does not bypass role permissions: a read the user cannot perform is still
+  `permission-denied` with `docstore-read`.
+- It does not add a vertical to the binary: `print` in `grants()` does not create
+  the surface if `features()` does not list it.
+- It does not authorise another app: each grant is tied to the app that declared
+  it.
+- It is not a secret: `/plugins/<app>` publishes the declared capabilities.
 
-## Comprobarlo
+## Check it
 
 ```bash
 curl -s localhost:8000/plugins/mi-app | jq '.capabilities'
 ```
 
-Lo que aparece ahí es lo que la app **pidió**. La aprobación vive en
-`grants.toml` y la reporta `ferris app list`; `platform::grants()` devuelve la
-declaración más lo primordial. Una capacidad específica necesita las dos cosas:
-aparecer en el descriptor y estar aprobada.
+What appears there is what the app **asked for**. The approval lives in
+`grants.toml` and is reported by `ferris app list`; `platform::grants()` returns
+the declaration plus the primordial ones. A specific capability needs both
+things: appearing in the descriptor and being approved.

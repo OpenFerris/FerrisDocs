@@ -1,173 +1,173 @@
 ---
-title: DocTypes incluidos
-description: "Catálogo por módulo de los DocTypes que declara el framework: metadatos, datos, Desk, identidad, verticales y sistema."
+title: Included DocTypes
+description: "Catalogue by module of the DocTypes the framework declares: metadata, data, Desk, identity, verticals and system."
 ---
 
-El framework registra sus propios DocTypes como datos: cada uno vive en una crate
-y se declara con `DoctypeMeta`, de modo que el Desk puede listarlos sin una tabla
-hardcodeada. El **módulo** es la sección del Desk a la que pertenece.
+The framework registers its own DocTypes as data: each one lives in a crate
+and is declared with `DoctypeMeta`, so the Desk can list them without a hardcoded
+table. The **module** is the Desk section it belongs to.
 
-Esta página agrupa por familia. No lista campos: para eso, la fuente es
-`GET /api/doctype/meta/{doctype}`. La excepción es el esquema compartido de
-`DocType Action` y `Widget Param`, que se resume más abajo porque lo usan tanto
-el Desk como las apps.
+This page groups by family. It does not list fields: for that, the source is
+`GET /api/doctype/meta/{doctype}`. The exception is the shared schema of
+`DocType Action` and `Widget Param`, summarized below because both the
+Desk and the apps use it.
 
-## Build — metadatos y herramientas de esquema
+## Build — metadata and schema tools
 
-| DocType | Para qué |
+| DocType | What for |
 |---|---|
-| `DocType` | La forma almacenada del registro de esquema: una fila por DocType, con `meta_json` completo |
-| `DocField` | Campo de un DocType (tabla hija de `DocType`) |
-| `Customize Form` | Interruptor de personalización por formulario |
-| `Custom Field` | Campo añadido en tiempo de ejecución |
-| `Property Setter` | Sobrescribe una propiedad de un campo o DocType, incluido `insert_after` |
-| `Custom DocPerm` | Regla de permiso específica del sitio, por encima de la declarada |
-| `Custom Translation` | Traducción que sobrescribe la de un fichero |
-| `DocType Action` | Acciones de documento, colección, fila y globales: colocación, reglas, parámetros y resultado |
-| `DocType Link` | Enlaces del panel Connections, incluidos los de tabla hija |
-| `Permission Type` | Declara derechos de acción como `approve` |
-| `Module Def` | Módulo con el que una app agrupa sus DocTypes |
-| `Global Search Settings` (Single) | Activa la búsqueda global y su `max_results` |
-| `Client Script` / `Server Script` | Scripts almacenados: `Client Script` guarda JavaScript en `script` para que lo cargue el Desk; `Server Script` guarda Rhai en `script` y declara `script_name`, `script_type` (`DocType Event`/`API`), `event_type` y `reference_doctype` |
-| `Navbar Settings` (Single) | Anuncio, enlace de ayuda y logo de la barra |
-| `Report` | Informe guardado: un `Query Report` guarda SQL en `query`; un `Script Report` guarda Rhai en `script` con `query(sql)` de solo lectura; `allowed_roles` (array JSON) gatea los endpoints nativos |
-| `Dashboard` / `Dashboard Widget` | Dashboard y sus tarjetas |
-| `Widget` / `Widget Param` | Widget del Desk (custom element) y el esquema de parámetros que comparte con `DocType Action` |
-| `Kanban Board`, `Calendar View`, `List Filter`, `Page` | Vistas y páginas guardadas |
-| `Dashboard Chart`, `Number Card`, `Custom HTML Block` | Definiciones que referencian `Workspace Chart`, `Workspace Number Card` y `Workspace Custom Block` |
-| `DocType Layout` | Layout de formulario referenciado por `Workspace Link` |
-| `Module Onboarding` | Flujo de incorporación referenciado por `Workspace` |
-| `Workspace` + `Workspace Link`, `Workspace Shortcut`, `Workspace Chart`, `Workspace Number Card`, `Workspace Quick List`, `Workspace Custom Block` | Navegación del Desk y sus bloques (`Shortcut`, `Chart`, etc. son las etiquetas de campo, no los DocTypes) |
-| `Domain` | Dominio al que se restringen un workspace o un shortcut |
-| `Country`, `Currency`, `Language`, `Translation` | Datos GEO (módulo `GEO`) |
+| `DocType` | The stored form of the schema registry: one row per DocType, with the full `meta_json` |
+| `DocField` | Field of a DocType (child table of `DocType`) |
+| `Customize Form` | Per-form customization switch |
+| `Custom Field` | Field added at runtime |
+| `Property Setter` | Overrides a property of a field or DocType, including `insert_after` |
+| `Custom DocPerm` | Site-specific permission rule, on top of the declared one |
+| `Custom Translation` | Translation that overrides the one from a file |
+| `DocType Action` | Document, collection, row and global actions: placement, rules, parameters and result |
+| `DocType Link` | Connections panel links, including the child-table ones |
+| `Permission Type` | Declares action rights such as `approve` |
+| `Module Def` | Module with which an app groups its DocTypes |
+| `Global Search Settings` (Single) | Enables global search and its `max_results` |
+| `Client Script` / `Server Script` | Stored scripts: `Client Script` stores JavaScript in `script` for the Desk to load; `Server Script` stores Rhai in `script` and declares `script_name`, `script_type` (`DocType Event`/`API`), `event_type` and `reference_doctype` |
+| `Navbar Settings` (Single) | Announcement, help link and bar logo |
+| `Report` | Saved report: a `Query Report` stores SQL in `query`; a `Script Report` stores Rhai in `script` with read-only `query(sql)`; `allowed_roles` (JSON array) gates the native endpoints |
+| `Dashboard` / `Dashboard Widget` | Dashboard and its cards |
+| `Widget` / `Widget Param` | Desk widget (custom element) and the parameter schema it shares with `DocType Action` |
+| `Kanban Board`, `Calendar View`, `List Filter`, `Page` | Saved views and pages |
+| `Dashboard Chart`, `Number Card`, `Custom HTML Block` | Definitions that reference `Workspace Chart`, `Workspace Number Card` and `Workspace Custom Block` |
+| `DocType Layout` | Form layout referenced by `Workspace Link` |
+| `Module Onboarding` | Onboarding flow referenced by `Workspace` |
+| `Workspace` + `Workspace Link`, `Workspace Shortcut`, `Workspace Chart`, `Workspace Number Card`, `Workspace Quick List`, `Workspace Custom Block` | Desk navigation and its blocks (`Shortcut`, `Chart`, etc. are the field labels, not the DocTypes) |
+| `Domain` | Domain a workspace or shortcut is restricted to |
+| `Country`, `Currency`, `Language`, `Translation` | GEO data (`GEO` module) |
 
-:::note[Código frente a datos]
-`DocType` y `DocField` son DocTypes normales, pero su contenido se sincroniza
-desde el registro compilado (`DoctypeStore`). Editar la tabla a mano no cambia
-el esquema que usa el motor.
+:::note[Code versus data]
+`DocType` and `DocField` are normal DocTypes, but their content is synced
+from the compiled registry (`DoctypeStore`). Editing the table by hand does not change
+the schema the engine uses.
 :::
 
-### Acciones y parámetros: un esquema compartido
+### Actions and parameters: a shared schema
 
-La fuente de cada campo es `GET /api/doctype/meta/{doctype}`; aquí solo se
-agrupan los que un lector necesita para entender la fila:
+The source of each field is `GET /api/doctype/meta/{doctype}`; here only the ones a
+reader needs to understand the row are grouped:
 
-| Grupo | Campos |
+| Group | Fields |
 |---|---|
-| Destino | `document_type`, `context` (`Document`, `Collection`, `Document + Collection`, `Global`), `target` (`Document`, `Selection`, `Query`, `None`) |
-| Ejecución | `action_type` (`Server Action`, `Route`, `Widget`), `action` (método, ruta o `app/widget`) |
-| Presentación | `label`, `placement` (`Menu`, `Toolbar`, `Primary`, `Button`), `group`, `order`, `icon`, `variant`, `description`, `row_action`, `hidden` |
-| Reglas y resultado | `requires`, `visible_if`, `enabled_if`, `show_disabled`, `confirm`, `confirm_message`, `success_message`, `refresh`, `result_view` |
-| Propiedad | `app`, `managed` |
+| Destination | `document_type`, `context` (`Document`, `Collection`, `Document + Collection`, `Global`), `target` (`Document`, `Selection`, `Query`, `None`) |
+| Execution | `action_type` (`Server Action`, `Route`, `Widget`), `action` (method, route or `app/widget`) |
+| Presentation | `label`, `placement` (`Menu`, `Toolbar`, `Primary`, `Button`), `group`, `order`, `icon`, `variant`, `description`, `row_action`, `hidden` |
+| Rules and result | `requires`, `visible_if`, `enabled_if`, `show_disabled`, `confirm`, `confirm_message`, `success_message`, `refresh`, `result_view` |
+| Ownership | `app`, `managed` |
 
-`params` es una tabla hija **`Widget Param`**, la misma que usa
-`Dashboard Widget.params`; `parenttype` separa las dos. La fila declara
-`param_name`, `label`, `value_type`, `default`, `options` (array JSON),
-`required`, `description`, `group`, `placeholder`, `depends_on`, `read_only` y
-`hidden`. El contrato y la ejecución están en
-[Actions, Links y Customize](/conceptos/actions-links-customize/#doctype-action).
+`params` is a **`Widget Param`** child table, the same one used by
+`Dashboard Widget.params`; `parenttype` separates the two. The row declares
+`param_name`, `label`, `value_type`, `default`, `options` (JSON array),
+`required`, `description`, `group`, `placeholder`, `depends_on`, `read_only` and
+`hidden`. The contract and the execution are in
+[Actions, Links and Customize](/conceptos/actions-links-customize/#doctype-action).
 
-## Data — importación, exportación y naming
+## Data — import, export and naming
 
-| DocType | Para qué |
+| DocType | What for |
 |---|---|
-| `Document Naming Rule` / `Document Naming Rule Condition` | Reglas de renombrado por condición |
-| `Document Naming Settings` (Single) | Ajustes globales de naming |
+| `Document Naming Rule` / `Document Naming Rule Condition` | Renaming rules by condition |
+| `Document Naming Settings` (Single) | Global naming settings |
 
-La importación, la exportación y la actualización masiva son acciones, no
-documentos: viven en `POST /api/data/import/{doctype}`,
-`GET /api/data/export/{doctype}` y `POST /api/data/bulk-update/{doctype}`, con
-`POST /api/data/export/{doctype}` y `as_job: true` para los lotes grandes.
+Import, export and bulk update are actions, not
+documents: they live in `POST /api/data/import/{doctype}`,
+`GET /api/data/export/{doctype}` and `POST /api/data/bulk-update/{doctype}`, with
+`POST /api/data/export/{doctype}` and `as_job: true` for large batches.
 
-## Desk — notificaciones, paneles y colaboración
+## Desk — notifications, panels and collaboration
 
-| DocType | Para qué |
+| DocType | What for |
 |---|---|
-| `Notification` | Notificación in-app para un usuario |
-| `Notification Settings` | Preferencias de notificación del usuario |
-| `Event` | Evento del feed de actividad |
-| `Desk Layout`, `Dashboard Layout`, `Dashboard Settings` | Posición de iconos, layout por dashboard y estilo global |
-| `Desired State` | Configuración publicada por entidad para agentes de borde |
-| `ToDo` | Tarea rápida asociada a un documento |
-| `Tag` | Etiqueta; `Tag Link` es su tabla de unión interna |
+| `Notification` | In-app notification for a user |
+| `Notification Settings` | The user's notification preferences |
+| `Event` | Activity feed event |
+| `Desk Layout`, `Dashboard Layout`, `Dashboard Settings` | Icon positions, per-dashboard layout and global style |
+| `Desired State` | Configuration published per entity for edge agents |
+| `ToDo` | Quick task associated with a document |
+| `Tag` | Label; `Tag Link` is its internal join table |
 
-## Users — identidad y permisos
+## Users — identity and permissions
 
-| DocType | Para qué |
+| DocType | What for |
 |---|---|
-| `User` | Cuenta: email, username, roles, MFA, estado, preferencias de Desk y `allow_modules` (whitelist de módulos visibles) |
-| `Role`, `Has Role`, `User Type` | Modelo de roles. `Has Role` es la child table de `Workspace.roles`; la autoridad efectiva es `User.roles` y `User.allow_modules`. `Role Profile` y `Module Profile` se retiraron porque duplicaban esos campos |
-| `User Group` | Agrupación de usuarios |
-| `User Permission` | Restricciones por usuario |
-| `DocPerm` / `Custom DocPerm` | Derechos por rol y DocType, con `permlevel`, `set_user_permissions` y tipos personalizados (el segundo los sobrescribe) |
-| `API Key` | Clave `Authorization: token <key>:<secret>` |
-| `Activity Log`, `Access Log` | Registro de acciones y accesos |
-| `Audit Event` | Evidencia append-only de escrituras confirmadas: actor, app, DocType, documento, acción y `request_id`/`job_id`; la escribe el host y su única regla de lectura es `System Manager` |
-| `User Invitation` | Invitación pendiente |
+| `User` | Account: email, username, roles, MFA, status, Desk preferences and `allow_modules` (whitelist of visible modules) |
+| `Role`, `Has Role`, `User Type` | Role model. `Has Role` is the child table of `Workspace.roles`; the effective authority is `User.roles` and `User.allow_modules`. `Role Profile` and `Module Profile` were retired because they duplicated those fields |
+| `User Group` | Grouping of users |
+| `User Permission` | Per-user restrictions |
+| `DocPerm` / `Custom DocPerm` | Rights per role and DocType, with `permlevel`, `set_user_permissions` and custom types (the second overrides the first) |
+| `API Key` | `Authorization: token <key>:<secret>` key |
+| `Activity Log`, `Access Log` | Log of actions and accesses |
+| `Audit Event` | Append-only evidence of committed writes: actor, app, DocType, document, action and `request_id`/`job_id`; the host writes it and its only read rule is `System Manager` |
+| `User Invitation` | Pending invitation |
 
-El diagnóstico de permisos («quién ve qué», el constructor de roles y los
-permisos por página) sale del panel de permisos y de sus endpoints; no se guarda
-como DocType de informe.
+The permission diagnosis ("who sees what", the role builder and the
+per-page permissions) comes from the permissions panel and its endpoints; it is not stored
+as a report DocType.
 
-## Email — correo
+## Email — mail
 
-| DocType | Para qué |
+| DocType | What for |
 |---|---|
-| `Email Account` | Cuenta SMTP/IMAP con TLS/STARTTLS |
-| `Inbound Email` | Mensaje recibido por IMAP: cabeceras, cuerpos, fuente y estado |
-| `Email Domain` | Dominio de envío |
-| `Email Queue` | Cola de salida |
-| `Email Template` | Plantilla reutilizable |
-| `Email Settings` (Single) | Ajustes del hub |
-| `Email Group` | Lista de destinatarios |
-| `Communication` | Mensaje vinculado a un documento |
-| `Auto Email Report` | Informe enviado por correo (módulo `Integrations`) |
+| `Email Account` | SMTP/IMAP account with TLS/STARTTLS |
+| `Inbound Email` | Message received over IMAP: headers, bodies, source and status |
+| `Email Domain` | Sending domain |
+| `Email Queue` | Outbound queue |
+| `Email Template` | Reusable template |
+| `Email Settings` (Single) | Hub settings |
+| `Email Group` | Recipient list |
+| `Communication` | Message linked to a document |
+| `Auto Email Report` | Report sent by email (`Integrations` module) |
 
-## Printing — impresión
+## Printing — print
 
-| DocType | Para qué |
+| DocType | What for |
 |---|---|
-| `Print Format` | Plantilla de un DocType: motor (`Jinja`/`Typst`), fuente, parámetros, datos de muestra y geometría de página |
-| `Print Settings` (Single) | Fallback de página para los formatos |
+| `Print Format` | Template of a DocType: engine (`Jinja`/`Typst`), source, parameters, sample data and page geometry |
+| `Print Settings` (Single) | Page fallback for the formats |
 
-## File — archivos
+## File — files
 
-| DocType | Para qué |
+| DocType | What for |
 |---|---|
-| `File` | Metadatos de un fichero almacenado; el binario vive en el backend |
+| `File` | Metadata of a stored file; the binary lives in the backend |
 
-## Integrations — integraciones y automatización
+## Integrations — integrations and automation
 
-| DocType | Para qué |
+| DocType | What for |
 |---|---|
-| `Webhook` | Envío HTTP ante eventos de documento |
-| `OAuth Client` / `OAuth Provider` / `Connected App` / `Social Login Key` | OAuth saliente y SSO |
-| `LDAP Settings` | Directorio LDAP |
-| `Google Settings`, `Google Calendar`, `Google Contacts` | Integración con Google |
-| `Push Notification` | Notificación in-app encolada, con reintentos y backoff |
-| `Automation Flow` / `Automation Trigger Queue` | Automatización declarativa y su cola |
-| `Reminder`, `Milestone`, `Assignment Rule`, `Auto Repeat` | Recordatorios, hitos y asignación/recurrencia automáticas |
+| `Webhook` | HTTP dispatch on document events |
+| `OAuth Client` / `OAuth Provider` / `Connected App` / `Social Login Key` | Outbound OAuth and SSO |
+| `LDAP Settings` | LDAP directory |
+| `Google Settings`, `Google Calendar`, `Google Contacts` | Google integration |
+| `Push Notification` | Queued in-app notification, with retries and backoff |
+| `Automation Flow` / `Automation Trigger Queue` | Declarative automation and its queue |
+| `Reminder`, `Milestone`, `Assignment Rule`, `Auto Repeat` | Reminders, milestones and automatic assignment/recurrence |
 
 ## Website
 
-| DocType | Para qué |
+| DocType | What for |
 |---|---|
-| `Website Settings` (Single) | Título, página de inicio y ajustes del sitio |
-| `Website Theme`, `Website Script` | Tema y scripts del sitio |
-| `Web Page`, `Web Form` | Página pública y formulario de alta con `html`, `javascript` y `css` crudos; `Web Page` declara además `published_on`, `template` y `meta_image` (hoy sin lector en el servidor); sin campos generados ni builder |
+| `Website Settings` (Single) | Title, home page and site settings |
+| `Website Theme`, `Website Script` | Site theme and scripts |
+| `Web Page`, `Web Form` | Public page and signup form with raw `html`, `javascript` and `css`; `Web Page` also declares `published_on`, `template` and `meta_image` (currently with no reader on the server); no generated fields or builder |
 
-## System — operación
+## System — operation
 
-| DocType | Para qué |
+| DocType | What for |
 |---|---|
-| `System Settings` (Single) | Interruptores de instalación |
-| `Error Log`, `API Request Log`, `View Log`, `Path Log`, `SMS Log` | Diagnóstico y trazas; `SMS Log` registra cada entrega del canal `sms` |
-| `Version` | Historial de cambios de un documento (timeline) |
-| `RQ Job`, `RQ Worker`, `Scheduled Job Type`, `Scheduled Job Log` | Cola y scheduler |
+| `System Settings` (Single) | Installation switches |
+| `Error Log`, `API Request Log`, `View Log`, `Path Log`, `SMS Log` | Diagnosis and traces; `SMS Log` records each delivery of the `sms` channel |
+| `Version` | Change history of a document (timeline) |
+| `RQ Job`, `RQ Worker`, `Scheduled Job Type`, `Scheduled Job Log` | Queue and scheduler |
 
-:::caution[El catálogo depende de las features]
-`Email*` solo existe si se compiló `email`, `Print*` con `print`, y así con cada
-vertical. Un DocType ausente en
-`GET /api/doctype/meta/…` puede significar "feature apagada", no "no existe en
+:::caution[The catalogue depends on the features]
+`Email*` only exists if `email` was compiled, `Print*` with `print`, and so on for each
+vertical. A DocType missing from
+`GET /api/doctype/meta/…` may mean "feature turned off", not "does not exist in
 Ferris".
 :::

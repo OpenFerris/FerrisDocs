@@ -1,141 +1,137 @@
 ---
-title: Seguridad
-description: Sesiones, CSRF, CSP, redacción de secretos, sandbox WASM, mTLS, aislamiento y límites del modelo de seguridad de Ferris.
+title: Security
+description: Sessions, CSRF, CSP, secret redaction, WASM sandbox, mTLS, isolation and the limits of Ferris's security model.
 ---
 
-Ferris adopta una postura **fail-closed**: lo que no está configurado no se
-habilita, y lo que se pide sin estar compilado detiene el arranque. Esta página
-enumera las capas que existen, las que no, y las decisiones que un operador
-todavía tiene que tomar.
+Ferris takes a **fail-closed** stance: what is not configured is not enabled, and
+what is requested without being compiled stops boot. This page lists the layers
+that exist, the ones that do not, and the decisions an operator still has to make.
 
-## Autenticación y sesiones
+## Authentication and sessions
 
-- Login local con contraseña (Argon2) o OAuth2 + userinfo con PKCE S256 forzado.
-- Sesión respaldada en base de datos (`tab_session_store`), no solo en memoria.
-- Cookie `__Host-ferris_session` cuando hay TLS en `[server.tls]` **o**
-  `[server] external_url` es `https://`; entonces es `HttpOnly`,
-  `SameSite=Lax`, `Secure`, `Path=/` y sin `Domain`. Solo en HTTP plano de
-  desarrollo se llama `ferris_session` y omite `Secure`. El borrado reutiliza el
-  mismo nombre, `Path`, `Secure` y `Domain`.
-- Vida absoluta de `session_timeout_minutes` (60 min) y ventana deslizante de
-  `session_idle_timeout_minutes` (30 min); cada petición renueva la segunda, no
-  la primera.
-- Bloqueo tras 5 intentos fallidos durante 15 minutos; el contador de la
-  cuenta y `locked_until` se persisten en la fila del usuario y valen para todas
-  las réplicas. El límite por IP es local al proceso. Un login correcto los
-  limpia.
-- Máximo de 5 sesiones concurrentes por usuario; un login extra se rechaza, no
-  expulsa a la anterior.
-- Política de contraseñas configurable: longitud mínima, las clases
-  mayúscula/minúscula/dígito/símbolo y `password_min_score` (0–4, heurística
-  local de palabras comunes, repeticiones y variedad). `GET
-  /api/auth/password-policy` publica el umbral; la política se edita en
-  `[auth]`, no en el Desk.
-- LDAP opcional en `LDAP Settings`: bind directo con la contraseña enviada o
-  bind de servicio y búsqueda, `ldap://`/`ldaps://`, StartTLS y timeout. Es
-  **fail-closed**: un bind rechazado no cae a la contraseña local salvo que
-  `allow_local_fallback` esté encendido. Los roles no se copian del directorio
-  a una cuenta existente.
-- MFA TOTP opcional, con activación en dos pasos y **re-autenticación por
-  contraseña** en `enable`/`activate`/`disable`.
-- Recuperación de contraseña, verificación de correo e invitaciones con tokens
-  de un solo uso; solo se guarda su digest SHA-256.
-- `Activity Log` registra `login`, `logout` y `login_failed`.
+- Local login with a password (Argon2) or OAuth2 + userinfo with PKCE S256 forced.
+- Session backed by the database (`tab_session_store`), not only in memory.
+- `__Host-ferris_session` cookie when there is TLS in `[server.tls]` **or**
+  `[server] external_url` is `https://`; then it is `HttpOnly`, `SameSite=Lax`,
+  `Secure`, `Path=/` and without `Domain`. Only on plain HTTP in development is it
+  called `ferris_session` and omits `Secure`. Deletion reuses the same name,
+  `Path`, `Secure` and `Domain`.
+- Absolute lifetime of `session_timeout_minutes` (60 min) and a sliding window of
+  `session_idle_timeout_minutes` (30 min); each request renews the second, not the
+  first.
+- Lockout after 5 failed attempts for 15 minutes; the account counter and
+  `locked_until` are persisted in the user row and apply to all replicas. The per-IP
+  limit is local to the process. A successful login clears them.
+- Maximum of 5 concurrent sessions per user; an extra login is rejected, it does
+  not evict the previous one.
+- Configurable password policy: minimum length, the
+  uppercase/lowercase/digit/symbol classes and `password_min_score` (0–4, a local
+  heuristic for common words, repetitions and variety). `GET
+  /api/auth/password-policy` publishes the threshold; the policy is edited in
+  `[auth]`, not in the Desk.
+- Optional LDAP in `LDAP Settings`: direct bind with the password sent or service
+  bind and search, `ldap://`/`ldaps://`, StartTLS and timeout. It is
+  **fail-closed**: a rejected bind does not fall back to the local password unless
+  `allow_local_fallback` is on. Roles are not copied from the directory to an
+  existing account.
+- Optional TOTP MFA, with two-step activation and **password re-authentication** in
+  `enable`/`activate`/`disable`.
+- Password recovery, email verification and invitations with single-use tokens;
+  only their SHA-256 digest is stored.
+- `Activity Log` records `login`, `logout` and `login_failed`.
 
-No hay token bearer ni secreto de firma: la cookie es el identificador de sesión
-y el registro es la autoridad. Cerrar sesión (o "cerrar todas") borra la fila y
-avisa al motor realtime para que cierre los sockets.
+There is no bearer token or signing secret: the cookie is the session identifier
+and the registry is the authority. Signing out (or "sign out everywhere") deletes
+the row and notifies the realtime engine so it closes the sockets.
 
-## Segundo factor, recuperación y claves de API
+## Second factor, recovery and API keys
 
-- `User.mfa_secret` es un campo `Secret`: el motor lo cifra con AES-256-GCM y
-  exige una clave `[secrets]`. Sin clave, habilitar o rotar MFA **falla
-  cerrado**; nunca se escribe el secreto en claro.
-- El último paso TOTP gastado se persiste en `User.mfa_last_step` con una
-  escritura condicional atómica: un código no se puede repetir ni siquiera
-  contra otra réplica.
-- Los tokens de restablecimiento y verificación se guardan como digest SHA-256,
-  caducan (1 h y 48 h) y son de un solo uso. La petición de restablecimiento
-  responde siempre `204`: no revela si la dirección tiene cuenta.
-- Las claves de API se guardan como digest `sha256:<64 hex>`; el secreto se
-  muestra una vez. Una fila heredada con `$argon2...` se actualiza al digest en
-  el primer uso correcto. Las claves caducadas o revocadas se rechazan.
+- `User.mfa_secret` is a `Secret` field: the engine encrypts it with AES-256-GCM and
+  requires a `[secrets]` key. Without a key, enabling or rotating MFA **fails
+  closed**; the secret is never written in the clear.
+- The last spent TOTP step is persisted in `User.mfa_last_step` with an atomic
+  conditional write: a code cannot be repeated even against another replica.
+- Reset and verification tokens are stored as a SHA-256 digest, expire (1 h and
+  48 h) and are single-use. The reset request always responds `204`: it does not
+  reveal whether the address has an account.
+- API keys are stored as a `sha256:<64 hex>` digest; the secret is shown once. An
+  inherited row with `$argon2...` is updated to the digest on the first successful
+  use. Expired or revoked keys are rejected.
 
-## OAuth y verificación de correo
+## OAuth and email verification
 
-- El flujo es **OAuth2 + userinfo**, no OpenID Connect: un `id_token` no se
-  valida (sin JWKS, `iss`, `aud` ni `nonce`). Un proveedor con `oidc = true`
-  detiene el arranque.
-- `require_verified_email` vale `true` por defecto; un `email_verified` ausente
-  o falso se rechaza.
-- El `sub` estable del proveedor se vincula a `User.oauth_subject` y un `sub`
-  distinto se rechaza; el email por sí solo no enlaza una cuenta.
-- El `state` de OAuth vive en `tab_oauth_state` (un solo uso, TTL de 600 s), de
-  modo que el callback puede completarse en cualquier réplica.
-- Las cuotas por clave de API y el rate limiting general **no** son de Ferris:
-  van en la pasarela o el proxy.
+- The flow is **OAuth2 + userinfo**, not OpenID Connect: an `id_token` is not
+  validated (no JWKS, `iss`, `aud` or `nonce`). A provider with `oidc = true` stops
+  boot.
+- `require_verified_email` is `true` by default; an absent or false
+  `email_verified` is rejected.
+- The provider's stable `sub` is linked to `User.oauth_subject` and a different
+  `sub` is rejected; the email alone does not link an account.
+- The OAuth `state` lives in `tab_oauth_state` (single-use, 600 s TTL), so the
+  callback can be completed on any replica.
+- Per-API-key quotas and general rate limiting are **not** Ferris's: they go in the
+  gateway or the proxy.
 
-## Varias réplicas
+## Several replicas
 
-Lo que decide un login no vive en la memoria del proceso: el bloqueo y el paso
-TOTP se persisten en la fila del usuario, el `state` de OAuth en
-`tab_oauth_state` y la sesión en `tab_session_store`. La instantánea de
-`User Permission` se recarga cada 30 segundos en cada instancia: una escritura
-en otra réplica tarda como mucho esa ventana en aplicarse, y un refresco fallido
-conserva la última instantánea buena.
+What decides a login does not live in the process's memory: the lockout and the
+TOTP step are persisted in the user row, the OAuth `state` in `tab_oauth_state` and
+the session in `tab_session_store`. The `User Permission` snapshot is reloaded
+every 30 seconds in each instance: a write on another replica takes at most that
+window to apply, and a failed refresh keeps the last good snapshot.
 
-## Auditoría de escrituras
+## Write auditing {#auditoría-de-escrituras}
 
-En un proceso de servidor (`serve`/`run`), cada insert, update, submit, cancel y
-trash confirmado deja una fila `Audit Event`. El observador es del **host**, no
-del llamante: se registra una vez al arrancar y cubre también los DocType que una
-app registra después.
+In a server process (`serve`/`run`), each confirmed insert, update, submit, cancel
+and trash leaves an `Audit Event` row. The observer belongs to the **host**, not to
+the caller: it is registered once at boot and also covers the DocTypes an app
+registers later.
 
-| Campo | Origen |
+| Field | Origin |
 |---|---|
-| `actor` | Usuario ambiental del write (o el principal del contexto del motor si no hay uno). |
-| `app` | App cuyo dispatch causó la escritura; vacío en una escritura del framework. |
-| `doctype`, `document_name`, `action` | Documento y verbo del ciclo (`insert`, `update`, `submit`, `cancel`, `trash`). |
-| `request_id`, `job_id` | Correlación de la petición HTTP o del job reclamado, cuando existe. |
+| `actor` | Ambient write user (or the engine context's principal if there is none). |
+| `app` | App whose dispatch caused the write; empty for a framework write. |
+| `doctype`, `document_name`, `action` | Document and life-cycle verb (`insert`, `update`, `submit`, `cancel`, `trash`). |
+| `request_id`, `job_id` | Correlation of the HTTP request or the claimed job, when it exists. |
 
-El host deriva esos valores del contexto de ejecución; **no los lee del cuerpo de
-la petición**. La fila se inserta como identidad de sistema y la tabla es
-append-only: la guarda rechaza `update` y `delete` incluso para `System Manager`,
-y ningún rol recibe `create`/`write` en su declaración. La única regla de
-lectura es para `System Manager` (más el bypass habitual de `Administrator`).
+The host derives those values from the execution context; it **does not read them
+from the request body**. The row is inserted as the system identity and the table
+is append-only: the store rejects `update` and `delete` even for `System Manager`,
+and no role receives `create`/`write` in its declaration. The only read rule is for
+`System Manager` (plus `Administrator`'s usual bypass).
 
-Una escritura con `write-disposition.silent` también deja traza: `silent` evita
-que la app reentre en sus propios handlers, no que el host observe la escritura.
-El propio `Audit Event` se excluye del observador para no auditarse a sí mismo.
-Si la inserción de la fila falla, se emite un `warn` y la escritura de negocio
-—ya confirmada— no se revierte.
+A write with `write-disposition.silent` also leaves a trace: `silent` keeps the app
+from re-entering its own handlers, not the host from observing the write. `Audit
+Event` itself is excluded from the observer so it does not audit itself. If the row
+insert fails, a `warn` is emitted and the business write —already confirmed— is not
+reverted.
 
-La auditoría cubre **escrituras**, no lecturas. Las lecturas siguen teniendo solo
-los logs de petición y `View Log`.
+Auditing covers **writes**, not reads. Reads still only have the request logs and
+`View Log`.
 
 ## CSRF
 
-Toda mutación autenticada por **cookie** exige `X-CSRF-Token`. El token lo
-entrega el login o `GET /api/auth/session`, y el Desk lo devuelve en cada
-llamada.
+Every mutation authenticated by **cookie** requires `X-CSRF-Token`. The token is
+delivered by login or `GET /api/auth/session`, and the Desk returns it on every
+call.
 
-| Caso | CSRF |
+| Case | CSRF |
 |---|---|
-| Cookie de sesión + `POST`/`PUT`/`PATCH`/`DELETE` | Obligatorio |
-| `Authorization: token <key>:<secret>` | Exento |
-| `GET`/`HEAD`/`OPTIONS` | Exento |
-| Certificado de cliente en `/api/method/*` | Exento |
+| Session cookie + `POST`/`PUT`/`PATCH`/`DELETE` | Required |
+| `Authorization: token <key>:<secret>` | Exempt |
+| `GET`/`HEAD`/`OPTIONS` | Exempt |
+| Client certificate on `/api/method/*` | Exempt |
 
-`logout` también lleva CSRF: es una ruta pública con efecto sobre la sesión, y
-un formulario de otro sitio no debe poder cerrarla.
+`logout` also carries CSRF: it is a public route with an effect on the session, and
+a form from another site must not be able to close it.
 
-## Cabeceras de seguridad
+## Security headers
 
-Cada respuesta, incluido el 404, sale con:
+Every response, including the 404, goes out with:
 
-El WebSocket de socket.io es *same-origin*, así que `connect-src 'self'` lo
-cubre; el código **prohíbe** `ws:`/`wss:` explícitos (hay un test que lo
-comprueba), porque abrirlos permitiría exfiltración a cualquier host.
+The socket.io WebSocket is *same-origin*, so `connect-src 'self'` covers it; the
+code **forbids** explicit `ws:`/`wss:` (there is a test that checks it), because
+opening them would allow exfiltration to any host.
 
 ```text
 Content-Security-Policy: default-src 'self';
@@ -155,130 +151,130 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 X-XSS-Protection: 0
 ```
 
-- El **nonce** se genera por respuesta y se estampa en los `<script>` inline que
-  emite el servidor: el bootstrap del sitio público y los globales de documento.
-  El bundle del Desk es un módulo `same-origin` y no necesita nonce.
-- `script-src` **no** incluye `'unsafe-eval'`. Lo que sí lleva es
-  `'wasm-unsafe-eval'`, que permite instanciar el wasm same-origin (`pkg/*.wasm`)
-  sin abrir `eval` de JavaScript.
-- `blob:` en `script-src` existe para una sola cosa: el módulo de **Client
-  Script**, que el Desk carga con `import()` de un blob. `worker-src`/`child-src`
-  lo cubren para los workers y los adjuntos que el navegador materializa.
-- `style-src 'unsafe-inline'` es necesario porque el Desk fija custom properties
-  de tema y de geometría de dashboard en atributos `style`; no habilita hojas
-  externas.
-- `img-src` nombra un host concreto para las teselas del widget de geolocalización;
-  no hay un comodín `https:`.
+- The **nonce** is generated per response and stamped on the inline `<script>` tags
+  the server emits: the public site bootstrap and the document globals. The Desk
+  bundle is a `same-origin` module and does not need a nonce.
+- `script-src` does **not** include `'unsafe-eval'`. What it does carry is
+  `'wasm-unsafe-eval'`, which allows instantiating same-origin wasm (`pkg/*.wasm`)
+  without opening JavaScript `eval`.
+- `blob:` in `script-src` exists for one thing only: the **Client Script** module,
+  which the Desk loads with `import()` from a blob. `worker-src`/`child-src` cover
+  it for workers and for attachments the browser materializes.
+- `style-src 'unsafe-inline'` is needed because the Desk sets theme and dashboard
+  geometry custom properties in `style` attributes; it does not enable external
+  stylesheets.
+- `img-src` names a specific host for the geolocation widget's tiles; there is no
+  `https:` wildcard.
 
-`frame-ancestors` y `X-Frame-Options` bloquean el clickjacking. `X-XSS-Protection:
-0` desactiva el filtro XSS obsoleto, que introduce más problemas de los que
-resuelve.
+`frame-ancestors` and `X-Frame-Options` block clickjacking. `X-XSS-Protection: 0`
+disables the obsolete XSS filter, which introduces more problems than it solves.
 
-## Redacción de secretos
+## Secret redaction
 
-Tres capas, no una:
+Three layers, not one:
 
-1. **Tipos**: `DatabaseConfig`, `AuthConfig`, `RedisConfig`, `SearchConfig`,
-   `EmailAccountConfig`, `S3Config`, `AzureConfig`, `SecretsConfig` y `CliConfig` tienen `Debug` escrito a mano que enmascara sus
-   credenciales. Un `{:?}` en un log no las imprime.
-2. **Informes**: `ferris config show` sustituye por `<redacted>` las claves
+1. **Types**: `DatabaseConfig`, `AuthConfig`, `RedisConfig`, `SearchConfig`,
+   `EmailAccountConfig`, `S3Config`, `AzureConfig`, `SecretsConfig` and `CliConfig`
+   have a hand-written `Debug` that masks their credentials. A `{:?}` in a log does
+   not print them.
+2. **Reports**: `ferris config show` replaces with `<redacted>` the keys
    `password`, `passwd`, `secret`, `token`, `access_token`,
-   `refresh_token`, `api_key`, `private_key`, `signing_key`, y la contraseña de
-   una URL.
-3. **Valores**: `SecretValue`, el plaintext de un `Secret`, no implementa
-   `Display` ni `Serialize`; solo sale por una lectura que pidió explícitamente
-   revelar.
+   `refresh_token`, `api_key`, `private_key`, `signing_key`, and the password of a
+   URL.
+3. **Values**: `SecretValue`, the plaintext of a `Secret`, implements neither
+   `Display` nor `Serialize`; it only comes out through a read that explicitly
+   asked to reveal it.
 
 :::caution
-`ferris.toml` guarda las credenciales en claro. La redacción evita filtrarlas en
-pantalla y en logs, no las cifra en disco. Protege el fichero o genera uno
-efímero desde el gestor de secretos.
+`ferris.toml` stores credentials in the clear. Redaction prevents leaking them on
+screen and in logs, it does not encrypt them on disk. Protect the file or generate
+an ephemeral one from the secrets manager.
 :::
 
-## Sandbox WASM
+## WASM sandbox
 
-Un plugin no recibe el proceso; recibe un mundo y un conjunto de capacidades.
+A plugin does not receive the process; it receives a world and a set of
+capabilities.
 
-- **Mundo**: `<wasm_dir>/<app>/` (`apps/<app>/` en un bench,
-  `sites/<site>/plugins/<app>/` en un sitio) montado en `/world`,
-  lectura/escritura. El preopen es el sandbox: wasmtime rechaza `..`, rutas que
-  salen de la raíz y un root simbólico. El montaje es por instancia, así que una
-  app no ve el mundo de otra.
-- **Capacidades primordiales**, siempre concedidas: rutas propias, HTTP saliente
-  bajo política, docstore, config, scheduler, notificaciones, pubsub y su mundo.
-- **Capacidades específicas**, declaradas por la app y aprobadas por el operador
-  en `grants.toml`: `http-unrestricted`, `tls-client`, `tls-server`, `streams`,
+- **World**: `<wasm_dir>/<app>/` (`apps/<app>/` in a bench,
+  `sites/<site>/plugins/<app>/` in a site) mounted at `/world`, read/write. The
+  preopen is the sandbox: wasmtime rejects `..`, paths that escape the root and a
+  symlinked root. The mount is per instance, so one app does not see another's
+  world.
+- **Primordial capabilities**, always granted: its own routes, outbound HTTP under
+  policy, docstore, config, scheduler, notifications, pubsub and its world.
+- **Specific capabilities**, declared by the app and approved by the operator in
+  `grants.toml`: `http-unrestricted`, `tls-client`, `tls-server`, `streams`,
   `streams-listen`, `udp`, `raw-sockets`, `dns-server`, `pki`, `process`,
-  `overrides` y `threads`.
-- **Recursos**: cada llamada al guest tiene un deadline de CPU (reloj de épocas
-  de wasmtime) y los payloads están acotados.
+  `overrides` and `threads`.
+- **Resources**: each guest call has a CPU deadline (wasmtime epoch clock) and the
+  payloads are bounded.
 
-No hay `[apps] trusted`, ni lista de grants, ni perfil de confianza. Declarar una
-capacidad específica es la petición y la concesión; el host la aplica y rechaza
-el import si no está. Una app no puede leer las claves `secret` de la
-configuración del operador.
+There is no `[apps] trusted`, no grant list, no trust profile. Declaring a specific
+capability is the request and the grant; the host applies it and rejects the import
+if it is not there. An app cannot read the operator configuration's `secret` keys.
 
-## mTLS y dispositivos
+## mTLS and devices
 
-Con `[server.tls] client_ca_path`, el servidor solicita certificado de cliente y
-lo verifica contra esa CA. Con `require_client_cert = true`, lo exige.
+With `[server.tls] client_ca_path`, the server requests a client certificate and
+verifies it against that CA. With `require_client_cert = true`, it requires one.
 
-- El certificado se adjunta a la petición en el handshake, antes de cualquier
-  ruta.
-- Se acepta como credencial para `/api/method/*`, no para `/api/resource/*`.
-- La CA interna (`[server.pki]`) emite certificados de dispositivo y mantiene la
-  lista de revocación consultada en el handshake: un certificado revocado se
-  rechaza antes de ejecutar la ruta.
-- La clave de la CA nunca se entrega a un plugin.
+- The certificate is attached to the request in the handshake, before any route.
+- It is accepted as a credential for `/api/method/*`, not for `/api/resource/*`.
+- The internal CA (`[server.pki]`) issues device certificates and keeps the
+  revocation list consulted in the handshake: a revoked certificate is rejected
+  before running the route.
+- The CA key is never handed to a plugin.
 
-## Aislamiento
+## Isolation
 
-| Nivel | Cómo se aísla |
+| Level | How it is isolated |
 |---|---|
-| App WASM | Mundo propio, capacidades, deadline de CPU, sin acceso al host. |
-| Petición | Sesión o certificado; permisos por DocType y rol. |
-| Ficheros | ACL por fichero; `/private/files/<path>` con sesión y ACL; descargas firmadas con expiración y HMAC; `/backups/*` solo para administradores. |
-| Proceso | Una base de datos por proceso. |
+| WASM app | Its own world, capabilities, CPU deadline, no access to the host. |
+| Request | Session or certificate; per-DocType and role permissions. |
+| Files | Per-file ACL; `/private/files/<path>` with session and ACL; signed downloads with expiry and HMAC; `/backups/*` for administrators only. |
+| Process | One database per process. |
 
 :::danger[Multi-tenant]
-`TenantManager` y `ferris tenant` gestionan configuraciones de tenant (un JSON
-por tenant, con su base de datos, Redis, ficheros y admin), pero el servidor
-**no** resuelve el tenant por `Host` en la ruta de petición. Un proceso sirve la
-base que dice su configuración. No presentes una instalación como multi-tenant
-por host sin poner un enrutador delante que seleccione la instancia.
+`TenantManager` and `ferris tenant` manage tenant configurations (one JSON per
+tenant, with its database, Redis, files and admin), but the server does **not**
+resolve the tenant by `Host` on the request path. A process serves the database its
+configuration says. Do not present an installation as multi-tenant by host without
+putting a router in front that selects the instance.
 :::
 
-## Qué NO hace Ferris
+## What Ferris does NOT do
 
-- **No hay WAF** ni filtrado de payloads de aplicación.
-- **No hay rate limiting global** por IP o por ruta, ni cuotas por clave de API;
-  solo el bloqueo de login por usuario y el limitador del flujo de recuperación.
-  Las cuotas, si hacen falta, van en la pasarela o el proxy.
-- **No hay antivirus** ni análisis de ficheros subidos.
-- **No hay cifrado del fichero de configuración**.
-- **No hay rotación automática** de secretos de integración o certificados.
-- **No hay SSO SAML** ni validación de OIDC/`id_token`; OAuth2 + userinfo es el
-  mecanismo soportado.
-- **No hay aislamiento multi-tenant por host** en el servidor.
-- **No hay métricas Prometheus** ni trazas OTLP cableadas.
-- **No hay registro de lecturas** más allá de los logs de petición.
+- **No WAF** or application payload filtering.
+- **No global rate limiting** per IP or per route, and no per-API-key quotas; only
+  per-user login lockout and the recovery flow's limiter. Quotas, if needed, go in
+  the gateway or the proxy.
+- **No antivirus** or analysis of uploaded files.
+- **No encryption of the configuration file**.
+- **No automatic rotation** of integration secrets or certificates.
+- **No SAML SSO** or OIDC/`id_token` validation; OAuth2 + userinfo is the supported
+  mechanism.
+- **No multi-tenant isolation by host** in the server.
+- **No Prometheus metrics** or wired OTLP traces.
+- **No read log** beyond the request logs.
 
-## Lista de endurecimiento
+## Hardening checklist
 
-- [ ] Clave de secretos por entorno, nunca en el repositorio. MFA no se puede
-      habilitar sin ella.
-- [ ] TLS con `min_version = "1.3"` si el cliente lo soporta.
-- [ ] `external_url` correcto y HTTPS: decide el `Secure` de la cookie; CORS
-      apagado o con lista explícita.
-- [ ] `body_limit_mb` y timeouts alineados con el proxy.
-- [ ] Base de datos con `verify-full` y usuario de mínimos privilegios.
-- [ ] Ficheros y mundos de plugins en volúmenes con permisos restringidos.
-- [ ] `[secrets] previous_keys` solo mientras queden filas por reescribir.
-- [ ] Revisar qué apps están en `[apps] enabled` y qué capacidades declaran.
-- [ ] `ferris doctor` en el pipeline de despliegue.
-- [ ] Logs de petición recolectados y alertados en 5xx.
+- [ ] Secrets key per environment, never in the repository. MFA cannot be enabled
+      without it.
+- [ ] TLS with `min_version = "1.3"` if the client supports it.
+- [ ] Correct `external_url` and HTTPS: it decides the cookie's `Secure`; CORS off
+      or with an explicit list.
+- [ ] `body_limit_mb` and timeouts aligned with the proxy.
+- [ ] Database with `verify-full` and a least-privilege user.
+- [ ] Files and plugin worlds on volumes with restricted permissions.
+- [ ] `[secrets] previous_keys` only while rows remain to be rewritten.
+- [ ] Review which apps are in `[apps] enabled` and which capabilities they
+      declare.
+- [ ] `ferris doctor` in the deployment pipeline.
+- [ ] Request logs collected and alerted on 5xx.
 
-## Ejemplo endurecido
+## Hardened example
 
 ```toml
 [server]
@@ -299,5 +295,5 @@ openssl rand -hex 32                       # FERRIS_SECRET_KEY
 curl -sI https://erp.example.com/health | grep -i strict-transport-security
 ```
 
-La segunda comprobación debe devolver la cabecera HSTS; si no aparece, el
-proceso no está viendo la petición por HTTPS o el proxy la está eliminando.
+The second check must return the HSTS header; if it does not appear, the process is
+not seeing the request over HTTPS or the proxy is stripping it.

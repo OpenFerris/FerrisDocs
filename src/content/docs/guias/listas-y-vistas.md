@@ -1,34 +1,35 @@
 ---
-title: Receta — listas y vistas
-description: Cómo una vista de colección sale de la metadata, cómo enlazarla desde el Desk y cómo añadir filtros, columnas y acciones de colección y fila sin codificar DocTypes.
+title: Recipe — lists and views
+description: How a collection view comes out of the metadata, how to link it from the Desk and how to add filters, columns and collection and row actions without hardcoding DocTypes.
 ---
 
-Una vista de colección no se escribe: se **declara**. La ruta trae el DocType y la
-metadata trae columnas, filtros y modos. Esta receta cubre cómo aprovecharlo y
-dónde sí hay que tocar código.
+A collection view is not written: it is **declared**. The route brings the
+DocType and the metadata brings columns, filters and modes. This recipe covers how
+to take advantage of that and where you really do have to touch code.
 
-## La regla: nada codificado
+## The rule: nothing hardcoded
 
 ```rust
-// mal
+// wrong
 let rows = store.list("Sales Invoice", &params).await;
 
-// bien
+// right
 let doctype = params.with(|p| p.get("doctype").unwrap_or_default());
 let rows = store.list(&doctype, &params).await;
 ```
 
-El `:module` y el `:doctype` de la URL son la única fuente. Un DocType escrito a
-mano en una vista es un defecto: no cambia con la metadata, no respeta renombrados
-y rompe la app en cuanto el DocType no existe en esa instalación.
+The `:module` and `:doctype` of the URL are the only source. A DocType written by
+hand in a view is a defect: it does not change with the metadata, it does not
+respect renames and it breaks the app as soon as the DocType does not exist in
+that installation.
 
 :::tip
-Si necesitas una vista para un DocType concreto, declara sus campos y sus modos en
-la metadata. La vista genérica ya sabe dibujarlos; lo que no sabe es inventarse un
-DocType que no existe.
+If you need a view for a specific DocType, declare its fields and its modes in
+the metadata. The generic view already knows how to draw them; what it does not
+know is how to invent a DocType that does not exist.
 :::
 
-## 1. Columnas
+## 1. Columns
 
 ```rust
 use ferris_schema::{DoctypeMeta, FieldMeta};
@@ -41,23 +42,23 @@ DoctypeMeta::new("Proyecto", "Projects")
     .field(FieldMeta::date("inicio").label("Inicio").in_list_view())
 ```
 
-`in_list_view` decide qué columnas ve el usuario por defecto. El orden por defecto
-es `creation desc`; el usuario puede cambiarlo y su elección se guarda en la
-`SavedView` de ese DocType. El selector **Columnas** de la barra de la lista
-muestra u oculta cualquier columna de la metadata (también las del sistema, como
-`Created`); la elección se guarda en la misma `SavedView` y «Restablecer
-columnas» vuelve al conjunto declarado. Nunca se puede ocultar la última columna.
+`in_list_view` decides which columns the user sees by default. The default order
+is `creation desc`; the user can change it and their choice is saved in that
+DocType's `SavedView`. The **Columns** picker in the list bar shows or hides any
+column from the metadata (including system ones, such as `Created`); the choice is
+saved in the same `SavedView` and "Reset columns" goes back to the declared set.
+The last column can never be hidden.
 
-Para columnas que no son campos, declara un campo virtual (`virtual`) o deja que la
-vista compuesta calcule la presentación: no añadas una columna “de mentira” a la
+For columns that are not fields, declare a virtual field (`virtual`) or let the
+composite view compute the presentation: do not add a "fake" column to the
 metadata.
 
-## 2. Filtros
+## 2. Filters
 
-Dos conjuntos, sin pisarse:
+Two sets, without clashing:
 
-- **rápidos**: los campos `in_standard_filter` más los `Select`/`Check`;
-- **avanzados**: todos los de `filter_fields(meta)`.
+- **quick**: the `in_standard_filter` fields plus the `Select`/`Check` ones;
+- **advanced**: all of `filter_fields(meta)`.
 
 ```rust
 DoctypeMeta::new("Proyecto", "Projects")
@@ -65,28 +66,26 @@ DoctypeMeta::new("Proyecto", "Projects")
     .field(FieldMeta::check("archivado").label("Archivado").in_standard_filter())
 ```
 
-Un filtro nuevo se declara una vez y aparece en las dos superficies. Filtrar
-resetea la página: pedir “página 3 del filtro nuevo” devolvería filas de otro
-conjunto.
+A new filter is declared once and appears in both surfaces. Filtering resets the
+page: asking for "page 3 of the new filter" would return rows from another set.
 
-## 2.1 Búsqueda, paginación y tamaño
+## 2.1 Search, pagination and size
 
-La lista tiene buscador propio: el término viaja como `search` y el servidor lo
-aplica con el mismo filtro de `Permission::Read` que el resto de la consulta, así
-que no revela filas ajenas. La barra inferior ofrece página anterior/siguiente y
-un selector de tamaño; `page`, `page_size` y el total salen del sobre de la
-respuesta (`data`, `total`, `limit`, `offset`, `page`, `page_size`). Cambiar de
-página no reinicia los filtros, y cambiar de filtro o de búsqueda vuelve a la
-página 1.
+The list has its own search box: the term travels as `search` and the server
+applies it with the same `Permission::Read` filter as the rest of the query, so it
+does not reveal other people's rows. The bottom bar offers previous/next page and
+a size picker; `page`, `page_size` and the total come from the response envelope
+(`data`, `total`, `limit`, `offset`, `page`, `page_size`). Changing page does not
+reset the filters, and changing filter or search goes back to page 1.
 
-La **búsqueda global** del Desk (la paleta) no es la de la lista: consulta
-`GET /api/search`, agrupa los resultados en páginas, informes y documentos, y
-añade comandos locales (Desk, Ajustes, Consola) filtrados por rol. Un `404` de esa
-ruta significa que `[features] search = false`, no “sin resultados”.
+The Desk's **global search** (the palette) is not the list's search: it queries
+`GET /api/search`, groups the results into pages, reports and documents, and adds
+local commands (Desk, Settings, Console) filtered by role. A `404` from that route
+means `[features] search = false`, not "no results".
 
-## 3. Enlazar la vista
+## 3. Linking the view
 
-Desde la sidebar, un workspace declara el item:
+From the sidebar, a workspace declares the item:
 
 ```rust
 WorkspaceSpec::new("projects", "Proyectos")
@@ -94,55 +93,53 @@ WorkspaceSpec::new("projects", "Proyectos")
     .item(Item::doctype("Proyecto"))
 ```
 
-`Item::doctype` deja que el feed del Desk resuelva el módulo y el `href` del
-DocType. Si escribes la URL a mano, un DocType movido de módulo deja el enlace
-roto.
+`Item::doctype` lets the Desk feed resolve the module and the DocType's `href`. If
+you write the URL by hand, a DocType moved between modules leaves the link broken.
 
-Para una vista concreta, la URL es explícita y vive bajo el propio DocType:
+For a specific view, the URL is explicit and lives under the DocType itself:
 
-| Vista | Ruta |
+| View | Route |
 |---|---|
-| Lista | `/desk/{module}/{doctype}` o `/desk/{module}/{doctype}/list` |
+| List | `/desk/{module}/{doctype}` or `/desk/{module}/{doctype}/list` |
 | Kanban | `/desk/{module}/{doctype}/kanban` |
-| Calendario | `/desk/{module}/{doctype}/calendar` |
-| Árbol | `/desk/{module}/{doctype}/tree` |
+| Calendar | `/desk/{module}/{doctype}/calendar` |
+| Tree | `/desk/{module}/{doctype}/tree` |
 | Gantt | `/desk/{module}/{doctype}/gantt` |
-| Informe | `/desk/{module}/{doctype}/report` |
+| Report | `/desk/{module}/{doctype}/report` |
 
-Las formas cortas (`/kanban/:doctype`, `/calendar/:doctype`, `/tree/:doctype`,
-`/gantt/:doctype`, `/report/:doctype`) siguen existiendo para enlaces externos y
-marcadores guardados; el selector de vistas de la barra superior navega siempre a
-la forma canónica.
+The short forms (`/kanban/:doctype`, `/calendar/:doctype`, `/tree/:doctype`,
+`/gantt/:doctype`, `/report/:doctype`) still exist for external links and saved
+bookmarks; the view picker in the top bar always navigates to the canonical form.
 
-La vista que abre el índice la declara el DocType (`default_view`). La primera
-visita de la sesión a `/desk/{module}/{doctype}` redirige a esa vista; `…/list`
-sigue siendo la forma explícita de abrir la lista y no se redirige.
+The view the index opens is declared by the DocType (`default_view`). The
+session's first visit to `/desk/{module}/{doctype}` redirects to that view;
+`…/list` remains the explicit way to open the list and is not redirected.
 
-## 4. Ajustes por vista
+## 4. Per-view settings
 
-Las vistas leen su configuración de la metadata. Se edita en **Ajustes del
-DocType** (menú `⋯` del editor de diseño), pestaña por pestaña, y cada valor se
-guarda como `Property Setter`. El servidor valida el campo y su tipo al guardar:
-un nombre inexistente o un tipo que el renderizador no sabe usar se rechaza con
-un error, no se guarda para ignorarse después.
+Views read their configuration from the metadata. It is edited in **DocType
+settings** (the `⋯` menu of the design editor), tab by tab, and each value is
+saved as a `Property Setter`. The server validates the field and its type on save:
+a nonexistent name or a type the renderer does not know how to use is rejected
+with an error, not saved only to be ignored later.
 
-| Vista | Ajustes |
+| View | Settings |
 |---|---|
-| Lista | `sort_field`, `sort_order`, `search_fields` |
+| List | `sort_field`, `sort_order`, `search_fields` |
 | Kanban | `kanban_group_field`, `kanban_card_fields` |
-| Calendario | `date_field`, `calendar_end_field`, `calendar_title_field` |
-| Árbol | `tree_parent_field`, `tree_label_field`, `tree_expanded_levels` |
+| Calendar | `date_field`, `calendar_end_field`, `calendar_title_field` |
+| Tree | `tree_parent_field`, `tree_label_field`, `tree_expanded_levels` |
 | Gantt | `gantt_start_field`, `gantt_end_field`, `gantt_dependency_field`, `gantt_progress_field` |
 | General | `default_view` |
 
 ## 5. Kanban
 
-El tablero agrupa por `kanban_group_field`: un `Select` **multi-valor** (las
-columnas son sus opciones, en el orden declarado) o un `Link` (las columnas son
-los valores presentes en los documentos). Si el DocType no declara ninguno, se
-mantiene la regla histórica —el primer `Select` con varias opciones— y, si
-tampoco hay, los grupos salen de solo lectura sobre `docstatus`: un `docstatus`
-se cambia con submit/cancel, nunca con un `update`.
+The board groups by `kanban_group_field`: a **multi-value** `Select` (the columns
+are its options, in the declared order) or a `Link` (the columns are the values
+present in the documents). If the DocType declares neither, the historical rule is
+kept —the first `Select` with several options— and, if there is none either, the
+groups come out read-only over `docstatus`: a `docstatus` is changed with
+submit/cancel, never with an `update`.
 
 ```rust
 DoctypeMeta::new("Tarea", "Projects")
@@ -153,131 +150,131 @@ DoctypeMeta::new("Tarea", "Projects")
         .label("Estado"))
 ```
 
-Mover una tarjeta es una escritura real: se aplica de forma optimista, se espera
-la respuesta y, si el servidor la rechaza, la tarjeta vuelve a su columna y el
-error se muestra. Las flechas de la tarjeta son la alternativa de teclado al
-arrastre.
+Moving a card is a real write: it is applied optimistically, the response is
+awaited and, if the server rejects it, the card goes back to its column and the
+error is shown. The card's arrows are the keyboard alternative to dragging.
 
-## 6. Calendario
+## 6. Calendar
 
-`date_field` es el día del documento; `calendar_end_field` (opcional) lo
-convierte en un evento de varios días y `calendar_title_field` cambia el texto de
-la tarjeta. Sin `date_field` se usa `creation` y la vista lo **dice**. La
-navegación es por mes o por semana, con «Hoy» y creación por día.
+`date_field` is the document's day; `calendar_end_field` (optional) turns it into a
+multi-day event and `calendar_title_field` changes the card's text. Without
+`date_field`, `creation` is used and the view **says so**. Navigation is by month
+or by week, with "Today" and creation by day.
 
-## 7. Árbol
+## 7. Tree
 
-`tree_parent_field` debe ser un `Link` a este mismo DocType. La vista anida los
-documentos, expande los niveles de `tree_expanded_levels` en la primera apertura,
-guarda la expansión por DocType y filtra por búsqueda mostrando el camino a cada
-coincidencia. Un padre desconocido o un ciclo no hace desaparecer filas: el
-documento se pinta como raíz. Sin campo padre, la vista explica qué falta y
-enlaza a los ajustes.
+`tree_parent_field` must be a `Link` to this same DocType. The view nests the
+documents, expands the levels from `tree_expanded_levels` on first opening, saves
+the expansion per DocType and filters by search, showing the path to each match.
+An unknown parent or a cycle does not make rows disappear: the document is painted
+as a root. Without a parent field, the view explains what is missing and links to
+the settings.
 
-El menú de cada fila permite **mover** el documento a otro padre o al nivel
-superior (permiso `write`) y **borrarlo** (permiso `delete`). No es una API de
-árbol: el movimiento es `PATCH /api/resource/{doctype}/{name}` con el campo padre
-y nada más, y el borrado es `DELETE /api/resource/{doctype}/{name}`. El
-movimiento pide confirmación con un selector que excluye el propio documento y
-todo su subárbol, y la jerarquía local solo cambia **después** de que el servidor
-acepte la escritura; si la rechaza, el árbol queda donde estaba. El borrado no
-cascada: los hijos conservan el enlace roto y se pintan como raíces, así que la
-rama nunca se oculta. El servidor sigue autorizando cada escritura.
+Each row's menu allows **moving** the document to another parent or to the top
+level (`write` permission) and **deleting** it (`delete` permission). It is not a
+tree API: the move is `PATCH /api/resource/{doctype}/{name}` with the parent field
+and nothing else, and the delete is
+`DELETE /api/resource/{doctype}/{name}`. The move asks for confirmation with a
+picker that excludes the document itself and its whole subtree, and the local
+hierarchy only changes **after** the server accepts the write; if it rejects it,
+the tree stays where it was. Deletion does not cascade: children keep the broken
+link and are painted as roots, so the branch is never hidden. The server still
+authorizes every write.
 
 ## 8. Gantt
 
-Una rejilla de días con una barra por documento entre `gantt_start_field` y
-`gantt_end_field`. `gantt_progress_field` (Percent, Int o Float) rellena la barra
-y `gantt_dependency_field` muestra «después de …». No dibuja flechas de
-dependencia.
+A grid of days with one bar per document between `gantt_start_field` and
+`gantt_end_field`. `gantt_progress_field` (Percent, Int or Float) fills the bar and
+`gantt_dependency_field` shows "after …". It does not draw dependency arrows.
 
-Con permiso `write`, las fechas se editan desde la propia vista: arrastrar la
-barra la mueve, arrastrar un borde cambia el inicio o el fin, y pulsar la barra
-abre un diálogo con las dos fechas (el camino de teclado). Cada gesto escribe
-`PATCH /api/resource/{doctype}/{name}` con los dos campos de fecha; un `Datetime`
-conserva su hora. La barra se mueve de inmediato y, si el servidor rechaza la
-escritura, vuelve a las fechas anteriores y la vista explica el motivo. El rango
-nunca queda invertido: el borde que se arrastra se detiene en el opuesto. El
-zoom y la ventana de 120 días se mantienen; una barra recortada por la ventana
-escribe su fecha real, no el recorte.
+With `write` permission, the dates are edited from the view itself: dragging the
+bar moves it, dragging an edge changes the start or the end, and clicking the bar
+opens a dialog with the two dates (the keyboard path). Each gesture writes
+`PATCH /api/resource/{doctype}/{name}` with the two date fields; a `Datetime` keeps
+its time. The bar moves immediately and, if the server rejects the write, it goes
+back to the previous dates and the view explains why. The range is never
+inverted: the edge being dragged stops at the opposite one. Zoom and the 120-day
+window are kept; a bar clipped by the window writes its real date, not the clipped
+one.
 
-## 9. Acciones de colección
+## 9. Collection actions
 
-La barra de la colección es del host: recargar, exportar página, exportar
-selección y eliminar. No hay un slot `list.toolbar.bulk`, así que una app no
-inyecta un botón: declara una fila `DocType Action` con `context = Collection` o
-`Document + Collection` en `actions/*.json` y el Desk la pinta según su
-`placement`. La receta está en [Acciones](/apps/acciones/#acción-de-selección).
+The collection bar belongs to the host: reload, export page, export selection and
+delete. There is no `list.toolbar.bulk` slot, so an app does not inject a button:
+it declares a `DocType Action` row with `context = Collection` or
+`Document + Collection` in `actions/*.json` and the Desk paints it according to
+its `placement`. The recipe is in
+[Actions](/apps/acciones/#acción-de-selección).
 
-El `target` decide qué recibe la acción:
+The `target` decides what the action receives:
 
-- `Selection` exige una selección no vacía; el Desk envía `selection` en **una**
-  petición a `POST /api/action/{doctype}/{action}` y el servidor la limita a
-  **500** nombres; el método autoriza cada documento;
-- `Query` recibe `filters` y el método debe paginar el conjunto filtrado; no
-  depende de filas marcadas.
+- `Selection` requires a non-empty selection; the Desk sends `selection` in **one**
+  request to `POST /api/action/{doctype}/{action}` and the server limits it to
+  **500** names; the method authorizes each document;
+- `Query` receives `filters` and the method must paginate the filtered set; it
+  does not depend on checked rows.
 
-`placement` se respeta también en la barra de colección: `Menu` va al “⋯”,
-`Toolbar` se pinta como botón etiquetado y `Primary` ocupa la primaria solo si la
-página no tiene ya la suya (“New” o el menú de selección); si la tiene, cae a
-`Toolbar`. En la lista se envían la selección y los filtros activos; en informe y
-calendario, sus filtros propios. Kanban, árbol y Gantt no exponen un modelo de
-filtros de lista ni selección múltiple, así que allí una acción `Selection` no se
-ofrece y una `Query` recibe `filters` vacío hasta que esa vista los publique.
+`placement` is also honoured in the collection bar: `Menu` goes to the "⋯",
+`Toolbar` is painted as a labelled button and `Primary` takes the primary slot
+only if the page does not already have its own ("New" or the selection menu); if
+it does, it falls back to `Toolbar`. In the list the selection and the active
+filters are sent; in report and calendar, their own filters. Kanban, tree and Gantt
+do not expose a list filter model or multi-selection, so there a `Selection`
+action is not offered and a `Query` receives empty `filters` until that view
+publishes them.
 
-Mientras haya filas marcadas, el menú de selección de la top bar aparece; sin
-selección, el mismo botón no se dibuja. Reglas:
+While there are checked rows, the top bar's selection menu appears; without a
+selection, the same button is not drawn. Rules:
 
-- una acción de colección es una petición al servidor, no N escrituras desde el
-  navegador; el borrado nativo sigue yendo a
-  `POST /api/data/bulk-delete/{doctype}` con `{ "names": [...] }` y el servidor
-  autoriza `Delete` por documento;
-- la opción de borrar solo aparece con `canDelete`; un `403` del servidor sigue
-  siendo la autoridad, igual que `requires`/`visible_if`/`enabled_if`;
-- confirma antes de destruir y anuncia el resultado en un toast; `refresh: "List"`
-  recarga la colección al terminar.
+- a collection action is one request to the server, not N writes from the browser;
+  the native delete still goes to `POST /api/data/bulk-delete/{doctype}` with
+  `{ "names": [...] }` and the server authorizes `Delete` per document;
+- the delete option only appears with `canDelete`; a `403` from the server is
+  still the authority, just like `requires`/`visible_if`/`enabled_if`;
+- confirm before destroying and announce the result in a toast; `refresh: "List"`
+  reloads the collection when done.
 
-Hay dos exportaciones y el diálogo las distingue. **Página/selección** se genera
-en el navegador con las columnas visibles y es deliberadamente pequeña.
-**Filtrado** respeta el filtro, la búsqueda y el orden activos, no solo la página
-visible: CSV o JSON salen de `GET /api/data/export/{doctype}` con esos mismos
-parámetros, pagina el conjunto completo y exige `Export` y `allow_export`. El
-servidor autoriza cada fila; la exportación no esquiva `User Permission`.
+There are two exports and the dialog distinguishes them. **Page/selection** is
+generated in the browser with the visible columns and is deliberately small.
+**Filtered** respects the active filter, search and order, not just the visible
+page: CSV or JSON come out of `GET /api/data/export/{doctype}` with those same
+parameters, paginate the whole set and require `Export` and `allow_export`. The
+server authorizes each row; the export does not bypass `User Permission`.
 
-## 10. Acciones por fila
+## 10. Row actions
 
-Una acción de documento con `row_action: true` aparece en el menú de cada fila.
-Sigue siendo una acción de documento: el Desk llama a
-`POST /api/action/{doctype}/{action}` con `context: "document"` y el `name` de esa
-fila, y comparte reglas, parámetros y confirmación con la acción del formulario.
-La tabla está virtualizada: solo existen las filas del viewport, así que la
-acción debe ser barata.
+A document action with `row_action: true` appears in each row's menu. It is still
+a document action: the Desk calls `POST /api/action/{doctype}/{action}` with
+`context: "document"` and the `name` of that row, and it shares rules, parameters
+and confirmation with the form action. The table is virtualized: only the rows in
+the viewport exist, so the action must be cheap.
 
-No hay un slot `list.row.actions`. Una app que necesite un control distinto del
-menú —una columna propia, un panel— lo hace en su página o desde su JavaScript
-sobre los ganchos DOM, no inyectando un control arbitrario en la fila; para una
-acción, usa `row_action`.
+There is no `list.row.actions` slot. An app that needs a control other than the
+menu —its own column, a panel— does it on its page or from its JavaScript over the
+DOM hooks, not by injecting an arbitrary control into the row; for an action, use
+`row_action`.
 
-## 11. Estados y honestidad
+## 11. States and honesty
 
-Toda colección pinta **cargando**, **vacío** y **error**, y los distingue:
+Every collection paints **loading**, **empty** and **error**, and distinguishes
+them:
 
-- vacío por falta de documentos ≠ vacío por un filtro que no devuelve nada;
-- error con el mensaje del servidor y un botón de reintento;
-- truncado cuando la página se corta, en lugar de mostrar una lista incompleta
-  como si fuera todo.
+- empty for lack of documents ≠ empty for a filter that returns nothing;
+- error with the server's message and a retry button;
+- truncated when the page is cut off, instead of showing an incomplete list as if
+  it were everything.
 
-`loading` arranca en `true`: la SPA pinta el estado de carga antes del primer
-`fetch` y no muestra una tabla vacía como si ya hubiera respondido.
+`loading` starts at `true`: the SPA paints the loading state before the first
+`fetch` and does not show an empty table as if it had already responded.
 
-## Comprobación manual
+## Manual check
 
-1. Abre `/desk/{module}/{doctype}` con dos DocTypes distintos: columnas y filtros
-   cambian, no hay estado residual del anterior.
-2. Ordena por una columna, recarga: el orden persiste.
-3. Marca tres filas, exporta la selección y elimina: el total baja en tres.
-4. Filtra hasta cero resultados: el mensaje dice que el filtro no devuelve nada.
-5. Entra por `/kanban/{doctype}` y mueve una tarjeta a un estado sin permiso de
-   escritura: el movimiento debe fallar visible, no “volver sola”.
+1. Open `/desk/{module}/{doctype}` with two different DocTypes: columns and
+   filters change, there is no residual state from the previous one.
+2. Sort by a column, reload: the order persists.
+3. Check three rows, export the selection and delete: the total drops by three.
+4. Filter down to zero results: the message says the filter returns nothing.
+5. Go in through `/kanban/{doctype}` and move a card to a state without write
+   permission: the move must fail visibly, not "snap back on its own".
 
-Ver [Listas y tablas](/frontend/listas/) para el modelo interno.
+See [Lists and tables](/frontend/listas/) for the internal model.

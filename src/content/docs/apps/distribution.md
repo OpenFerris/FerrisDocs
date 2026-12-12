@@ -1,101 +1,100 @@
 ---
-title: Distribuir una app
-description: Empaquetado en el catálogo apps/, versión fijada por sitio, actualización con --force, rollback y qué no se distribuye.
+title: Distributing an app
+description: Packaging in the apps/ catalogue, version pinned per site, upgrade with --force, rollback and what is not distributed.
 ---
 
-Distribuir una app son dos cosas: un componente `.wasm` con su manifest y, si la
-app lo usa, su **plantilla de mundo**. En un bench, `ferris build` produce el
-paquete y `ferris site install-app` lo copia a cada sitio. El host no instala
-nada desde un registro: lee el directorio que `[apps] wasm_dir` nombra.
+Distributing an app is two things: a `.wasm` component with its manifest and, if
+the app uses it, its **world template**. In a bench, `ferris build` produces the
+package and `ferris site install-app` copies it to each site. The host installs
+nothing from a registry: it reads the directory `[apps] wasm_dir` names.
 
-## El paquete
+## The package
 
 ```text
-apps/mi-app/                 # catálogo global
-├── mi-app.wasm              # el componente (obligatorio)
+apps/mi-app/                 # global catalogue
+├── mi-app.wasm              # the component (mandatory)
 ├── plugin.toml              # name + version + [config]
-├── world/                   # PLANTILLA que se copia al sitio
+├── world/                   # TEMPLATE copied to the site
 │   ├── customizations/
 │   ├── data/
 │   ├── files/
 │   ├── secrets/
-│   ├── doctypes/            # DocTypes y metadata durable
-│   ├── fixtures/
+│   ├── doctypes/            # DocTypes and durable metadata
+│   ├── fixtures/            # reference rows, including Workflow rows
 │   ├── hooks.json
 │   ├── reports/
 │   ├── print_formats/
 │   ├── actions/
 │   ├── server_scripts/
 │   └── client_scripts/
-├── assets/                  # assets de UI
-├── locales/                 # traducciones de la app (opcional)
+├── assets/                  # UI assets
+├── locales/                 # the app's translations (optional)
 │   ├── en.toml
 │   └── es.toml
-└── docperm.toml             # permisos de sus DocTypes (opcional)
+└── docperm.toml             # permissions of its DocTypes (optional)
 ```
 
-`ferris build --app mi-app` escribe este paquete junto a las fuentes. Un
-`.wasm` suelto también se acepta en `ferris app install`; se envuelve en un
-paquete mínimo con versión `0.1.0` y un `world/` vacío.
+`ferris build --app mi-app` writes this package next to the sources. A loose
+`.wasm` is also accepted by `ferris app install`; it is wrapped in a minimal
+package with version `0.1.0` and an empty `world/`.
 
-`locales/<tag>.toml` lleva los mensajes de la app y la `declaration` `locale` los
-declara; ambos deben coincidir y `ferris app install` lo comprueba (tags, TOML,
-claves y tamaño). `ferris site install-app` copia la carpeta al sitio y el
-arranque la fusiona con los catálogos embebidos. Detalle en
-[i18n y locales](/configuracion/i18n/).
+`locales/<tag>.toml` carries the app's messages and the `locale` `declaration`
+declares them; both must match and `ferris app install` checks it (tags, TOML,
+keys and size). `ferris site install-app` copies the folder to the site and
+startup merges it with the embedded catalogues. Details in
+[i18n and locales](/configuracion/i18n/).
 
-El layout plano (`plugins/mi-app.wasm` + `plugins/mi-app/`) sigue siendo válido
-para un `--standalone`: el fichero plano gana si existen los dos, para que una
-copia vieja dentro del mundo nunca eclipse un build nuevo. El descubrimiento es
-de un solo nivel.
+The flat layout (`plugins/mi-app.wasm` + `plugins/mi-app/`) is still valid for a
+`--standalone`: the flat file wins if both exist, so that an old copy inside the
+world never eclipses a new build. Discovery is one level deep.
 
-El nombre de la app es el nombre del fichero sin `.wasm`. Debe ser único y válido
-(letras ASCII, dígitos, `-`, `_`; hasta 64 caracteres). Cambiar el nombre del
-paquete cambia la app: sus URLs, su mundo y su configuración dejan de casar.
+The app name is the file name without `.wasm`. It must be unique and valid (ASCII
+letters, digits, `-`, `_`; up to 64 characters). Changing the package name changes
+the app: its URLs, its world and its configuration stop matching.
 
-## Versión
+## Version
 
-Hay dos números y no son lo mismo:
+There are two numbers and they are not the same:
 
-| Dónde | Qué es |
+| Where | What it is |
 |---|---|
-| `plugin.toml` → `version` | La versión del **paquete** en el catálogo. `ferris build` escribe `0.1.0` si el manifest no existe; edítalo al subir la versión. |
-| `site_config.json` → `app_versions` | La versión que **ese sitio** instaló, capturada al copiar su componente. |
-| `describe().version` | La versión que el componente declara en caliente; aparece en `GET /plugins/<app>`. |
+| `plugin.toml` → `version` | The **package** version in the catalogue. `ferris build` writes `0.1.0` if the manifest does not exist; edit it when bumping the version. |
+| `site_config.json` → `app_versions` | The version **that site** installed, captured when copying its component. |
+| `describe().version` | The version the component declares live; it appears in `GET /plugins/<app>`. |
 
-Una actualización que olvida subir `plugin.toml` convierte el diagnóstico en una
-adivinanza, y `site info` mostrará la versión antigua. No hay un campo de
-compatibilidad separado: la compatibilidad la impone el `package` del WIT. Un
-componente compilado contra un paquete incompatible no instancia; recompílalo con
-el `ferris.wit` del host.
+An upgrade that forgets to bump `plugin.toml` turns diagnosis into a guess, and
+`site info` will show the old version. There is no separate compatibility field:
+compatibility is imposed by the WIT `package`. A component compiled against an
+incompatible package does not instantiate; recompile it with the host's
+`ferris.wit`.
 
-## La instancia es una copia
+## The instance is a copy
 
-`ferris site install-app` copia el componente a
-`sites/<site>/plugins/<app>/<app>.wasm` y registra la versión en
-`site_config.json`. No es un symlink: el sitio fija lo que instaló.
+`ferris site install-app` copies the component to
+`sites/<site>/plugins/<app>/<app>.wasm` and records the version in
+`site_config.json`. It is not a symlink: the site pins what it installed.
 
-- Reemplazar `apps/<app>/<app>.wasm` con un build nuevo **no** cambia lo que
-  sirve un sitio ya instalado.
-- `ferris site install-app <app> --site <site> --force` es la única operación
-  que copia la versión nueva y actualiza `app_versions`.
-- En una actualización, `secrets/` no se copia, `data/` y `files/` no se tocan y
-  `config.toml` se fusiona. `customizations/` sí se reemplaza porque es la salida
-  de la plantilla. El mundo de la instancia (componente, manifest, metadata,
-  locales y `grants.toml`) se reemplaza: el `grants.toml` del catálogo sustituye
-  la aprobación anterior. Sin `--force`, el comando se niega y enumera ese
-  reemplazo y lo que conserva.
+- Replacing `apps/<app>/<app>.wasm` with a new build does **not** change what an
+  already installed site serves.
+- `ferris site install-app <app> --site <site> --force` is the only operation that
+  copies the new version and updates `app_versions`.
+- On an upgrade, `secrets/` is not copied, `data/` and `files/` are not touched and
+  `config.toml` is merged. `customizations/` is replaced because it is the
+  template's output. The instance's world (component, manifest, metadata, locales
+  and `grants.toml`) is replaced: the catalogue's `grants.toml` replaces the
+  previous approval. Without `--force`, the command refuses and lists that
+  replacement and what it keeps.
 
-Antes de publicar, tanto `ferris app install` como `ferris site install-app`
-**instancian** el componente contra el host en memoria. Un `.wasm` incompatible
-con este binario falla en el comando, antes de tocar el catálogo o el sitio:
+Before publishing, both `ferris app install` and `ferris site install-app`
+**instantiate** the component against the in-memory host. A `.wasm` incompatible
+with this binary fails in the command, before touching the catalogue or the site:
 
 ```text
 `…/mi-app.wasm` is not compatible with this ferris binary; rebuild it against
 `wit/ferris.wit` from the same release
 ```
 
-## Configuración del host
+## Host configuration
 
 ```toml
 [apps]
@@ -103,12 +102,12 @@ wasm_dir = "apps"
 enabled = []
 ```
 
-- `wasm_dir` es el directorio; en el bench, `apps/`; en un `--standalone`,
+- `wasm_dir` is the directory; in the bench, `apps/`; in a `--standalone`,
   `plugins/`.
-- `enabled` vacío significa «todas las que encuentre». Con nombres, es una lista
-  de permitidos y un nombre sin fichero es un **error de arranque**.
+- An empty `enabled` means "all it finds". With names, it is an allowlist and a
+  name with no file is a **startup error**.
 
-Para TLS de la app, el host expone un puerto propio:
+For the app's TLS, the host exposes its own port:
 
 ```toml
 [apps]
@@ -117,13 +116,13 @@ plugin_tls_port = 8443
 mi-app = 8444
 ```
 
-Un puerto no puede llevar dos certificados: dos apps con `tls-server` necesitan
-entradas distintas. El detalle está en [Apps](/configuracion/apps/).
+A port cannot carry two certificates: two apps with `tls-server` need different
+entries. The details are in [Apps](/configuracion/apps/).
 
 ## Customizations
 
-Los cambios de campos y propiedades que la app quiere llevar consigo se exportan
-a su mundo:
+The field and property changes the app wants to carry with it are exported to its
+world:
 
 ```http
 POST /api/customization/Nota/export
@@ -132,19 +131,19 @@ Content-Type: application/json
 { "app": "mi-app" }
 ```
 
-Quedan en `<mundo>/customizations/Nota.json`; en un bench,
-`apps/mi-app/customizations/Nota.json`. `ferris build` los copia a
-`apps/mi-app/world/customizations/`, de modo que viajan en el paquete. El host
-los aplica en `ferris migrate` (con upsert), no al arrancar.
+They stay in `<world>/customizations/Nota.json`; in a bench,
+`apps/mi-app/customizations/Nota.json`. `ferris build` copies them to
+`apps/mi-app/world/customizations/`, so they travel in the package. The host
+applies them in `ferris migrate` (with upsert), not at startup.
 
-Al actualizar una app en un sitio, vuelve a ejecutar `ferris site migrate
---site <site>`: aplica las customizaciones de las instancias de ese sitio.
+When upgrading an app in a site, run `ferris site migrate --site <site>` again: it
+applies the customizations of that site's instances.
 
-## Permisos (`docperm.toml`)
+## Permissions (`docperm.toml`)
 
-El bundle de metadata de la app declara sus DocTypes (en `doctypes/*.json`),
-pero las reglas de acceso pueden viajar aparte. Para que los permisos vayan con
-el paquete, pon un `docperm.toml` junto a `plugin.toml`:
+The app's metadata bundle declares its DocTypes (in `doctypes/*.json`), but the
+access rules can travel separately. To make the permissions go with the package,
+put a `docperm.toml` next to `plugin.toml`:
 
 ```toml
 [[permissions]]
@@ -157,60 +156,60 @@ delete = true
 
 [[permissions]]
 doctype = "Task"
-role = "All"       # todo llamante autenticado
+role = "All"       # every authenticated caller
 read = true
 ```
 
-Los derechos que no nombres valen `false`; `All` es el rol especial que el
-motor traduce a «todo llamante autenticado». `Guest` es una fila aparte y solo
-se evalúa cuando el contexto presenta explícitamente `User::guest()`; los
-caminos `allow_anonymous` conservan su propio opt-in y no se abren a todo.
-`System Manager` y `Administrator` tienen bypass explícito, y todo
-`SystemUser` recibe automáticamente `Desk User`. `ferris site install-app` aplica el fichero a
-la **base de datos de ese sitio** con upsert, así que reinstalar es idempotente
-y quitar una entrada del fichero no revoca el permiso ya concedido: revocar es
-una acción explícita del operador (`ferris role-permissions delete`).
-`ferris build` deja el fichero en el paquete y `ferris app install` también lo
-copia al catálogo.
+Rights you do not name are `false`; `All` is the special role the engine
+translates to "every authenticated caller". `Guest` is a separate row and is only
+evaluated when the context explicitly presents `User::guest()`; the
+`allow_anonymous` paths keep their own opt-in and are not opened to everyone.
+`System Manager` and `Administrator` have an explicit bypass, and every
+`SystemUser` automatically receives `Desk User`. `ferris site install-app` applies
+the file to **that site's database** with upsert, so reinstalling is idempotent and
+removing an entry from the file does not revoke the permission already granted:
+revoking is an explicit operator action (`ferris role-permissions delete`).
+`ferris build` leaves the file in the package and `ferris app install` also copies
+it to the catalogue.
 
-## Secretos y configuración del operador
+## Secrets and operator configuration
 
-| Dónde | Quién lo controla | Qué va ahí |
+| Where | Who controls it | What goes there |
 |---|---|---|
-| `platform::config-*` | la app | claves **no secretas** |
-| `config` con `value-type: "secret"` | el operador | tokens, material TLS del host |
-| `/world/secrets/` | la app | sus propios secretos |
+| `platform::config-*` | the app | **non-secret** keys |
+| `config` with `value-type: "secret"` | the operator | tokens, the host's TLS material |
+| `/world/secrets/` | the app | its own secrets |
 
-Una clave declarada `secret` no se puede leer ni escribir desde el guest; el
-operador la aprovisiona fuera de banda y el guest nunca ve su valor.
+A key declared `secret` cannot be read or written from the guest; the operator
+provisions it out of band and the guest never sees its value.
 
-:::danger[No metas secretos en el `.wasm`]
-Un `pem(...)` inline viaja dentro del componente y, aunque el host lo redacte en
-las proyecciones, cualquiera con el fichero lo tiene. Usa
-`tls-material.secret("secrets/clave.pem")` y deja el PEM en el mundo, que rota
-sin recompilar.
+:::danger[Do not put secrets in the `.wasm`]
+An inline `pem(...)` travels inside the component and, even if the host redacts it
+in the projections, anyone with the file has it. Use
+`tls-material.secret("secrets/clave.pem")` and leave the PEM in the world, which
+rotates without recompiling.
 :::
 
-## Actualización y rollback
+## Upgrade and rollback
 
-El orden que no deja un sitio a medias:
+The order that does not leave a site half-done:
 
 ```bash
-# 1. construye la versión nueva en el catálogo
+# 1. build the new version in the catalogue
 ferris build --app mi-app
 
-# 2. actualiza cada sitio que la tenga
+# 2. update each site that has it
 ferris site install-app mi-app --site acme --force
 ferris site migrate --site acme
 
-# 3. comprueba la versión servida
-ferris site info acme            # versions: mi-app=<versión>
+# 3. check the served version
+ferris site info acme            # versions: mi-app=<version>
 curl -s localhost:8000/plugins/mi-app | jq '.version'
 ```
 
-Guardar la versión anterior **fuera** del catálogo evita que el descubrimiento la
-publique por accidente. Un directorio `releases/` con paquetes completos es
-suficiente:
+Keeping the previous version **outside** the catalogue stops discovery from
+publishing it by accident. A `releases/` directory with complete packages is
+enough:
 
 ```text
 releases/
@@ -218,45 +217,45 @@ releases/
   mi-app-1.4.2/
 ```
 
-Para volver:
+To go back:
 
 ```bash
 ferris app install releases/mi-app-1.4.1
 ferris site install-app mi-app --site acme --force
-# reiniciar y comprobar la versión
+# restart and check the version
 ```
 
-El mundo del sitio (`sites/<site>/plugins/mi-app/`) no se toca al revertir el
-componente. Si la versión nueva migró datos propios en `data/`, revertir el
-binario no revierte esos datos: versiona también el formato de lo que escribes
-ahí.
+The site's world (`sites/<site>/plugins/mi-app/`) is not touched when reverting the
+component. If the new version migrated its own data in `data/`, reverting the
+binary does not revert that data: version the format of what you write there too.
 
-`ferris app remove <app>` se niega mientras algún sitio la tenga instalada:
-primero `ferris site uninstall-app <app> --site <site>` en cada uno.
+`ferris app remove <app>` refuses while any site has it installed: first
+`ferris site uninstall-app <app> --site <site>` on each one.
 
-## Checklist de publicación
+## Publication checklist
 
-- [ ] el `.wasm` valida e importa el `ferris:framework` del host;
-- [ ] el nombre del paquete es el nombre definitivo de la app;
-- [ ] `plugin.toml` tiene la versión nueva;
-- [ ] el paquete incluye `world/` y `assets/` cuando la app los usa;
-- [ ] `enabled` incluye la app si el host usa lista de permitidos;
-- [ ] `customizations/` está incluido si la app los necesita;
-- [ ] los secretos están en `/world/secrets/` o en claves `secret` del operador,
-      nunca en el binario;
-- [ ] `/plugins/<app>` responde el descriptor esperado;
-- [ ] las rutas declaradas están en `.routes` y no hay líneas de rechazo en el
+- [ ] the `.wasm` validates and imports the host's `ferris:framework`;
+- [ ] the package name is the app's final name;
+- [ ] `plugin.toml` has the new version;
+- [ ] the package includes `world/` and `assets/` when the app uses them;
+- [ ] `enabled` includes the app if the host uses an allowlist;
+- [ ] `customizations/` is included if the app needs them;
+- [ ] the secrets are in `/world/secrets/` or in the operator's `secret` keys,
+      never in the binary;
+- [ ] `/plugins/<app>` returns the expected descriptor;
+- [ ] the declared routes are in `.routes` and there are no rejection lines in the
       log;
-- [ ] un usuario real (no solo un administrador) puede leer y escribir lo que la
-      app promete;
-- [ ] existe una versión anterior guardada para revertir.
+- [ ] a real user (not just an administrator) can read and write what the app
+      promises;
+- [ ] there is a saved previous version to roll back to.
 
-## Qué no se distribuye
+## What is not distributed
 
-- `node_modules/`, `target/`, cachés de build y ficheros temporales;
-- bases de datos locales (`test.db` y similares);
-- claves privadas fuera de `secrets/` (y `secrets/` nunca se sirve por HTTP);
-- una copia del mundo con datos de desarrollo si la app espera partir de cero.
+- `node_modules/`, `target/`, build caches and temporary files;
+- local databases (`test.db` and the like);
+- private keys outside `secrets/` (and `secrets/` is never served over HTTP);
+- a copy of the world with development data if the app expects to start from
+  scratch.
 
-La regla práctica: publica el componente, el manifest, la plantilla del mundo y
-lo que la app necesita para arrancar; deja fuera todo lo que se regenera.
+The practical rule: publish the component, the manifest, the world template and
+what the app needs to start; leave out everything that is regenerated.

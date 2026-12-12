@@ -1,17 +1,18 @@
 ---
-title: JavaScript y TypeScript
-description: Proyecto con jco scaffold, build con componentize-js, estructura generada, ejemplos y cuándo el runtime embebido compensa.
+title: JavaScript and TypeScript
+description: A project with jco scaffold, build with componentize-js, the generated structure, examples and when the embedded runtime pays off.
 ---
 
-JavaScript y TypeScript producen un componente con un motor de JavaScript dentro
-(SpiderMonkey, vía `componentize-js`). Eso te da `fetch`, `URL`, streams,
-`TextEncoder` y criptografía del runtime a cambio de varios MB de componente.
+JavaScript and TypeScript produce a component with a JavaScript engine inside
+(SpiderMonkey, through `componentize-js`). That gives you `fetch`, `URL`, streams,
+`TextEncoder` and the runtime's cryptography in exchange for several MB of
+component.
 
-## Requisitos
+## Requirements
 
-- Node 22.12 o superior;
-- `@bytecodealliance/jco` (incluye `componentize-js`);
-- `wasm-tools` para validar (recomendado).
+- Node 22.12 or higher;
+- `@bytecodealliance/jco` (includes `componentize-js`);
+- `wasm-tools` to validate (recommended).
 
 ```bash
 npm i -D @bytecodealliance/jco
@@ -25,26 +26,26 @@ cd mi-app
 npm install
 ```
 
-`--wit` acepta el fichero `ferris.wit` o el directorio que lo contiene. El
-generador crea un proyecto completo:
+`--wit` accepts the `ferris.wit` file or the directory containing it. The
+generator creates a complete project:
 
 ```text
 mi-app/
   package.json
-  src/            # esqueleto de implementación
-  wit/            # el contrato
-  types/          # declaraciones generadas
-  dist/           # el componente, tras el build
+  src/            # implementation skeleton
+  wit/            # the contract
+  types/          # generated declarations
+  dist/           # the component, after the build
 ```
 
-Los nombres y la estructura exactos pueden variar entre versiones de `jco`; el
-`README.md` que genera el propio proyecto manda sobre esta lista.
+The exact names and structure may vary between `jco` versions; the `README.md`
+the project itself generates rules over this list.
 
-## Implementación
+## Implementation
 
-El esqueleto ya trae las firmas de los nueve exports. Respétalas: el nombre de la
-función, la forma del valor devuelto y el lift asíncrono los fija el binding, no
-tu criterio.
+The skeleton already brings the signatures of the nine exports. Respect them: the
+function name, the shape of the returned value and the asynchronous lift are fixed
+by the binding, not by your judgement.
 
 ```ts
 export async function describe() {
@@ -67,20 +68,20 @@ export async function describe() {
 }
 ```
 
-`declarations` es una lista plana de variantes etiquetadas (`{ tag, val }`); una
-variante que no uses no se declara. `version` es opcional. Un DocType **no** es
-una `declaration`: vive en `plugins/<app>/doctypes/*.json` y el host lo aplica
-desde el mundo.
+`declarations` is a flat list of tagged variants (`{ tag, val }`); a variant you do
+not use is not declared. `version` is optional. A DocType is **not** a
+`declaration`: it lives in `plugins/<app>/doctypes/*.json` and the host applies it
+from the world.
 
-### Un handler
+### A handler
 
 ```ts
 export async function handleRequest(routeId: string, req: HttpRequest) {
   if (routeId !== "api") {
     return { status: 404, headers: [], body: emptyStream };
   }
-  // `req.body` es un stream<u8>: léelo antes de responder.
-  // `body` también es un stream; un Uint8Array ya no es un cuerpo válido.
+  // `req.body` is a stream<u8>: read it before answering.
+  // `body` is also a stream; a Uint8Array is no longer a valid body.
   return {
     status: 200,
     headers: [["content-type", "application/json"]],
@@ -89,33 +90,33 @@ export async function handleRequest(routeId: string, req: HttpRequest) {
 }
 ```
 
-`emptyStream` y `responseStream` son marcadores: el binding de `stream<u8>` de
-`componentize-js` fija el tipo exacto y el constructor. En el componente,
-`list<u8>` (por ejemplo el cuerpo de `http.send`) sigue siendo un `Uint8Array`;
-`req.path` es lo que sigue al prefijo y `req.query` llega sin `?`.
+`emptyStream` and `responseStream` are placeholders: the `stream<u8>` binding of
+`componentize-js` fixes the exact type and constructor. In the component,
+`list<u8>` (for example the body of `http.send`) is still a `Uint8Array`;
+`req.path` is what follows the prefix and `req.query` arrives without `?`.
 
-Los nueve exports y las 62 funciones importadas son `async`: declara los
-exports como `async function` y espera cada llamada al host con `await`. El HTTP
-saliente conserva cuerpos `list<u8>`.
+The nine exports and the 62 imported functions are `async`: declare the exports as
+`async function` and await every host call with `await`. Outbound HTTP keeps
+`list<u8>` bodies.
 
-El binding representa un `result` como una unión etiquetada: el fallo se
-devuelve con la rama `err` y el variante `error` correspondiente. La forma exacta
-(ayudante o literal) la fija el módulo de tipos generado; consulta el esqueleto
-antes de escribirla a mano.
+The binding represents a `result` as a tagged union: the failure is returned with
+the `err` branch and the matching `error` variant. The exact shape (helper or
+literal) is fixed by the generated types module; check the skeleton before writing
+it by hand.
 
-### Un evento
+### An event
 
 ```ts
 export async function doctypeEvent(event: string, doctype: string, name: string, data: string) {
   if (event === "validate" && doctype === "Nota") {
     const doc = JSON.parse(data);
     if (!String(doc.titulo ?? "").trim()) {
-      // Para abortar con 422, devuelve aquí la rama `err` del `Result`
-      // generado, con el variante `validation-failed` y el mensaje.
-      // La forma exacta la fija el módulo de tipos del proyecto.
+      // To abort with 422, return the `err` branch of the generated
+      // `Result` here, with the `validation-failed` variant and the message.
+      // The exact shape is fixed by the project's types module.
     }
   }
-  return undefined; // éxito: `result<_, error>` sin valor
+  return undefined; // success: `result<_, error>` without a value
 }
 ```
 
@@ -125,61 +126,63 @@ export async function doctypeEvent(event: string, doctype: string, name: string,
 npm run build
 ```
 
-El script del proyecto invoca `componentize-js` y deja el componente en `dist/`
-(la ruta exacta la imprime el build). Alternativa directa, sin scaffold:
+The project script invokes `componentize-js` and leaves the component in `dist/`
+(the exact path is printed by the build). Direct alternative, without a scaffold:
 
 ```bash
 npx jco componentize src/app.js --wit wit -o app.wasm
 ```
 
-Salida: un componente del world que declare el WIT, listo para `plugins/`.
+Output: a component of the world that declares the WIT, ready for `plugins/`.
 
-## Node y navegador
+## Node and browser
 
-- El **host** ejecuta el componente con su runtime; publica el `.wasm` tal cual.
-- `jco transpile` convierte un componente en módulos ES para ejecutarlo en Node o
-  el navegador. Eso es para **probar** tu app fuera del host, no para publicarla:
-  el host no carga módulos JavaScript.
-- El `fetch` del componente es el del runtime embebido; para salir a la red desde
-  la app, el contrato ofrece `http::send`, que pasa por la política y los
-  topes del host. No hay acceso directo a sockets.
+- The **host** runs the component with its runtime; it publishes the `.wasm` as
+  is.
+- `jco transpile` turns a component into ES modules to run it in Node or the
+  browser. That is for **testing** your app outside the host, not for publishing
+  it: the host does not load JavaScript modules.
+- The component's `fetch` is the embedded runtime's; to reach the network from the
+  app, the contract offers `http::send`, which goes through the policy and the
+  host caps. There is no direct socket access.
 
-## Tamaño y arranque
+## Size and startup
 
-El motor embebido pesa varios MB. Si el componente se distribuye por red o
-arranca muchas instancias, considera:
+The embedded engine weighs several MB. If the component is distributed over the
+network or starts many instances, consider:
 
-- mantener el código pequeño y evitar dependencias pesadas;
-- usar `--aot` si tu toolchain lo soporta, para precompilar;
-- medir el tiempo de instanciación antes de optimizar.
+- keeping the code small and avoiding heavy dependencies;
+- using `--aot` if your toolchain supports it, to precompile;
+- measuring the instantiation time before optimising.
 
-## Errores comunes
+## Common errors
 
-| Síntoma | Causa |
+| Symptom | Cause |
 |---|---|
-| `describe` no se encuentra | renombraste el export del esqueleto |
-| el componente no valida | el build generó un módulo, no un componente |
-| `TypeError` al devolver el descriptor | una `declaration` mal etiquetada o un campo con el tipo equivocado |
-| el host responde 404 | el `.wasm` no está en `plugins/` o el nombre no coincide |
-| `fetch` falla | el host no permite el destino: usa `http::send` con política |
-| el componente pesa demasiado | dependencia grande o build sin optimizar |
+| `describe` is not found | you renamed the skeleton's export |
+| the component does not validate | the build produced a module, not a component |
+| `TypeError` when returning the descriptor | a mistagged `declaration` or a field with the wrong type |
+| the host answers 404 | the `.wasm` is not in `plugins/` or the name does not match |
+| `fetch` fails | the host does not allow the destination: use `http::send` with a policy |
+| the component is too heavy | a large dependency or an unoptimised build |
 
-## Validación
+## Validation
 
 ```bash
 wasm-tools validate dist/mi-app.wasm
 wasm-tools component wit dist/mi-app.wasm | head -20
 ```
 
-Deben aparecer los imports `ferris:framework/*@0.4.0` y los nueve exports,
-declarados `async func`.
+The `ferris:framework/*@0.4.5` imports and the nine exports must appear, declared
+`async func`.
 
-El contrato exige lift asíncrono en los nueve exports y en las 62 funciones
-importadas. Si tu versión de `componentize-js` todavía emite firmas síncronas,
-el componente no enlaza con el host; compruébalo con `wasm-tools component wit`
-antes de publicarlo. Ver [asincronía e hilos](/apps/async-y-hilos/).
+The contract requires an asynchronous lift in the nine exports and in the 62
+imported functions. If your `componentize-js` version still emits synchronous
+signatures, the component does not link with the host: check it with
+`wasm-tools component wit` before publishing. See
+[asynchrony and threads](/apps/async-y-hilos/).
 
-## Siguiente paso
+## Next step
 
-- [Construir](/apps/building/) — comandos y criterios de aceptación.
-- [UI extensions](/apps/ui-extensions/) — si la app aporta widgets o páginas.
+- [Building](/apps/building/) — commands and acceptance criteria.
+- [UI extensions](/apps/ui-extensions/) — if the app provides widgets or pages.

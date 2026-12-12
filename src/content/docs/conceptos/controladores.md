@@ -1,15 +1,15 @@
 ---
-title: Controladores y hooks
-description: Cómo enganchar lógica de negocio al ciclo de vida de un documento y dónde están los límites.
+title: Controllers and hooks
+description: How to hook business logic into a document's lifecycle and where the limits are.
 ---
 
-En Ferris no se escribe un "controlador" como clase aparte: se registra una
-función en el registro de hooks indicando **DocType + punto + prioridad**. El
-motor la ejecuta en el orden que describe
-[ciclo de vida](/arquitectura/ciclo-de-vida/), tanto si la escritura vino de la
-API como si vino del CRUD tipado.
+In Ferris you do not write a "controller" as a separate class: you register a
+function in the hook registry specifying **DocType + point + priority**. The
+engine runs it in the order described by
+[lifecycle](/arquitectura/ciclo-de-vida/), whether the write came from the API or
+from the typed CRUD.
 
-## Las piezas
+## The pieces
 
 ```rust
 pub type HookFn = Box<
@@ -21,17 +21,17 @@ pub type HookFn = Box<
 pub struct HookRegistry { /* ... */ }
 ```
 
-- **`HookContext`** — quién y dónde: `doctype`, `docname`, `user`, `request_id`
-  opcional y un `metadata` libre (`HashMap<String, Value>`).
-- **`DocumentHook`** — el documento en sí: `get_field`, `set_field`, `docstatus`,
+- **`HookContext`** — who and where: `doctype`, `docname`, `user`, optional
+  `request_id` and a free `metadata` (`HashMap<String, Value>`).
+- **`DocumentHook`** — the document itself: `get_field`, `set_field`, `docstatus`,
   `owner`, `is_new`, …
-- **`HookPoint`** — cuándo.
-- **`HookFn`** — la función.
+- **`HookPoint`** — when.
+- **`HookFn`** — the function.
 
-`ferris_core::hooks::Hook` también existe como trait, pero el registro almacena
-closures: un hook se registra con una función, no implementando un trait.
+`ferris_core::hooks::Hook` also exists as a trait, but the registry stores
+closures: a hook is registered with a function, not by implementing a trait.
 
-## Registrar
+## Registering
 
 ```rust
 use ferris_core::hooks::{HookPoint, HookRegistry};
@@ -46,34 +46,34 @@ HookRegistry::register_global(
         }
         Box::pin(async { Ok::<(), ferris_core::Error>(()) })
     }),
-    0,      // prioridad
-    None,   // condición opcional
+    0,      // priority
+    None,   // optional condition
 );
 ```
 
-- `register_global` añade una entrada.
-- `replace_global(tag, …)` sustituye la entrada del mismo
-  `(tag, doctype, point)`. Es lo que usan los plugins y el dev-server: sin el tag,
-  cada recarga apilaría una copia y el hook correría dos veces.
-- La **condición** es un `Fn(&HookContext, &dyn DocumentHook) -> bool` que se
-  evalúa antes de llamar. Si devuelve `false`, la entrada no se ejecuta.
+- `register_global` adds an entry.
+- `replace_global(tag, …)` replaces the entry for the same
+  `(tag, doctype, point)`. That is what plugins and the dev-server use: without
+  the tag, every reload would stack a copy and the hook would run twice.
+- The **condition** is an `Fn(&HookContext, &dyn DocumentHook) -> bool` evaluated
+  before the call. If it returns `false`, the entry does not run.
 
-El orden es **prioridad descendente**; a igual prioridad, orden de inserción.
+The order is **descending priority**; at equal priority, insertion order.
 
-:::tip[Idempotencia]
-Si el registro puede ejecutarse más de una vez en el mismo proceso (tests,
-recarga en caliente, arranque repetido), usa `replace_global` con un tag estable.
-`register_global` es append-only: añade una entrada nueva sin tocar las demás.
+:::tip[Idempotency]
+If the registry can run more than once in the same process (tests, hot reload,
+repeated startup), use `replace_global` with a stable tag. `register_global` is
+append-only: it adds a new entry without touching the others.
 :::
 
-## Qué se puede escribir en un hook
+## What can be written in a hook
 
-El documento que recibe el hook es `&mut dyn DocumentHook`, y lo que escribas se
-persiste: al terminar, el motor reconstruye el `Value` desde ese mapa. Por eso los
-puntos `Before*` son los que sirven para calcular campos.
+The document the hook receives is `&mut dyn DocumentHook`, and what you write is
+persisted: when it finishes, the engine reconstructs the `Value` from that map.
+That is why the `Before*` points are the ones useful for computing fields.
 
 ```rust
-// Normaliza antes de que la validación de esquema mire el campo.
+// Normalize before schema validation looks at the field.
 HookRegistry::replace_global(
     "normalize-email",
     "Contact".to_string(),
@@ -91,22 +91,23 @@ HookRegistry::replace_global(
 
 ### `Validate`
 
-Aquí van los invariantes de negocio: "si `status == Paid`, `paid_at` no puede ser
-nulo", "el total debe ser la suma de las líneas". Devuelve
-`Error::Validation(ValidationError::…)` y la escritura se aborta con `400`.
+This is where business invariants go: "if `status == Paid`, `paid_at` cannot be
+null", "the total must be the sum of the lines". Return
+`Error::Validation(ValidationError::…)` and the write is aborted with `400`.
 
-`BeforeValidate` existe para **rellenar** lo que la validación exigirá;
-`Validate` es para **comprobar**. Confundirlos produce un 400 que el autor no
-entiende, porque el campo que falta lo iba a calcular el propio hook.
+`BeforeValidate` exists to **fill in** what validation will require; `Validate`
+is for **checking**. Confusing them produces a 400 the author does not
+understand, because the missing field was going to be computed by the hook
+itself.
 
-### `BeforeSave`, `OnSubmit` y el submit
+### `BeforeSave`, `OnSubmit` and submit
 
-`BeforeSave` corre antes de escribir una actualización (también en el amend a
-draft). `OnSubmit` corre después de persistir el submit, así que el documento ya
-es la verdad almacenada. Un **submit es un save**: antes de la transición corre
-`BeforeValidate`/`Validate` (y después el `BeforeSubmit`), y tras persistir se
-emiten `OnSubmit`, `OnUpdate` y `OnChange`. Un **cancel** emite `OnChange`
-después de `OnCancel`, porque `docstatus` también cambia.
+`BeforeSave` runs before writing an update (also in the amend to draft).
+`OnSubmit` runs after the submit is persisted, so the document is already the
+stored truth. A **submit is a save**: before the transition `BeforeValidate`/
+`Validate` run (and then `BeforeSubmit`), and after persisting `OnSubmit`,
+`OnUpdate` and `OnChange` are emitted. A **cancel** emits `OnChange` after
+`OnCancel`, because `docstatus` changes too.
 
 ```rust
 HookRegistry::replace_global(
@@ -114,7 +115,7 @@ HookRegistry::replace_global(
     "Invoice".to_string(),
     HookPoint::OnSubmit,
     Box::new(|ctx, doc| {
-        // Un hook puede leer el contexto (usuario, docname) y escribir el documento.
+        // A hook can read the context (user, docname) and write the document.
         doc.set_field("submitted_by".to_string(), Value::from(ctx.user.clone()));
         Box::pin(async { Ok::<(), ferris_core::Error>(()) })
     }),
@@ -123,15 +124,15 @@ HookRegistry::replace_global(
 );
 ```
 
-:::caution[Un post-hook no revierte]
-Un error en un punto posterior a la escritura no deshace la fila: ya está
-confirmada. Si necesitas que un fallo aborte, el hook tiene que ser `Before*`.
+:::caution[A post-hook does not roll back]
+An error in a point after the write does not undo the row: it is already
+committed. If you need a failure to abort, the hook must be `Before*`.
 :::
 
-## `BeforeNaming` y rename
+## `BeforeNaming` and rename
 
-`BeforeNaming` corre antes de que el motor acuñe el `name`. Si el hook escribe
-`name`, el motor lo respeta y no acuña nada:
+`BeforeNaming` runs before the engine mints the `name`. If the hook writes
+`name`, the engine respects it and mints nothing:
 
 ```rust
 Box::new(|_ctx, doc| {
@@ -141,130 +142,131 @@ Box::new(|_ctx, doc| {
 })
 ```
 
-Para rename hay dos puntos, no uno:
+For rename there are two points, not one:
 
-| Punto | Contexto |
+| Point | Context |
 |---|---|
-| `BeforeRename` | `docname` = nombre **viejo**; metadata `old_name` y `new_name`. |
-| `AfterRename` | `docname` = nombre **nuevo**; la misma metadata. |
+| `BeforeRename` | `docname` = **old** name; metadata `old_name` and `new_name`. |
+| `AfterRename` | `docname` = **new** name; the same metadata. |
 
-El documento solo puede llevar un nombre a la vez, por eso los dos viajan en
-`HookContext.metadata` y no en los campos.
+The document can only carry one name at a time, which is why both travel in
+`HookContext.metadata` and not in the fields.
 
-## Hooks globales y el usuario ambiente
+## Global hooks and the ambient user
 
-`HookContext.user` es el `id` del usuario de la operación, o **vacío** si la
-escritura fue anónima. Un contexto anónimo se declara como tal; no se rellena con
-`"Administrator"`, porque eso daría a cualquier hook global un autor
-privilegiado para una petición que nadie hizo.
+`HookContext.user` is the `id` of the user of the operation, or **empty** if the
+write was anonymous. An anonymous context declares itself as such; it is not
+filled with `"Administrator"`, because that would give any global hook a
+privileged author for a request nobody made.
 
-Un hook que necesite el usuario completo (roles, email) puede usar
-`ferris_document::current_user()`, que devuelve el `Option<User>` del ámbito
-`with_user` en el que corre la petición.
+A hook that needs the full user (roles, email) can use
+`ferris_document::current_user()`, which returns the `Option<User>` of the
+`with_user` scope the request runs in.
 
-## Límites
+## Limits
 
-- **No hay estado por petición en el registro**: el registro es procesal. Si un
-  hook necesita datos de la petición, van en `HookContext.metadata`.
-- **El registro se bloquea para leer y se libera antes del `await`**, así que un
-  hook lento no bloquea a los demás lectores, pero sí la operación en curso.
-- **`OnChange` corre como mucho una vez por save**, a nivel de documento. No hay
-  metadata de `on_change` por campo todavía. Un alta no lo emite (no hay estado
-  anterior que comparar); un update, un submit y un cancel sí.
-- **No hay hooks por campo** más allá de los puntos de documento.
-- **Un hook que hace I/O bloquea la escritura**: el trait no es async por
-  documento, aunque el future sí lo sea; usa el runtime con cuidado y no retengas
-  locks `std::sync` a través de un `.await`.
+- **There is no per-request state in the registry**: the registry is process-wide.
+  If a hook needs request data, it goes in `HookContext.metadata`.
+- **The registry is locked for reading and released before the `await`**, so a
+  slow hook does not block other readers, but it does block the current
+  operation.
+- **`OnChange` runs at most once per save**, at document level. There is no
+  per-field `on_change` metadata yet. An insert does not emit it (there is no
+  previous state to compare); an update, a submit and a cancel do.
+- **There are no per-field hooks** beyond the document points.
+- **A hook that does I/O blocks the write**: the trait is not async per document,
+  even though the future is; use the runtime carefully and do not hold
+  `std::sync` locks across an `.await`.
 
-## Server Script: los mismos hooks, declarados como dato
+## Server Script: the same hooks, declared as data {#server-script-los-mismos-hooks-declarados-como-dato}
 
-Un hook Rust se registra al arrancar y exige recompilar. Para el comportamiento
-que un administrador necesita cambiar sin tocar el binario, el DocType
-`Server Script` guarda un script **Rhai** y el host lo instala en los hooks del
-motor. El script no es un plugin ni un hook de usuario: es una fila más del
-catálogo, y sus eventos se despachan por el mismo registro y las mismas
-prioridades que cualquier otro hook.
+A Rust hook is registered at startup and requires a recompile. For behavior an
+administrator needs to change without touching the binary, the `Server Script`
+DocType stores a **Rhai** script and the host installs it in the engine hooks. The
+script is not a plugin or a user hook: it is one more row of the catalogue, and
+its events are dispatched through the same registry and the same priorities as
+any other hook.
 
-### Eventos y orden
+### Events and order
 
-| `event_type` | Punto del motor | Nota |
+| `event_type` | Engine point | Note |
 |---|---|---|
-| `Before Insert` | `BeforeInsert` | Alta, después de `BeforeValidate` y antes de la validación de esquema. |
-| `After Insert` | `AfterInsert` | El alta ya está escrita. |
-| `Before Save` | `BeforeSave` | Edición; también se instala en `BeforeInsert`. |
-| `After Save` | `AfterSave` | Edición; también se instala en `AfterInsert`. |
-| `Before Submit` | `BeforeSubmit` | Antes del submit. |
-| `After Submit` | `OnSubmit` | El motor no tiene un `AfterSubmit` separado. |
-| `Before Cancel` | `BeforeCancel` | Antes de cancelar. |
-| `After Cancel` | `OnCancel` | Cancelación aplicada. |
-| `Before Delete` | `BeforeDelete` | Antes del borrado. |
-| `After Delete` | `OnTrash` | Primer punto post-borrado. El motor emite además `AfterDelete`, disponible para hooks Rust/WASM. |
+| `Before Insert` | `BeforeInsert` | Insert, after `BeforeValidate` and before schema validation. |
+| `After Insert` | `AfterInsert` | The insert is already written. |
+| `Before Save` | `BeforeSave` | Edit; it is also installed on `BeforeInsert`. |
+| `After Save` | `AfterSave` | Edit; it is also installed on `AfterInsert`. |
+| `Before Submit` | `BeforeSubmit` | Before submit. |
+| `After Submit` | `OnSubmit` | The engine has no separate `AfterSubmit`. |
+| `Before Cancel` | `BeforeCancel` | Before cancelling. |
+| `After Cancel` | `OnCancel` | Cancellation applied. |
+| `Before Delete` | `BeforeDelete` | Before deletion. |
+| `After Delete` | `OnTrash` | First post-delete point. The engine also emits `AfterDelete`, available to Rust/WASM hooks. |
 
-Frappe trata `Before Save`/`After Save` como el envoltorio de **toda** escritura,
-incluida la creación; este motor emite puntos de inserción distintos y no emite
-`BeforeSave`/`AfterSave` en un alta, así que el mismo script se instala además en
-`BeforeInsert`/`AfterInsert`. No corre dos veces en la misma escritura: son
-puntos distintos del mismo alta.
+Frappe treats `Before Save`/`After Save` as the wrapper of **every** write,
+including creation; this engine emits distinct insert points and does not emit
+`BeforeSave`/`AfterSave` on an insert, so the same script is also installed on
+`BeforeInsert`/`AfterInsert`. It does not run twice in the same write: they are
+different points of the same insert.
 
-Varias filas del mismo `reference_doctype` y `event_type` corren en orden de
-`name`, y la siguiente ve los campos que cambió la anterior. El catálogo solo
-carga filas `enabled` con `script` no vacío, tiene un tope de 1 000 filas y se
-recarga al guardar o borrar una fila; una fila inválida heredada se omite con un
-aviso en el log, no tumba al resto.
+Several rows of the same `reference_doctype` and `event_type` run in `name`
+order, and the next one sees the fields the previous one changed. The catalogue
+only loads `enabled` rows with a non-empty `script`, has a cap of 1 000 rows and is
+reloaded when a row is saved or deleted; an inherited invalid row is skipped with
+a warning in the log, it does not take down the rest.
 
-### Qué puede hacer el script
+### What the script can do
 
-El script recibe `doc` (el documento como mapa) y dispone de `get_value(field)`,
-`set_value(field, value)`, `log(value)` y `abort(message)`. La asignación directa
-(`doc.status = "closed"`) también se honra: al terminar, el motor compara el mapa
-final con el de entrada y persiste los campos que cambiaron. Los `Before*` son
-los que sirven para calcular o validar; los `After*` solo observan lo ya
-guardado.
+The script receives `doc` (the document as a map) and has `get_value(field)`,
+`set_value(field, value)`, `log(value)` and `abort(message)`. Direct assignment
+(`doc.status = "closed"`) is also honored: when it finishes, the engine compares
+the final map with the input one and persists the fields that changed. The
+`Before*` points are the useful ones for computing or validating; the `After*`
+points only observe what is already stored.
 
-No hay base de datos, red, ficheros, imports ni runtime para el script. Los
-límites son los del sandbox: 256 KiB de fuente, 1 000 000 de operaciones,
-profundidad de llamada 32, 1 MiB de cadena, 2 s de reloj de pared y 1 000 líneas
-de log por ejecución.
+There is no database, network, files, imports or runtime for the script. The
+limits are those of the sandbox: 256 KiB of source, 1 000 000 operations, call
+depth 32, 1 MiB of string, 2 s of wall clock and 1 000 log lines per execution.
 
-### Abortar, fallar y validar al guardar
+### Aborting, failing and validating on save
 
-- `abort("motivo")` detiene la escritura y devuelve `400`, igual que un resultado
-  inválido o un límite agotado.
-- Un error en un punto `Before*` aborta la operación; un fallo posterior a la
-  escritura no revierte la fila (ya está confirmada).
-- La sintaxis se valida **al guardar** la fila, con el mismo parser y la misma
-  lista de símbolos prohibidos que la ejecución: un error es un `400` en el
-  guardado, no en la siguiente escritura del documento. Una fila deshabilitada
-  no se valida y un script vacío es un campo requerido.
-- Una función no resuelta sigue siendo un error de ejecución: el parser no puede
-  demostrar que existe.
+- `abort("reason")` stops the write and returns `400`, just like an invalid
+  result or an exhausted limit.
+- An error in a `Before*` point aborts the operation; a failure after the write
+  does not revert the row (it is already committed).
+- The syntax is validated **when the row is saved**, with the same parser and the
+  same list of forbidden symbols as execution: an error is a `400` on save, not on
+  the next write of the document. A disabled row is not validated and an empty
+  script is a required field.
+- An unresolved function is still an execution error: the parser cannot prove
+  that it exists.
 
-### Permisos
+### Permissions
 
-Crear o editar un `Server Script` exige `System Manager`. Un script de evento
-muta el documento que el motor le entrega con la autoridad del hook: **no**
-recibe un usuario, no comprueba permisos de campo y no puede leer nada que no
-esté en ese documento. Por eso la autoría es de administrador.
+Creating or editing a `Server Script` requires `System Manager`. An event script
+mutates the document the engine hands it with the hook's authority: it does **not**
+receive a user, does not check field permissions and cannot read anything that is
+not in that document. That is why authorship is administrator-level.
 
-El otro `script_type`, `API`, no es un hook: se publica como
-`/api/method/script.<script_name>` y pasa por el pipeline normal de
-`/api/method`, con su autorización, su CSRF y sus límites; el script recibe
-`params` y devuelve un valor JSON.
+The other `script_type`, `API`, is not a hook: it is published as
+`/api/method/script.<script_name>` and goes through the normal `/api/method`
+pipeline, with its authorization, its CSRF and its limits; the script receives
+`params` and returns a JSON value.
 
-El detalle de eventos, límites, ejemplos y el `Client Script` del navegador está
-en [scripts](/guias/scripts/).
+The detail of events, limits, examples and the browser's `Client Script` is in
+[scripts](/guias/scripts/).
 
-## Reenvío a WASM
+## Forwarding to WASM
 
-Los plugins no registran `HookFn` en Rust: el host registra **un hook global por
-`(doctype, punto)`** con el tag `ferris-plugin`, que traduce el punto a un evento
-kebab-case y llama a `doctype-event` del guest. Los `Before*` son síncronos: si el
-guest devuelve error, la escritura se aborta. Los post-hooks solo observan.
+Plugins do not register `HookFn` in Rust: the host registers **one global hook
+per `(doctype, point)`** with the tag `ferris-plugin`, which translates the point
+into a kebab-case event and calls the guest's `doctype-event`. The `Before*`
+points are synchronous: if the guest returns an error, the write is aborted. The
+post-hooks only observe.
 
-Un plugin que escribe en su propio DocType puede pedir que no se le reenvíe el
-evento (`docstore::write-no-events`), lo que activa
-`HookContext::suppress_events` y evita el bucle de reentrada sin silenciar al
-resto de hooks globales.
+A plugin that writes to its own DocType can ask for the event not to be forwarded
+to it (`docstore::write-no-events`), which enables
+`HookContext::suppress_events` and avoids the reentrancy loop without silencing
+the other global hooks.
 
-La tabla completa punto → evento está en
-[ciclo de vida](/arquitectura/ciclo-de-vida/#cómo-se-reenvía-a-wasm).
+The full point → event table is in
+[lifecycle](/arquitectura/ciclo-de-vida/#cómo-se-reenvía-a-wasm).

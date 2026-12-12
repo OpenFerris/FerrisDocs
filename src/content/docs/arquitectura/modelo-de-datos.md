@@ -1,18 +1,19 @@
 ---
-title: Modelo de datos
-description: Cómo se guarda un documento en la base de datos, qué es la metadata compilada y qué se indexa de verdad.
+title: Data model
+description: How a document is stored in the database, what compiled metadata is, and what is really indexed.
 ---
 
-Ferris guarda cada DocType en una tabla propia con **columnas reales**: las de
-sistema, una por campo declarado y una tabla hija por campo `Table`. No hay blob
-JSON por documento: el documento se **reconstruye** desde esas columnas y filas
-hijas. Esa uniformidad es lo que permite tratar igual un DocType compilado con
-`#[doctype]`, uno declarado por un plugin y uno ampliado con custom fields.
+Ferris stores each DocType in its own table with **real columns**: the system
+ones, one per declared field, and one child table per `Table` field. There is no
+JSON blob per document: the document is **reconstructed** from those columns and
+child rows. That uniformity is what lets the engine treat a DocType compiled with
+`#[doctype]`, one declared by a plugin and one extended with custom fields the
+same way.
 
-## La tabla: `tab<DocType>`
+## The table: `tab<DocType>`
 
-`ferris_schema::migration::document_table` es la única función que deriva el
-nombre:
+`ferris_schema::migration::document_table` is the only function that derives the
+name:
 
 ```rust
 // ferris-schema/src/migration/schema.rs
@@ -20,123 +21,123 @@ let name: String = doctype.chars().filter(|c| !c.is_whitespace()).collect();
 let table = Ident::new(&format!("tab{name}"))?;
 ```
 
-Consecuencias:
+Consequences:
 
-- `ToDo` → `tabToDo`, y `To Do` → `tabToDo` (mismo destino, sin espacios).
-- El nombre debe ser ASCII alfanumérico o `_`; cualquier otra cosa es
+- `ToDo` → `tabToDo`, and `To Do` → `tabToDo` (same destination, no spaces).
+- The name must be ASCII alphanumeric or `_`; anything else is
   `ValidationError::Invalid`.
-- El resultado pasa por `Ident::new`, que lo valida y lo cita por dialecto. El
-  motor, la migración y el `ensure_table` llaman a esta misma función, así que
-  citan el nombre igual y no crean dos tablas distintas en PostgreSQL.
+- The result goes through `Ident::new`, which validates it and quotes it per
+  dialect. The engine, the migration and `ensure_table` call this same function,
+  so they quote the name the same way and do not create two different tables in
+  PostgreSQL.
 
-El DocType `Document Naming Rule` es un buen recordatorio: su tabla es
-`tabDocumentNamingRule`, no `tabDocument Naming Rule`.
+The DocType `Document Naming Rule` is a good reminder: its table is
+`tabDocumentNamingRule`, not `tabDocument Naming Rule`.
 
-## Columnas estándar
+## Standard columns
 
-`ferris_schema::migration::document_columns()` define exactamente ocho:
+`ferris_schema::migration::document_columns()` defines exactly eight:
 
-| Columna | Tipo | Notas |
+| Column | Type | Notes |
 |---|---|---|
-| `name` | `VARCHAR(255)` | Clave primaria. Es el nombre del documento. |
-| `owner` | `VARCHAR(255)` | Nullable. Dueño resuelto de la sesión, nunca del body. |
+| `name` | `VARCHAR(255)` | Primary key. It is the document name. |
+| `owner` | `VARCHAR(255)` | Nullable. Owner resolved from the session, never from the body. |
 | `docstatus` | `SMALLINT` | `NOT NULL DEFAULT 0`. |
-| `creation` | `BIGINT` | `NOT NULL`. Timestamp Unix. |
-| `modified` | `BIGINT` | `NOT NULL`. Timestamp Unix. |
-| `modified_by` | `VARCHAR(255)` | Nullable. Quién hizo el último cambio. |
-| `amended_from` | `VARCHAR(255)` | Nullable. Documento origen de una enmienda. |
-| `workflow_state` | `VARCHAR(255)` | Nullable. Estado del workflow. |
+| `creation` | `BIGINT` | `NOT NULL`. Unix timestamp. |
+| `modified` | `BIGINT` | `NOT NULL`. Unix timestamp. |
+| `modified_by` | `VARCHAR(255)` | Nullable. Who made the last change. |
+| `amended_from` | `VARCHAR(255)` | Nullable. Source document of an amendment. |
+| `workflow_state` | `VARCHAR(255)` | Nullable. Workflow state. |
 
-Son las columnas que el motor sella y por las que ordena y filtra. Cada campo
-declarado añade además su propia columna tipada, y cada campo `Table` una tabla
-hija real.
+These are the columns the engine stamps and the ones it sorts and filters by.
+Each declared field also adds its own typed column, and each `Table` field a real
+child table.
 
-## Columnas declaradas
+## Declared columns
 
-`ferris_schema::doctype_columns` es la única traducción de un `FieldMeta` a una
-columna física:
+`ferris_schema::doctype_columns` is the only translation of a `FieldMeta` into a
+physical column:
 
-| Fieldtype | Tipo |
+| Fieldtype | Type |
 |---|---|
 | `Data`, `Select`, `Link`, `Dynamic Link`, `Attach`, `Table MultiSelect` | `VARCHAR(255)` |
 | `Small Text`, `Text`, `Long Text`, `Text Editor`, `Code`, `JSON` | `TEXT` |
 | `Int` | `BIGINT` |
 | `Float` | `DOUBLE` |
-| `Currency`, `Percent` | `NUMERIC(21,9)` en PostgreSQL, `DECIMAL(21,9)` en MySQL y `TEXT` en SQLite |
+| `Currency`, `Percent` | `NUMERIC(21,9)` in PostgreSQL, `DECIMAL(21,9)` in MySQL and `TEXT` in SQLite |
 | `Check` | `BOOLEAN` |
-| `Date` | `DATE` (`TEXT` en SQLite) |
-| `Datetime` | `TIMESTAMP`/`DATETIME` (`TEXT` en SQLite) |
-| `Password`, `Secret` y el resto de tipos conocidos | `TEXT` |
+| `Date` | `DATE` (`TEXT` in SQLite) |
+| `Datetime` | `TIMESTAMP`/`DATETIME` (`TEXT` in SQLite) |
+| `Password`, `Secret` and the rest of the known types | `TEXT` |
 
-Los fieldtypes de maquetación (`Section Break`, `Column Break`, `Tab Break`,
-`HTML`, `Button`, `Image`, `Fold`, `Heading`) no tienen columna: no guardan un
-valor propio. Un `JSON` declarado sí es una columna JSON, porque el JSON es el
-dato.
+Layout fieldtypes (`Section Break`, `Column Break`, `Tab Break`, `HTML`,
+`Button`, `Image`, `Fold`, `Heading`) have no column: they do not store a value
+of their own. A declared `JSON` field is a JSON column, because the JSON is the
+data.
 
-`Currency` y `Percent` son exactos: `Value::Decimal` en Rust, texto decimal en
-JSON y en SQLite, y agregados en decimal. Un `Float` sigue siendo un número
-aproximado (`DOUBLE`).
+`Currency` and `Percent` are exact: `Value::Decimal` in Rust, decimal text in
+JSON and in SQLite, and decimal aggregates. A `Float` remains an approximate
+number (`DOUBLE`).
 
-Al leer, el motor reconstruye el `Value` del documento desde las columnas y las
-tablas hijas; al escribir, solo escribe columnas. Un campo que no sea columna ni
-tabla hija es un **error de escritura**, no se degrada a un blob.
+On read, the engine reconstructs the document's `Value` from the columns and
+child tables; on write, it only writes columns. A field that is neither a column
+nor a child table is a **write error**, it is not degraded to a blob.
 
-## Tablas hijas
+## Child tables
 
-Un campo `Table` crea una tabla real para el DocType hijo, con las mismas
-columnas de sistema más `parent`, `parenttype`, `parentfield` e `idx`, y una
-columna por campo del hijo. El DocType hijo se declara con `is_child_table` y el
-tipo que genera `#[doctype]` implementa `ChildDocument`.
+A `Table` field creates a real table for the child DocType, with the same system
+columns plus `parent`, `parenttype`, `parentfield` and `idx`, and one column per
+child field. The child DocType is declared with `is_child_table` and the type
+generated by `#[doctype]` implements `ChildDocument`.
 
-Un Child DocType **nunca** sigue Document Naming Rules: se direcciona por su fila
-padre, y un contador global filtraría nombres entre padres distintos.
+A Child DocType **never** follows Document Naming Rules: it is addressed by its
+parent row, and a global counter would leak names between different parents.
 
-Las filas hijas se escriben en la misma transacción que el padre y se leen
-agrupadas por `parent`, `parentfield` e `idx` para reconstruir el array del
-documento.
+Child rows are written in the same transaction as the parent and read grouped by
+`parent`, `parentfield` and `idx` to reconstruct the document array.
 
-## Metadata compilada vs contrato de cable
+## Compiled metadata vs wire contract
 
-Son dos tipos distintos a propósito.
+They are two different types on purpose.
 
-**`ferris_schema::DoctypeMeta` / `FieldMeta`** es la metadata real: la que usa el
-motor para validar, nombrar y autorizar. Tiene más de cien propiedades de DocType y
-casi cincuenta de campo, y no se serializa al navegador tal cual.
+**`ferris_schema::DoctypeMeta` / `FieldMeta`** is the real metadata: the one the
+engine uses to validate, name and authorize. It has more than a hundred DocType
+properties and almost fifty field properties, and it is not serialized to the
+browser as is.
 
-**`ferris_schema::contract::DynMeta` / `DynField`** es el subconjunto que el Desk
-renderiza. Se produce con `DynMeta::from_serde_meta(&meta)`, que pasa por JSON: si
-el espejo se desvía del endpoint, falla en el servidor y no en el navegador de
-un usuario.
+**`ferris_schema::contract::DynMeta` / `DynField`** is the subset the Desk
+renders. It is produced with `DynMeta::from_serde_meta(&meta)`, which goes
+through JSON: if the mirror drifts from the endpoint, it fails on the server and
+not in a user's browser.
 
 ```text
 registro (DoctypeMeta)  ──aplicar customización──▶  efectiva  ──DynMeta::from_serde_meta──▶  /api/doctype/meta/{doctype}
 ```
 
-Regla práctica: **añadir** un campo a `DynMeta` es seguro (todo lo opcional tiene
-`#[serde(default)]`); renombrar o cambiar el tipo de uno existente rompe a todos
-los Desk ya desplegados.
+Practical rule: **adding** a field to `DynMeta` is safe (everything optional has
+`#[serde(default)]`); renaming or changing the type of an existing one breaks
+every Desk already deployed.
 
-## Single, Child y Virtual en disco
+## Single, Child and Virtual on disk
 
-| Clase | Tabla | Nombre | Lista |
+| Class | Table | Name | List |
 |---|---|---|---|
-| Normal | `tab<DocType>` | por naming | sí |
-| Single | `tab<DocType>` con una sola fila | el nombre del DocType | no |
-| Child | ninguna propia | el padre | no |
-| Virtual | ninguna | lo decide el provider | la decide el provider |
+| Normal | `tab<DocType>` | by naming | yes |
+| Single | `tab<DocType>` with a single row | the DocType name | no |
+| Child | none of its own | the parent | no |
+| Virtual | none | decided by the provider | decided by the provider |
 
-Un **Single** se materializa de forma perezosa en la primera lectura
-(`get_single`), aplicando los `default` declarados a las claves que el llamante no
-envió. Crear su fila corre a cargo del framework, así que se salta
-`Permission::Create`; leerla y escribirla sí se autorizan con normalidad y no
-tienen atajo de owner.
+A **Single** is materialized lazily on the first read (`get_single`), applying
+the declared `default` values to the keys the caller did not send. Creating its
+row is the framework's job, so it skips `Permission::Create`; reading and writing
+it are authorized as usual and have no owner shortcut.
 
-Un **Virtual** no tiene fila: `is_virtual` desvía toda la operación a su
-`VirtualDoctypeProvider`, que posee el almacenamiento y los identificadores.
+A **Virtual** has no row: `is_virtual` diverts the whole operation to its
+`VirtualDoctypeProvider`, which owns the storage and the identifiers.
 
-## Índices
+## Indexes
 
-Toda tabla recibe cuatro índices por defecto:
+Every table gets four indexes by default:
 
 ```rust
 ("idx_owner",          &["owner"],           false),
@@ -145,45 +146,45 @@ Toda tabla recibe cuatro índices por defecto:
 ("idx_docstatus",      &["docstatus"],       false),
 ```
 
-Los nombres son lógicos: `ensure_index` los cualifica con la tabla
-(`idx_<tabla>_owner`), porque PostgreSQL y SQLite comparten un espacio de nombres
-de índices por esquema.
+The names are logical: `ensure_index` qualifies them with the table
+(`idx_<table>_owner`), because PostgreSQL and SQLite share one index namespace
+per schema.
 
-Los índices declarados en `meta.indexes` se clasifican con
-`ferris_schema::migration::classify_index` en dos casos:
+Indexes declared in `meta.indexes` are classified with
+`ferris_schema::migration::classify_index` into two cases:
 
-- `DeclaredIndex::Columns` — todos los campos nombrados son columnas reales: se
-  crea un índice normal, y la lista empuja filtros y orden.
-- `DeclaredIndex::Unsupported` — un campo sin columna (o una lista vacía): se
-  omite. Sin blob no hay expresión JSON portable que indexar.
+- `DeclaredIndex::Columns` — every named field is a real column: a normal index
+  is created, and the list pushes filters and ordering.
+- `DeclaredIndex::Unsupported` — a field without a column (or an empty list): it
+  is skipped. Without a blob there is no portable JSON expression to index.
 
-La regla de oro: un filtro solo se empuja a SQL si el índice se creó, porque ambos
-salen de la misma clasificación.
+The golden rule: a filter is only pushed to SQL if the index was created,
+because both come from the same classification.
 
-## Migraciones
+## Migrations
 
-`ferris_schema::migration::MigrationRunner::add_schema_migrations` genera **una
-migración por DocType registrado**, con un `up_sql` construido a partir de la
-misma definición de tabla que usa el motor.
+`ferris_schema::migration::MigrationRunner::add_schema_migrations` generates
+**one migration per registered DocType**, with an `up_sql` built from the same
+table definition the engine uses.
 
-La versión se deriva **solo del nombre** del DocType: FNV-1a de 32 bits plegado en
-el rango por encima de `1_000_000` (reservado para migraciones escritas a mano) y
-por debajo de `u32::MAX`. Así, registrar o eliminar otro DocType no desplaza las
-versiones existentes ni invalida los checksums ya aplicados.
+The version is derived **only from the DocType name**: 32-bit FNV-1a folded into
+the range above `1_000_000` (reserved for hand-written migrations) and below
+`u32::MAX`. Thus registering or deleting another DocType does not shift existing
+versions or invalidate already applied checksums.
 
-Dos DocTypes con la misma versión no se ignoran: el runner compara las versiones
-ordenadas y falla nombrando ambos, porque el registro "ya aplicado" se comería la
-segunda tabla en silencio.
+Two DocTypes with the same version are not ignored: the runner compares the
+sorted versions and fails naming both, because the "already applied" registry
+would silently swallow the second table.
 
-`ferris migrate` ejecuta el runner; además, el motor crea la tabla de forma
-perezosa (`ensure_table`) en la primera escritura, de modo que una base sin migrar
-sigue funcionando. Las dos rutas comparten `document_columns`, que es lo que impide
-que vuelvan a divergir.
+`ferris migrate` runs the runner; in addition, the engine creates the table
+lazily (`ensure_table`) on the first write, so an unmigrated database keeps
+working. Both paths share `document_columns`, which is what prevents them from
+diverging again.
 
-:::note[Una columna por campo]
-Cada campo declarado es una columna nativa: se puede filtrar, ordenar e indexar
-sin expresiones JSON. Un campo nuevo se materializa con `ensure_table`/`migrate`
-(añade la columna nullable) salvo que sea de maquetación o una tabla hija. El
-esquema sigue siendo uniforme entre un DocType compilado y uno ampliado con
-custom fields.
+:::note[One column per field]
+Each declared field is a native column: it can be filtered, sorted and indexed
+without JSON expressions. A new field is materialized with
+`ensure_table`/`migrate` (it adds the nullable column) unless it is a layout
+field or a child table. The schema remains uniform between a compiled DocType and
+one extended with custom fields.
 :::

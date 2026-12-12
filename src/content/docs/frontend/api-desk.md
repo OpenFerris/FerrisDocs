@@ -1,35 +1,35 @@
 ---
-title: API del Desk
-description: El único fetch del frontend, sus tres puntos de entrada, el CSRF, los tipos generados y qué endpoints consume cada superficie del Desk.
+title: Desk API
+description: The frontend's single fetch, its three entry points, CSRF, the generated types and which endpoints each Desk surface consumes.
 ---
 
-El Desk no habla con el servidor por su cuenta. `ferris-desk-web/src/lib/effects.ts`
-es la **única** puerta de red: ejecuta los efectos que emite el núcleo, guarda el
-resultado y se lo devuelve como el comando que el reducer espera. Ninguna página,
-componente o helper llama a `fetch` directamente.
+The Desk does not talk to the server on its own.
+`ferris-desk-web/src/lib/effects.ts` is the **only** network door: it runs the
+effects the core emits, stores the result and returns it as the command the
+reducer expects. No page, component or helper calls `fetch` directly.
 
 ```text
-página ──► comando ──► wasm (ferris-desk-core) ──► Effect[]
-                                                      │
-                                     effects.ts ──────┴──► HTTP /api/*
-                                                      │
-                                     comando ─────────┘  (la respuesta vuelve al core)
+page ──► command ──► wasm (ferris-desk-core) ──► Effect[]
+                                                    │
+                                   effects.ts ──────┴──► HTTP /api/*
+                                                    │
+                                   command ─────────┘  (the response goes back to the core)
 ```
 
-## Los tres puntos de entrada
+## The three entry points
 
-| Función | Para qué | Firma útil |
+| Function | What for | Useful signature |
 |---|---|---|
-| `apiRequest(request)` | Ejecutar un `ApiRequest` que viene de `Effect::Request`. Es el camino normal. | `{ method, path, body }` → `FetchOutcome` |
-| `apiGet(path)` | Una lectura puntual fuera del contrato de reducer (metadatos, catálogos, sondeos). | `path` → `FetchOutcome` |
-| `rawRequest(path, init)` | Cuerpos que el JSON no lleva: un `FormData`/`File` o un PDF de impresión. Devuelve la `Response` cruda. | `path`, `{ method, headers, body, accept, signal }` |
+| `apiRequest(request)` | Run an `ApiRequest` that comes from `Effect::Request`. It is the normal path. | `{ method, path, body }` → `FetchOutcome` |
+| `apiGet(path)` | A one-off read outside the reducer contract (metadata, catalogues, probes). | `path` → `FetchOutcome` |
+| `rawRequest(path, init)` | Bodies JSON cannot carry: a `FormData`/`File` or a print PDF. Returns the raw `Response`. | `path`, `{ method, headers, body, accept, signal }` |
 
-Alrededor de ellas, el módulo exporta `bootstrapSession` (la primera lectura de
-`/api/auth/session`), `setUnauthorizedHandler` (el único observador del 401),
-`errorText` (mensaje legible de un fallo), `pushToast`, y la persistencia de
-vistas (`readPersisted`/`writePersisted`).
+Around them, the module exports `bootstrapSession` (the first read of
+`/api/auth/session`), `setUnauthorizedHandler` (the only 401 observer),
+`errorText` (a readable message for a failure), `pushToast`, and view
+persistence (`readPersisted`/`writePersisted`).
 
-`FetchOutcome` distingue tres cosas que no deben confundirse:
+`FetchOutcome` distinguishes three things that must not be confused:
 
 ```ts
 type FetchSuccess = { ok: true; status: number; body: unknown };
@@ -38,97 +38,96 @@ type FetchOutcome =
   | { ok: false; code: "network" | "timeout"; message: string };
 ```
 
-Un `500` con cuerpo JSON **no** es un fallo de transporte: es una respuesta con
-estado que el core interpreta. Un `network` o un `timeout` sí lo es, y la UI lo
-trata como "no se pudo contactar", no como un error de validación.
+A `500` with a JSON body is **not** a transport failure: it is a response with a
+status that the core interprets. A `network` or a `timeout` is, and the UI treats
+it as "could not reach the server", not as a validation error.
 
-## CSRF y sesión
+## CSRF and session
 
-- La sesión es una cookie `HttpOnly`; el JavaScript no la lee.
-- El token CSRF llega en la cabecera `X-CSRF-Token` de cada respuesta
-  (la expone `ferris-auth`) y `effects.ts` lo guarda; cualquier respuesta lo
-  refresca. En la siguiente petición mutante (`POST`, `PUT`, `PATCH`, `DELETE`)
-  lo devuelve en `x-csrf-token`.
-- `bootstrapSession` hace la primera lectura de `GET /api/auth/session` y captura
-  el token antes de la primera escritura.
-- Un `401` que no es una respuesta esperada (login fallido, segundo factor
-  rechazado, sonda de sesión anónima) se reporta al manejador que instala el
-  proveedor de sesión. El transporte no navega: no tiene router ni contexto.
-- Timeout de 30 s para JSON y de 120 s para subidas y PDF. Una petición que
-  nunca contesta no deja un skeleton para siempre.
+- The session is an `HttpOnly` cookie; JavaScript does not read it.
+- The CSRF token arrives in the `X-CSRF-Token` header of every response
+  (exposed by `ferris-auth`) and `effects.ts` stores it; any response refreshes
+  it. On the next mutating request (`POST`, `PUT`, `PATCH`, `DELETE`) it sends it
+  back in `x-csrf-token`.
+- `bootstrapSession` does the first read of `GET /api/auth/session` and captures
+  the token before the first write.
+- A `401` that is not an expected response (failed login, rejected second factor,
+  anonymous session probe) is reported to the handler the session provider
+  installs. The transport does not navigate: it has no router or context.
+- A 30 s timeout for JSON and 120 s for uploads and PDFs. A request that never
+  answers does not leave a skeleton forever.
 
-## La generación de la lista
+## The list generation
 
-Cada carga de lista lleva una **generación**. El core la reclama al emitir la
-petición y el ejecutor la devuelve tal cual; si mientras tanto llegó otra carga
-más nueva, la respuesta vieja se descarta en vez de pintar filas de un filtro
-que el usuario ya cambió. No es un detalle de rendimiento: es lo que evita que
-una tabla muestre dos conjuntos mezclados.
+Every list load carries a **generation**. The core claims it when emitting the
+request and the executor returns it as is; if another, newer load arrived in the
+meantime, the old response is discarded instead of painting rows from a filter
+the user already changed. It is not a performance detail: it is what stops a
+table from showing two mixed sets.
 
-## Tipos: `bindings/` y OpenAPI
+## Types: `bindings/` and OpenAPI
 
-Los DTO no se escriben a mano. `ts-rs` genera `bindings/*.ts` desde el contrato
-de Rust y `tsconfig.json` los resuelve con el alias `@bindings/*`; Vite usa el
-mismo alias. Renombrar un campo en Rust rompe `tsc` en vez de desincronizarse en
-silencio.
+DTOs are not written by hand. `ts-rs` generates `bindings/*.ts` from the Rust
+contract and `tsconfig.json` resolves them with the `@bindings/*` alias; Vite
+uses the same alias. Renaming a field in Rust breaks `tsc` instead of drifting
+silently.
 
-| Tipo generado | Quién lo produce |
+| Generated type | Who produces it |
 |---|---|
-| `ApiRequest`, `ApiResponse` | El sobre de una petición y su respuesta. |
-| `Effect`, `FormCommand`, `ListCommand`, `Intent` | Lo que el core emite y espera. |
-| `FormView`, `FormSection`, `FormActions`, `FieldState` | La vista proyectada del formulario. |
-| `ListColumn`, `ListFilter`, `ListFilterOp` | Columnas y filtros de la lista. |
+| `ApiRequest`, `ApiResponse` | The envelope of a request and its response. |
+| `Effect`, `FormCommand`, `ListCommand`, `Intent` | What the core emits and expects. |
+| `FormView`, `FormSection`, `FormActions`, `FieldState` | The projected view of the form. |
+| `ListColumn`, `ListFilter`, `ListFilterOp` | Columns and filters of the list. |
 
-El contrato HTTP del servidor sale del OpenAPI que publica cada `Module`
-(`ferris-api`); los verticales contribuyen con las rutas que montan.
+The server's HTTP contract comes from the OpenAPI each `Module` publishes
+(`ferris-api`); the verticals contribute the routes they mount.
 
-## Superficies y endpoints
+## Surfaces and endpoints
 
-| Superficie | Endpoints | Dónde se consume |
+| Surface | Endpoints | Where it is consumed |
 |---|---|---|
-| Sesión | `POST /api/auth/login`, `GET /api/auth/session`, `POST /api/auth/logout`, `/api/auth/preferences`, MFA y recuperación | `app/session.tsx` |
-| Navegación | `GET /api/modules`, `GET/PUT /api/desk-layout` | `lib/modules.ts`, `lib/desktop.ts` |
-| Páginas de workspace | `GET/PUT/DELETE /api/workspace/{name}`, `POST …/reset`, `GET /api/workspaces` | `lib/workspaces.ts` |
-| Extensiones | `GET /api/ui-extensions` (dashboards, widgets, páginas) | `lib/ui-feed.tsx` |
-| Datos | `POST /api/resource/{doctype}/list`, `/api/doctype/{doctype}` y las rutas de documento | `effects/form.ts`, `effects/list.ts`, `lib/meta.ts` |
-| Import y actualización masiva | `POST /api/data/import/{doctype}`, `POST /api/data/bulk-update/{doctype}` | `components/list/DataImportDialog.tsx`, `BulkUpdateDialog.tsx` |
+| Session | `POST /api/auth/login`, `GET /api/auth/session`, `POST /api/auth/logout`, `/api/auth/preferences`, MFA and recovery | `app/session.tsx` |
+| Navigation | `GET /api/modules`, `GET/PUT /api/desk-layout` | `lib/modules.ts`, `lib/desktop.ts` |
+| Workspace pages | `GET/PUT/DELETE /api/workspace/{name}`, `POST …/reset`, `GET /api/workspaces` | `lib/workspaces.ts` |
+| Extensions | `GET /api/ui-extensions` (dashboards, widgets, pages) | `lib/ui-feed.tsx` |
+| Data | `POST /api/resource/{doctype}/list`, `/api/doctype/{doctype}` and the document routes | `effects/form.ts`, `effects/list.ts`, `lib/meta.ts` |
+| Import and bulk update | `POST /api/data/import/{doctype}`, `POST /api/data/bulk-update/{doctype}` | `components/list/DataImportDialog.tsx`, `BulkUpdateDialog.tsx` |
 | Client Script | `GET /api/scripts/client/{doctype}` | `lib/client-scripts.ts` |
 | Tours | `GET /api/doctype/form-tours/{doctype}` | `lib/form-tours.ts` |
-| Temas e idioma | `GET /api/themes`, `GET /api/i18n/{locale}` | `app/theme.tsx`, `lib/translate.ts` |
-| Métodos de app | `POST /api/method/{name}` | La cadena de overrides la resuelve el servidor (`MethodRegistry`). |
-| Impresión | `GET /api/print/formats/{doctype}`, `POST /api/print/preview/{doctype}` y el render | `lib/print.ts`, `components/form/PrintDialog.tsx` |
+| Themes and language | `GET /api/themes`, `GET /api/i18n/{locale}` | `app/theme.tsx`, `lib/translate.ts` |
+| App methods | `POST /api/method/{name}` | The override chain is resolved by the server (`MethodRegistry`). |
+| Printing | `GET /api/print/formats/{doctype}`, `POST /api/print/preview/{doctype}` and the render | `lib/print.ts`, `components/form/PrintDialog.tsx` |
 
-Importar y actualizar en bloque son operaciones del **servidor**: la UI manda el
-lote, el servidor autoriza fila a fila y devuelve un informe; la lista no escribe
-en bucle desde el navegador.
+Importing and bulk updating are **server** operations: the UI sends the batch,
+the server authorizes row by row and returns a report; the list does not write in
+a loop from the browser.
 
 ## Client Script
 
-`Client Script` es la única lógica de navegador que un administrador puede
-escribir. El servidor entrega el texto por
-`GET /api/scripts/client/{doctype}` y el Desk lo envuelve en un módulo
-(`export default async function (ferris) { … }`) que carga con `import()` de un
-**blob**, nunca con `eval` ni `new Function`. El CSP permite `blob:` justo para
-esto.
+`Client Script` is the only browser logic an administrator can write. The server
+delivers the text through `GET /api/scripts/client/{doctype}` and the Desk wraps
+it in a module (`export default async function (ferris) { … }`) that it loads
+with `import()` from a **blob**, never with `eval` or `new Function`. The CSP
+allows `blob:` precisely for this.
 
-El objeto `ferris` que recibe el script es pequeño y estable: `doc` (snapshot de
-solo lectura), `get_value`, `set_value` (pasa por el reducer del core),
-`refresh`, `call(method, params)`, `notify` y `log`. Un error del script se
-registra y se salta; no puede llevarse el formulario por delante.
+The `ferris` object the script receives is small and stable: `doc` (read-only
+snapshot), `get_value`, `set_value` (goes through the core reducer), `refresh`,
+`call(method, params)`, `notify` and `log`. A script error is logged and skipped;
+it cannot take the form down with it.
 
-## Lo que no existe
+## What does not exist
 
-- **No hay un `DocStore` de frontend.** `ferris_api::DocStore` es el repositorio
-  del servidor; el navegador no tiene esa fachada ni la necesita: habla por
-  efectos.
-- **No hay un objeto global tipo `frappe`.** La API de Frappe no se reproduce
-  como un intérprete que lee y escribe un DOM ajeno; cada superficie es un
-  componente o un endpoint con su contrato.
-- **No se evalúa código almacenado.** Ni `eval`, ni `new Function`, ni scripts
-  inline: el único camino es el módulo blob de Client Script.
-- **No hay `localStorage` como almacén de datos.** Las preferencias durables
-  viven en `User` y se sirven por `/api/auth/preferences`; `localStorage` es solo
-  caché de pintado inmediato.
+- **There is no frontend `DocStore`.** `ferris_api::DocStore` is the server's
+  repository; the browser does not have that facade and does not need it: it
+  talks through effects.
+- **There is no global object like `frappe`.** The Frappe API is not reproduced
+  as an interpreter that reads and writes someone else's DOM; each surface is a
+  component or an endpoint with its contract.
+- **No stored code is evaluated.** No `eval`, no `new Function`, no inline
+  scripts: the only path is the Client Script blob module.
+- **There is no `localStorage` as a data store.** Durable preferences live in
+  `User` and are served by `/api/auth/preferences`; `localStorage` is only an
+  instant-paint cache.
 
-Siguiente: [Formularios](/frontend/formularios/) y
-[el Desk SPA y su build](/frontend/ssr-hidratacion/).
+Next: [Forms](/frontend/formularios/) and
+[the Desk SPA and its build](/frontend/ssr-hidratacion/).

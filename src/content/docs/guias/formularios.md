@@ -1,14 +1,14 @@
 ---
-title: Receta — formularios
-description: Añadir un campo, un control propio, una validación, una acción de cabecera y un formulario completamente custom.
+title: Recipe — forms
+description: Add a field, a custom control, a validation, a header action and a fully custom form.
 ---
 
-Esta receta asume un DocType existente. Si todavía no tienes uno, empieza por
-[Tu primer DocType](/getting-started/primer-doctype/).
+This recipe assumes an existing DocType. If you do not have one yet, start with
+[Your first DocType](/getting-started/primer-doctype/).
 
-## 1. Añadir un campo
+## 1. Add a field
 
-Un campo nuevo es **metadata**, no código. Si el DocType se declara en Rust:
+A new field is **metadata**, not code. If the DocType is declared in Rust:
 
 ```rust
 use ferris_schema::{DoctypeMeta, FieldMeta};
@@ -25,122 +25,107 @@ pub fn task_meta() -> DoctypeMeta {
 }
 ```
 
-Reglas que el formulario respeta sin tocar la vista:
+Rules the form honours without touching the view:
 
-- `required` → `reqd`, y el asterisco lo pinta el renderer.
-- `read_only` → el control se dibuja bloqueado.
-- `default_value` → valor inicial, también en modo `new`.
-- `depends_on` → visibilidad condicional.
-- `in_list_view` → aparece en la lista.
-- `description` → texto de ayuda bajo el control.
+- `required` → `reqd`, and the renderer paints the asterisk.
+- `read_only` → the control is drawn locked.
+- `default_value` → initial value, also in `new` mode.
+- `depends_on` → conditional visibility.
+- `in_list_view` → it appears in the list.
+- `description` → help text under the control.
 
-Las condiciones (`depends_on`, `mandatory_depends_on`, `read_only_depends_on`)
-usan un lenguaje propio, no JavaScript: `===`, `.length`, `.includes(...)`,
-`parent.<campo>` y `__islocal` están soportados, y lo que no lo está falla en vez
-de desactivar la regla. Ver [reglas de metadata](/referencia/reglas/).
+Conditions (`depends_on`, `mandatory_depends_on`, `read_only_depends_on`) use a
+language of their own, not JavaScript: `===`, `.length`, `.includes(...)`,
+`parent.<field>` and `__islocal` are supported, and what is not supported fails
+instead of disabling the rule. See [metadata rules](/referencia/reglas/).
+
+`__islocal` is true while the document has no stored row, so an app can show a
+field only while creating a document (`depends_on = "__islocal"`) or only after
+the first save (`depends_on = "!__islocal"`). The form supplies both that fact
+and `__unsaved` (new or with unsaved changes); no JavaScript is involved.
 
 :::tip
-`ferris migrate` aplica la metadata al esquema. No escribas SQL a mano para
-añadir una columna.
+`ferris migrate` applies the metadata to the schema. Do not write SQL by hand to
+add a column.
 :::
 
-Para un cambio sin tocar código, el Desk tiene el editor de personalización
-(`POST /api/customization/{doctype}/fields` y `/properties`). Esa personalización
-se exporta a `<mundo>/customizations/` (en un bench,
-`apps/<app>/customizations/`) y `ferris migrate` la reaplica en una base nueva.
+For a change without touching code, the Desk has the customization editor
+(`POST /api/customization/{doctype}/fields` and `/properties`). That
+customization is exported to `<world>/customizations/` (in a bench,
+`apps/<app>/customizations/`) and `ferris migrate` reapplies it on a new database.
 
-## 2. Un control de campo propio
+## 2. A control the Desk does not have
 
-Cada `fieldtype` tiene su rama en `render_form_field`
-(`components/views/form/field_renderer.rs`). El patrón es: rama explícita que
-nombra un componente real de `field_types`, más el chrome compartido (label,
-error, descripción).
+The Solid Desk renders every field from its `fieldtype` in the metadata; there is
+no per-field branch in a view you edit. A control that the catalogue does not
+paint is one of these three things, in increasing order of cost:
 
-```rust
-// components/views/form/field_renderer.rs
-"Rating" => view! {
-    <RatingField id=id.clone() value=f.value read_only=read_only />
-}.into_any(),
-```
+1. **An existing type with different options.** A `Select` with a `Rating`-looking
+   list, a `Data` field with a `description`, an `Int` with `min_value`. Most
+   "custom controls" are metadata, not code.
+2. **A declared `form.view`** for that DocType (section 5): the app replaces the
+   form **body** and paints whatever control it needs, while the host keeps the
+   chrome, the save and the permissions.
+3. **A new field type in the framework.** A `fieldtype` is a contract: it lives in
+   `ferris_schema::fieldtype::FIELDTYPES`, in the wire contract the Desk consumes
+   and in the Desk renderer, with the TypeScript bindings generated from the Rust
+   type. That is a change to Ferris, not an app extension.
 
-Añadir un tipo nuevo son tres pasos:
+An app that needs to react to the form without replacing it uses its own
+JavaScript over the stable DOM hooks of the `form.view` gap
+([UI extensions](/apps/ui-extensions/)); it does not patch a Desk component.
 
-1. el componente en `components/views/form/field_types.rs`;
-2. la rama en `render_form_field` (no un `_` genérico: cada tipo se nombra);
-3. su caso en `validate_form` si necesita una regla propia.
+## 3. A validation
 
-El `_` final existe solo para un fieldtype que el Desk no conoce (uno más nuevo
-declarado por un plugin): cae a un input de texto en lugar de romper. Nunca debe
-alcanzarse en el caso normal.
+Three layers, and only one of them enforces anything.
 
-## 3. Una validación
+**Metadata (no code).** `required`, `min_value`/`max_value`, `max_length`,
+`precision`, `options` and the conditional rules (`depends_on`,
+`mandatory_depends_on`, `read_only_depends_on`). The engine validates on save and
+the Desk paints the same rules, so the two agree. See
+[metadata rules](/referencia/reglas/).
 
-Dos niveles, y conviene saber cuál estás tocando.
+**Server (authoritative).** A document event `Script` (Rhai) or a `Server Script`
+runs on the server, inside the write, and can refuse it; that is where a rule
+that must hold for every caller belongs
+([scripts](/guias/scripts/), [controllers](/conceptos/controladores/)). The
+client is never the enforcement point: a `POST` that skips the form still reaches
+the same document event.
 
-**En la metadata** (sin código): `required`, `min_value`/`max_value`,
-`max_length`, `precision` y `depends_on`. `validate_form` ya los aplica.
+**Client Script (UX only).** A `Client Script` (section 6) can highlight, prefill
+or warn in the form, but it is JavaScript in the browser: treat it as
+presentation, never as a rule.
 
-**En el cliente** (regla de forma, no de datos): añade el caso a `validate_form`.
-Recibe `&[FormField]`, escribe en `f.error` y devuelve `bool`.
+## 4. A button or an action
 
-```rust
-// views/services/form_service/layout.rs, dentro del bucle de validate_form
-if f.fieldname == "fecha_fin" {
-    let inicio = fields
-        .iter()
-        .find(|c| c.fieldname == "fecha_inicio")
-        .map(|c| c.value.get_untracked())
-        .unwrap_or_default();
-    let fin = f.value.get_untracked();
-    // Las fechas ISO ordenan igual que el tiempo, así que comparar como texto vale.
-    if !fin.is_empty() && !inicio.is_empty() && fin < inicio {
-        f.error.set(Some("La fecha de fin no puede ser anterior al inicio".into()));
-        ok = false;
-    }
+A button that acts on a document is **metadata**, not a callback in a view: a
+`DocType Action` row appears in the document, collection or global position its
+`context` names, and the server authorizes the request it triggers
+([actions](/conceptos/actions-links-customize/#doctype-action)).
+
+```json
+{
+  "doctype": "DocType Action",
+  "name": "Task-close",
+  "ref_doctype": "Task",
+  "action_name": "close-task",
+  "label": "Close task",
+  "action_type": "Server Action",
+  "context": "Document",
+  "method": "task.close"
 }
 ```
 
-Dos advertencias sobre esa regla: la validación de UI **no** es la de negocio (el
-motor vuelve a validar en el servidor, así que una regla que solo vive aquí se
-salta con un `POST` directo), y un campo invisible no puede bloquear el guardado
-(`validate_form` salta los que `condition::is_visible` rechaza, y una expresión
-malformada **muestra** el campo).
+For a control that belongs to a bespoke view rather than to the document life
+cycle, paint it inside the app's `form.view` and have it call a published method
+or an app route; the host's top bar is the Desk's own surface and an app does not
+publish into it.
 
-## 4. Un botón o una acción
+## 5. A fully custom form
 
-Los botones de la cabecera del formulario no se ponen en la vista: se publican en
-la top bar compartida.
-
-```rust
-use crate::components::desk::top_bar::{
-    ButtonSpec, TopBarAction, use_top_bar_actions,
-};
-use crate::components::ui::button::ButtonVariant;
-
-let actions = use_top_bar_actions();
-actions.set(vec![TopBarAction::Button(ButtonSpec {
-    label: "Cerrar tarea".into(),
-    aria_label: None,
-    icon: Some("Check"),
-    variant: ButtonVariant::Outline,
-    disabled: false,
-    on_click: Callback::new(move |_| cerrar_tarea()),
-})]);
-```
-
-El `Callback` se crea en el **cuerpo del componente**, no dentro del efecto que
-publica la lista: los valores creados en un efecto pertenecen a su arena y se
-disponen en la siguiente ejecución, dejando el botón apuntando a algo muerto.
-
-Para una acción que forma parte de la app en lugar del ciclo de vida del
-documento, declárala como una fila `DocType Action`: aparece como acción de
-documento, de colección o global según su `context`
-([acciones](/conceptos/actions-links-customize/#doctype-action)).
-
-## 5. Un formulario completo, custom
-
-Si el formulario de metadata no llega, una app puede sustituirlo declarando
-`form.view` para **ese** DocType. El elemento recibe el documento ya cargado:
+If the metadata form is not enough, an app can replace it by declaring
+`form.view` for **that** DocType. The element receives the document already
+loaded:
 
 ```html
 <app-task-editor
@@ -155,106 +140,96 @@ Si el formulario de metadata no llega, una app puede sustituirlo declarando
 </app-task-editor>
 ```
 
-Dentro, reutiliza los componentes del catálogo en lugar de inventar inputs:
-`Button` con `variants!`, `Card`, `Field`, `Input`, `Select`, `Dialog`, `Badge`,
-`Feedback` para los estados.
+Inside, reuse the catalogue components instead of inventing inputs:
+`Button` with `variants!`, `Card`, `Field`, `Input`, `Select`, `Dialog`, `Badge`,
+`Feedback` for the states.
 
 :::caution
-`form.view` sin `doctype` nunca coincide: es la protección para que un plugin no
-reemplace todos los formularios por accidente. Y si la app falla al montar, el
-Desk no vuelve al formulario de metadata —por eso `form.view` es un reemplazo
-explícito, no un parche.
+`form.view` without `doctype` never matches: it is the protection so that a plugin
+does not replace every form by accident. And if the app fails to mount, the Desk
+does not fall back to the metadata form —that is why `form.view` is an explicit
+replacement, not a patch.
 :::
 
 ## 6. Client Script
 
-Un `Client Script` es JavaScript que el Desk ejecuta **una vez por apertura**
-del formulario, después de `form_open`, de los efectos y del prefill de
-`?field=value`. Se declara como una fila con `dt` (el DocType), `enabled` y
-`script`; solo `System Manager` la crea o edita.
+A `Client Script` is JavaScript that the Desk runs **once per opening** of the
+form, after `form_open`, the effects and the prefill from `?field=value`. It is
+declared as a row with `dt` (the DocType), `enabled` and `script`; only
+`System Manager` creates or edits it.
 
-El servidor no lo ejecuta: `GET /api/scripts/client/{doctype}` devuelve las
-filas habilitadas como `{ "scripts": [{ "name", "script" }] }`. El Desk envuelve
-cada fuente en `export default async function (ferris) { … }` y la importa como
-módulo blob con `import()`; no usa `eval` ni `new Function`. Un script que falla
-se registra con su nombre y se salta: el documento sigue siendo usable.
+The server does not run it: `GET /api/scripts/client/{doctype}` returns the
+enabled rows as `{ "scripts": [{ "name", "script" }] }`. The Desk wraps each
+source in `export default async function (ferris) { … }` and imports it as a blob
+module with `import()`; it uses neither `eval` nor `new Function`. A script that
+fails is logged with its name and skipped: the document is still usable.
 
-La API `ferris` es pequeña y estable:
+The `ferris` API is small and stable:
 
-| Miembro | Qué hace |
+| Member | What it does |
 |---|---|
-| `doc` | instantánea de solo lectura del documento |
-| `get_value(field)` | texto del campo, o el flag de un `Check` |
-| `set_value(field, value)` | escribe por los comandos del core |
-| `refresh()` | relee el documento |
-| `call(method, params)` | `POST /api/method/{method}`; `null` si falla |
-| `on(event, handler)` | suscribe a `validate`, `before_save`, `after_save` o `refresh` |
-| `off(event, handler)` | da de baja un manejador |
-| `abort(message)` | detiene el guardado desde `validate`/`before_save` |
-| `notify(level, message)` | toast: `info`, `success`, `warning` o `error` |
-| `log(message)` | consola, etiquetada con el script |
+| `doc` | read-only snapshot of the document |
+| `get_value(field)` | field text, or the flag of a `Check` |
+| `set_value(field, value)` | writes through the core commands |
+| `refresh()` | re-reads the document |
+| `call(method, params)` | `POST /api/method/{method}`; `null` on failure |
+| `on(event, handler)` | subscribes to `validate`, `before_save`, `after_save` or `refresh` |
+| `off(event, handler)` | unsubscribes a handler |
+| `abort(message)` | stops the save from `validate`/`before_save` |
+| `notify(level, message)` | toast: `info`, `success`, `warning` or `error` |
+| `log(message)` | console, tagged with the script |
 
 ```js
-// Client Script sobre el DocType Task
+// Client Script on the Task DocType
 const prioridad = ferris.get_value("prioridad");
 if (prioridad === "Alta" && !ferris.get_value("responsable")) {
   ferris.notify("warning", "Una tarea alta necesita responsable.");
 }
 ```
 
-El cuerpo del script es su `onload`; para el ciclo de guardado registra
-`validate`, `before_save`, `after_save` o `refresh` con `ferris.on`. Un `false`,
-un `ferris.abort("…")` o un error en un guard detiene la petición; un fallo en
-`after_save`/`refresh` se registra. No hay eventos por campo: para mutar el
-documento en el servidor usa un `Server Script`. Sus llamadas a `/api` se
-autorizan con la sesión del usuario, así que esconder un control no es una
-medida de seguridad. La guía completa —eventos, métodos, Script Report, límites y
-errores— está en [Scripts](/guias/scripts/).
+The script body is its `onload`; for the save life cycle register `validate`,
+`before_save`, `after_save` or `refresh` with `ferris.on`. A `false`, a
+`ferris.abort("…")` or an error in a guard stops the request; a failure in
+`after_save`/`refresh` is logged. There are no per-field events: to mutate the
+document on the server use a `Server Script`. Its `/api` calls are authorized with
+the user's session, so hiding a control is not a security measure. The full guide
+—events, methods, Script Report, limits and errors— is in
+[Scripts](/guias/scripts/).
 
-## 7. Correo desde el documento
+## 7. Email from the document
 
-El menú del formulario abre un diálogo mínimo de correo. No es un buzón: recoge
-destinatarios, asunto, cuerpo y los adjuntos que ya tiene el documento, y llama a
-`POST /api/email/send` con `reference_doctype`/`reference_name`. El servidor
-exige `Email` sobre el documento, encola el mensaje y archiva la `Communication`
-bajo ese documento; el timeline del formulario la muestra junto a comentarios,
-versiones y actividad. No hay inbox, carpetas, hilos ni composer de mensajes
-sueltos; eso sería otra app sobre la misma API. Ver [email](/guias/email/).
+The form menu opens a minimal email dialog. It is not a mailbox: it collects
+recipients, subject, body and the attachments the document already has, and calls
+`POST /api/email/send` with `reference_doctype`/`reference_name`. The server
+requires `Email` on the document, queues the message and files the `Communication`
+under that document; the form timeline shows it next to comments, versions and
+activity. There is no inbox, folders, threads or composer for loose messages; that
+would be another app on the same API. See [email](/guias/email/).
 
-## 8. Ejemplo completo
+## 8. Complete example
 
-Un DocType `Task` con prioridad editable y una acción propia en la cabecera:
+A `Task` DocType with an editable priority and a close action, without code:
 
 ```rust
-// 1. metadata: prioridad (ver arriba) — 2. lista: .in_list_view() en prioridad
-// 3. cabecera del formulario
-let actions = use_top_bar_actions();
-let cerrado = Signal::derive(move || docstatus.get() == 2);
-Effect::new(move |_| {
-    actions.set(vec![
-        TopBarAction::Button(ButtonSpec {
-            label: "Reabrir".into(),
-            aria_label: None,
-            icon: Some("RotateCcw"),
-            variant: ButtonVariant::Outline,
-            disabled: !cerrado.get(),
-            on_click: reabrir,
-        }),
-    ]);
-});
+// 1. metadata: `prioridad` (section 1) with `.in_list_view()`
+// 2. a `DocType Action` row (section 4) named `Task-close`
 ```
 
-Guarda el cambio con `Ctrl+S` o el botón del ciclo de vida: `save_action` valida,
-construye el payload y deja el resultado en `last_write`, que la barra convierte
-en un toast.
+The action is a document, so the Desk offers it in the form menu, and the method
+it names is what the server authorizes and runs. The form itself still comes from
+the metadata: fields, defaults, mandatory flags and conditions.
 
-## Comprobación manual
+Save with `Ctrl+S` or the life-cycle button; the bar turns the result into a
+toast.
 
-1. `/desk/{module}/Task/new`: el campo aparece, con su valor por defecto.
-2. Deja un obligatorio vacío y guarda: el error se marca junto al control y no
-   sale ninguna petición.
-3. Pon el campo en una condición falsa: desaparece y ya no bloquea el guardado.
-4. Guarda, envía y cancela: cada transición deja su propio mensaje.
+## Manual check
 
-Ver [Formularios](/frontend/formularios/) para el modelo interno y
-[Listas y vistas](/guias/listas-y-vistas/) para el índice del DocType.
+1. `/desk/{module}/Task/new`: the field appears, with its default value.
+2. Leave a mandatory field empty and save: the error is marked next to the control
+   and no request goes out.
+3. Put the field under a false condition: it disappears and no longer blocks
+   saving.
+4. Save, submit and cancel: each transition leaves its own message.
+
+See [Forms](/frontend/formularios/) for the internal model and
+[Lists and views](/guias/listas-y-vistas/) for the DocType index.

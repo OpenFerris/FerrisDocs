@@ -1,17 +1,17 @@
 ---
 title: Ferris
-description: Framework web full-stack en Rust, dirigido por metadatos, con Desk propio y apps externas como componentes WASM.
+description: A full-stack web framework in Rust, metadata-driven, with its own Desk and external apps as WASM components.
 template: splash
 hero:
-  tagline: Metadatos, documentos y componentes WASM. Un framework full-stack en Rust para aplicaciones de negocio.
+  tagline: Metadata, documents and WASM components. A full-stack Rust framework for business applications.
   image:
     file: ../../assets/logo.svg
-    alt: Logotipo de Ferris
+    alt: Ferris logo
   actions:
-    - text: Empezar en 10 minutos
+    - text: Get started in 10 minutes
       link: /getting-started/inicio-rapido/
       icon: rocket
-    - text: Escribir una app WASM
+    - text: Write a WASM app
       link: /apps/
       variant: minimal
       icon: puzzle
@@ -22,68 +22,68 @@ import HeroMeta from '../../components/landing/HeroMeta.astro';
 
 <HeroMeta />
 
-Ferris convierte una descripción de datos en una aplicación completa. Los
-**DocTypes** declaran campos, permisos y ciclo de vida; el motor aplica
-validación, naming, workflows y auditoría; el **Desk** genera formularios,
-listas, dashboards y widgets a partir de esa misma descripción. Las
-funcionalidades externas se publican como **apps WASM** que el host carga en su
-propio sandbox.
+Ferris turns a data description into a complete application. **DocTypes**
+declare fields, permissions and lifecycle; the engine applies validation,
+naming, workflows and auditing; the **Desk** generates forms, lists, dashboards
+and widgets from that same description. External functionality is published as
+**WASM apps** that the host loads in its own sandbox.
 
-No hay que escribir HTML ni JavaScript para el CRUD: se declara el DocType y el
-resto se deriva. Y una app externa no tiene que estar escrita en Rust — el
-contrato es WIT y acepta Python, JavaScript/TypeScript, Go, C/C++/C#, Zig o
-cualquier toolchain que produzca un componente del world `ferris-app`.
+There is no need to write HTML or JavaScript for CRUD: you declare the DocType
+and the rest is derived. And an external app does not have to be written in
+Rust — the contract is WIT and it accepts Python, JavaScript/TypeScript, Go,
+C/C++/C#, Zig or any toolchain that produces a component of the `ferris-app`
+world.
 
-## Dos portales, un sistema
+## Two portals, one system
 
 <CardGrid>
   <LinkCard
-    title="Usar Ferris"
+    title="Use Ferris"
     href="/getting-started/"
-    description="Instala, declara DocTypes y sirve el Desk y la API con el framework."
+    description="Install it, declare DocTypes and serve the Desk and the API with the framework."
   />
   <LinkCard
-    title="Crear una app WASM"
+    title="Build a WASM app"
     href="/apps/"
-    description="El contrato WIT, el descriptor, las rutas y los widgets de un componente externo."
+    description="The WIT contract, the descriptor, the routes and the widgets of an external component."
   />
 </CardGrid>
 
-## Empieza por donde estás
+## Start where you are
 
 <CardGrid>
-  <Card title="Instalar" icon="rocket">
-    Docker trae Rust, Node, los targets WASM y las herramientas. Un comando y
-    el Desk responde.
-    [Instalación →](/getting-started/instalacion/)
+  <Card title="Install" icon="rocket">
+    Docker brings Rust, Node, the WASM targets and the tools. One command and
+    the Desk answers.
+    [Installation →](/getting-started/instalacion/)
   </Card>
-  <Card title="Modelar datos" icon="pencil">
-    Un DocType es la unidad de diseño: campos tipados, permisos por rol y
+  <Card title="Model data" icon="pencil">
+    A DocType is the unit of design: typed fields, per-role permissions and
     naming. [DocTypes →](/conceptos/doctypes/)
   </Card>
-  <Card title="Construir pantallas" icon="laptop">
-    Formularios, listas, kanban, dashboards y widgets salen del metadato.
+  <Card title="Build screens" icon="laptop">
+    Forms, lists, kanban, dashboards and widgets come from the metadata.
     [Desk →](/frontend/desk/)
   </Card>
-  <Card title="Exponer la API" icon="setting">
-    REST, JSON-RPC, Batch y un subconjunto de GraphQL sobre los mismos
-    documentos. [API HTTP →](/api/)
+  <Card title="Expose the API" icon="setting">
+    REST, JSON-RPC, Batch and a subset of GraphQL over the same documents.
+    [HTTP API →](/api/)
   </Card>
-  <Card title="Automatizar" icon="approve-check">
-    Hooks, workflows, jobs y scheduler para el ciclo de vida del documento.
-    [Ciclo de vida →](/arquitectura/ciclo-de-vida/)
+  <Card title="Automate" icon="approve-check">
+    Hooks, workflows, jobs and scheduler for the document lifecycle.
+    [Lifecycle →](/arquitectura/ciclo-de-vida/)
   </Card>
-  <Card title="Desplegar" icon="download">
-    SQLite, PostgreSQL o MySQL; features por subsistema, tenants y
-    observabilidad. [Operaciones →](/operaciones/)
+  <Card title="Deploy" icon="download">
+    SQLite, PostgreSQL or MySQL; per-subsystem features, tenants and
+    observability. [Operations →](/operaciones/)
   </Card>
 </CardGrid>
 
-## El framework en una vista
+## The framework at a glance
 
-Un DocType es una declaración; el motor y el Desk hacen el resto. Este ejemplo
-es del portal **Ferris**; si vas a escribir una app WASM, empieza en
-[Apps](/apps/) y elige tu lenguaje.
+A DocType is a declaration; the engine and the Desk do the rest. This example
+is from the **Ferris** portal; if you are going to write a WASM app, start at
+[Apps](/apps/) and pick your language.
 
 ```rust
 use ferris_schema::{DoctypeMeta, FieldMeta, RolePermission};
@@ -108,42 +108,43 @@ ferris migrate
 ferris serve --all
 ```
 
-## Una app, cualquier lenguaje
+## One app, any language
 
-Una app es un componente WebAssembly que implementa el world `ferris-app`:
-declara su superficie de runtime en `describe()` y su metadata en archivos del
-mundo; el host monta sus DocTypes, rutas, widgets y hooks. El componente puede venir de cualquiera de estas cadenas:
+An app is a WebAssembly component that implements the `ferris-app` world: it
+declares its runtime surface in `describe()` and its metadata in files of the
+world; the host mounts its DocTypes, routes, widgets and hooks. The component can come from any of these toolchains:
 
 <CardGrid>
   <Card title="Rust" icon="rocket">
-    `wit-bindgen` y `cargo build --target wasm32-wasip3`.
-    [Guía →](/apps/languages/rust/)
+    `wit-bindgen` and `cargo build --target wasm32-wasip3`.
+    [Guide →](/apps/languages/rust/)
   </Card>
   <Card title="Python" icon="document">
-    `componentize-py` envuelve el intérprete en el componente.
-    [Guía →](/apps/languages/python/)
+    `componentize-py` wraps the interpreter in the component.
+    [Guide →](/apps/languages/python/)
   </Card>
   <Card title="JavaScript / TypeScript" icon="window">
-    `jco` genera el proyecto y compila a componente.
-    [Guía →](/apps/languages/javascript/)
+    `jco` generates the project and compiles to a component.
+    [Guide →](/apps/languages/javascript/)
   </Card>
   <Card title="Go" icon="server">
-    `componentize-go` produce el `.wasm` desde un módulo Go.
-    [Guía →](/apps/languages/go/)
+    `componentize-go` produces the `.wasm` from a Go module.
+    [Guide →](/apps/languages/go/)
   </Card>
 </CardGrid>
 
-## Política de versiones
+## Versioning policy
 
-La versión de Cargo y la del contrato WIT son **la misma cifra**, y esa cifra
-indica compatibilidad: un patch no toca el contrato, una minor añade superficie
-retrocompatible y una major rompe. Ferris está en **{__FERRIS_VERSION__}**, así
-que todavía es pre-1.0; fija un tag o un commit para producción.
+The Cargo version and the WIT contract version are **the same number**, and
+that number indicates compatibility: a patch does not touch the contract, a
+minor adds backward-compatible surface and a major breaks it. Ferris is at
+**{__FERRIS_VERSION__}**, so it is still pre-1.0; pin a tag or a commit for
+production.
 
-[Leer la política completa →](/referencia/versionado/)
+[Read the full policy →](/referencia/versionado/)
 
 <Aside>
-  La fuente de verdad es el código de este repositorio. Si una página y el
-  código discrepan, gana el código: abre un issue o un PR contra
+  The source of truth is the code in this repository. If a page and the code
+  disagree, the code wins: open an issue or a PR against
   [OpenFerris/FerrisFramework](https://github.com/OpenFerris/FerrisFramework).
 </Aside>

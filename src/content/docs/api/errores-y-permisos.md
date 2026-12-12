@@ -1,70 +1,70 @@
 ---
-title: Errores y permisos
-description: Forma del error de la API, mapeo de la taxonomía de Ferris a códigos HTTP y cómo se decide un permiso.
+title: Errors and permissions
+description: Shape of the API error, mapping of the Ferris taxonomy to HTTP codes and how a permission is decided.
 ---
 
-## Forma del error
+## Error shape
 
-Todo error que produce un handler de la API es el mismo objeto JSON:
+Every error produced by an API handler is the same JSON object:
 
 ```json
 { "error": "forbidden", "message": "permission denied: read on Task" }
 ```
 
-| Campo | Origen |
+| Field | Origin |
 |---|---|
-| `error` | Etiqueta derivada del estado HTTP: `not_found`, `bad_request`, `conflict`, `unauthorized`, `forbidden`, `method_not_allowed`, `gateway_timeout`, `internal_error`, … |
-| `message` | Texto del error en `4xx`; `"internal error"` en `5xx` |
+| `error` | Label derived from the HTTP status: `not_found`, `bad_request`, `conflict`, `unauthorized`, `forbidden`, `method_not_allowed`, `gateway_timeout`, `internal_error`, … |
+| `message` | Error text in `4xx`; `"internal error"` in `5xx` |
 
-El `5xx` se redacta: el texto real puede contener SQL, rutas, nombres
-de tabla o una pila de causas. Se registra en el log del servidor con nivel
-`error`, y al cliente solo le llega que algo falló.
+The `5xx` is redacted: the real text may contain SQL, paths, table
+names or a cause stack. It is written to the server log at `error`
+level, and all the client receives is that something failed.
 
-## Mapeo de la taxonomía a HTTP
+## Mapping the taxonomy to HTTP
 
-La traducción vive en un único sitio (`ferris-api/src/router/error.rs`):
+The translation lives in a single place (`ferris-api/src/router/error.rs`):
 
-| Error de `ferris-core` | HTTP |
+| Error from `ferris-core` | HTTP |
 |---|---|
 | `DocumentError::NotFound`, `SchemaError::DocTypeNotFound`, `AuthError::NotFound`, `FileError::NotFound`, `JobError::NotFound`/`QueueNotFound`, `SearchError::IndexNotFound`, `WorkflowError::NotFound`, `EmailError::NotFound`, `TenantError::NotFound` | `404` |
 | `ValidationError`, `AuthzError::InvalidPolicy` | `400` |
 | `DocumentError::AlreadyExists`, `WorkflowError::AlreadyExists`, `TenantError::AlreadyExists`, `SchemaError::DuplicateField` | `409` |
 | `AuthError::TooManySessions` | `429` |
-| Cualquier otro `AuthError` | `401` |
-| Cualquier otro `AuthzError` | `403` |
+| Any other `AuthError` | `401` |
+| Any other `AuthzError` | `403` |
 | `SecretError::NotRecoverable`, `SecretError::UnknownKeyId` | `409` |
 | `DocumentError::SingleNotCreatable`, `SingleNotDeletable` | `405` |
 | `JobError::Busy` | `503` |
 | `JobError::Timeout` | `504` |
-| Todo lo demás | `500` |
+| Everything else | `500` |
 
-Un `503` de `JobError::Busy` es reintentable: describe una instancia de plugin
-ocupada, no una petición inválida ni un servicio caído. Reintenta cuando el
-trabajo en curso termine; no lo trates como un `500`.
+A `503` from `JobError::Busy` is retryable: it describes a busy plugin
+instance, not an invalid request or a downed service. Retry when the
+work in progress finishes; do not treat it as a `500`.
 
-Los `401` añaden `Cache-Control: no-store` (no hay reto `WWW-Authenticate`: la credencial es la cookie de sesión o la clave de API). El
-login y el MFA tienen su propio camino y añaden `Cache-Control: no-store` a sus
+`401`s add `Cache-Control: no-store` (there is no `WWW-Authenticate` challenge: the credential is the session cookie or the API key). The
+login and MFA have their own path and add `Cache-Control: no-store` to their
 `401`/`429`.
 
-:::note[CSRF no devuelve JSON]
-El middleware CSRF corta la petición con `403` y cuerpo de **texto plano**:
-`CSRF token missing or invalid`. No es un `ApiError`. Si tu cliente solo parsea
-JSON, va a fallar en este caso concreto; comprueba el `Content-Type` antes.
+:::note[CSRF does not return JSON]
+The CSRF middleware cuts the request with `403` and a **plain text** body:
+`CSRF token missing or invalid`. It is not an `ApiError`. If your client only parses
+JSON, it will fail in this specific case; check the `Content-Type` first.
 :::
 
-## Permisos: de dónde salen
+## Permissions: where they come from
 
-Un permiso se evalúa en el **motor de documentos**, no en el handler. Hay tres
-fuentes que se combinan:
+A permission is evaluated in the **document engine**, not in the handler. There are three
+sources that combine:
 
-1. **Reglas declaradas** en el DocType (`RolePermission` en Rust). Se traducen a
-   una política instalada al arrancar.
-2. **Filas `DocPerm`** persistidas (`Custom DocPerm`), que se aplican encima de
-   las declaradas para el mismo `(doctype, role, permlevel)`.
-3. **La política base**: `System Manager` puede todo. Sin ninguna regla
-   declarada, un DocType queda solo para `System Manager`.
+1. **Rules declared** in the DocType (`RolePermission` in Rust). They are translated into
+   a policy installed at boot.
+2. **Persisted `DocPerm` rows** (`Custom DocPerm`), applied on top of
+   the declared ones for the same `(doctype, role, permlevel)`.
+3. **The base policy**: `System Manager` can do everything. Without any declared
+   rule, a DocType is left to `System Manager` alone.
 
-Los derechos evaluados son los de Frappe: `read`, `write`, `create`, `delete`,
+The rights evaluated are Frappe's: `read`, `write`, `create`, `delete`,
 `submit`, `cancel`, `amend`, `print`, `email`, `share`, `report`, `import`,
 `export`.
 
@@ -74,86 +74,85 @@ Los derechos evaluados son los de Frappe: `read`, `write`, `create`, `delete`,
 RolePermission::new("Projects User").read().write().if_owner()
 ```
 
-La regla solo se cumple si el documento pertenece al llamador (`owner`). Es la
-forma habitual de dar a un usuario acceso a "sus" documentos sin abrir la tabla
-entera.
+The rule is only satisfied if the document belongs to the caller (`owner`). It is the
+usual way to give a user access to "their" documents without opening the whole table.
 
-### Permisos a nivel de campo (`permlevel`)
+### Field-level permissions (`permlevel`)
 
-Un campo con `permlevel > 0` no se lee ni se escribe salvo que el llamador tenga
-una regla con ese mismo nivel para la acción. Nivel 0 es el documento completo y
-`System Manager` siempre pasa. Al leer, el campo restringido se **elimina** de la
-respuesta; al escribir, se **descarta** del cuerpo y el valor almacenado queda
-intacto (no es un error, es un campo que no existe para ti).
+A field with `permlevel > 0` is neither read nor written unless the caller has
+a rule with that same level for the action. Level 0 is the whole document and
+`System Manager` always passes. On read, the restricted field is **removed** from the
+response; on write, it is **discarded** from the body and the stored value stays
+intact (it is not an error, it is a field that does not exist for you).
 
-Las filas `Custom DocPerm` con `permlevel > 0` se funden en la metadata
-efectiva y en la política de runtime igual que las de nivel 0, con
-`(doctype, role, permlevel)` como clave natural. El Role Permission Manager
-permite crear y editar cualquier nivel, y el campo restringido se lee/escribe
-con la regla de **ese** nivel. Una fila de nivel superior no sustituye a la de
-nivel 0: son permisos distintos del mismo rol.
+`Custom DocPerm` rows with `permlevel > 0` are merged into the effective
+metadata and into the runtime policy just like level 0 ones, with
+`(doctype, role, permlevel)` as the natural key. The Role Permission Manager
+allows creating and editing any level, and the restricted field is read/written
+with the rule of **that** level. A higher-level row does not replace the level 0
+one: they are different permissions of the same role.
 
-### Tipos de permiso personalizados
+### Custom permission types
 
-Un DocType puede declarar tipos como `approve` (filas de `Permission Type`) y
-asignarlos a roles. La API los expone en:
+A DocType can declare types such as `approve` (`Permission Type` rows) and
+assign them to roles. The API exposes them in:
 
 ```text
-GET /api/doctype/permissions/{doctype}          → tipos y si TÚ los tienes
-GET /api/doctype/permissions/{doctype}/manage   → matriz rol × tipo
+GET /api/doctype/permissions/{doctype}          → types and whether YOU have them
+GET /api/doctype/permissions/{doctype}/manage   → role × type matrix
 PUT /api/doctype/permissions/{doctype}/manage   → {role, perm_type, granted}
 ```
 
-El `PUT` reinstala la política al terminar, así que el cambio es inmediato.
+The `PUT` reinstalls the policy when it finishes, so the change is immediate.
 
-## Cómo se comporta cada operación sin permiso
+## How each operation behaves without permission
 
-| Operación | Sin `read` | Sin `write` |
+| Operation | Without `read` | Without `write` |
 |---|---|---|
-| `GET /api/resource/{doctype}` (lista) | El documento **no aparece** y no cuenta en `total` | — |
+| `GET /api/resource/{doctype}` (list) | The document **does not appear** and does not count in `total` | — |
 | `GET /api/resource/{doctype}/{name}` | `403` | — |
-| `POST /api/resource/{doctype}` | — | `403` sin `create` |
+| `POST /api/resource/{doctype}` | — | `403` without `create` |
 | `PUT /api/resource/{doctype}/{name}` | — | `403` |
-| `DELETE /api/resource/{doctype}/{name}` | — | `403` sin `delete` |
-| `submit`/`cancel`/`amend` | — | `403` sin el derecho correspondiente |
-| `neighbors` | `403` si no puedes leer el documento de referencia | — |
-| Engagement, actividad, shares | `403` si no puedes leer el documento | `403` si no puedes escribirlo (o compartirlo, para shares) |
+| `DELETE /api/resource/{doctype}/{name}` | — | `403` without `delete` |
+| `submit`/`cancel`/`amend` | — | `403` without the corresponding right |
+| `neighbors` | `403` if you cannot read the reference document | — |
+| Engagement, activity, shares | `403` if you cannot read the document | `403` if you cannot write it (or share it, for shares) |
 
-La lista filtra en SQL y cuenta sobre lo que sobrevive, de modo que `total` no
-revela filas ajenas. La lectura individual sí distingue: `403` (existe pero no
-puedes) frente a `404` (no existe). Es un oráculo de existencia, igual que en
+The list filters in SQL and counts over what survives, so `total` does not
+reveal rows belonging to others. Single reads do distinguish: `403` (it exists but you
+cannot) versus `404` (it does not exist). It is an existence oracle, just as in
 Frappe.
 
-`Import`, `Export` y `Email` ya no son flags decorativos:
+`Import`, `Export` and `Email` are no longer decorative flags:
 
-- `GET /api/data/export/{doctype}` exige `Export` y `allow_export`;
-- `POST /api/data/import/{doctype}` y `bulk-update` exigen `Import`; la escritura
-  por documento sigue pasando por `Write`;
-- `POST /api/email/send` con `reference_doctype` exige `Email` sobre ese
-  documento; sin referencia, exige `System Manager`.
+- `GET /api/data/export/{doctype}` requires `Export` and `allow_export`;
+- `POST /api/data/import/{doctype}` and `bulk-update` require `Import`; the write
+  per document still goes through `Write`;
+- `POST /api/email/send` with `reference_doctype` requires `Email` on that
+  document; without a reference, it requires `System Manager`.
 
-`DocPerm.set_user_permissions` delega el alta de `User Permission` sin dar la
-matriz de roles completa.
+`DocPerm.set_user_permissions` delegates the creation of `User Permission` without granting the
+full role matrix.
 
-## Diagnóstico
+## Diagnosis
 
 ```bash
-# ¿Qué reglas ve el servidor para este DocType?
+# What rules does the server see for this DocType?
 curl -s -b cookies.txt \
   http://localhost:8000/api/doctype/permissions/Task/manage | jq
 
-# ¿Qué filas DocPerm hay en la base?
+# What DocPerm rows are there in the database?
 ferris role-permissions list Task
 
-# Crear/sobrescribir una regla (se aplica en el próximo arranque)
+# Create/overwrite a rule (applied on the next boot)
 ferris role-permissions set Task "Projects User" --read --write --create
 ```
 
-La ruta `/api/authz/role-permissions` recarga en caliente; el comando de CLI
-escribe la misma tabla pero el servidor la lee al arrancar. No confundas una con
-otra.
+The `/api/authz/role-permissions` route reloads hot; the CLI command
+writes the same table but the server reads it at boot. Do not confuse one with
+the other.
 
-## Errores de validación útiles
+## Useful validation errors
 
 ```json
 { "error": "bad_request", "message": "required field missing: subject" }
@@ -164,15 +163,14 @@ otra.
 { "error": "not_found", "message": "doctype not found: Tasj" }
 ```
 
-Un documento enviado o cancelado no es un `409` ni un permiso: es el ciclo de
-vida y responde `400` con el mensaje del motor. Para editarlo hay que `cancel` y
-`amend`, no elevar privilegios. Las variantes `DocumentError::Submitted` y
-`Cancelled` existen en la taxonomía pero **no se emiten**; el motor usa
+A submitted or cancelled document is neither a `409` nor a permission: it is the
+lifecycle and responds `400` with the engine's message. To edit it you must `cancel` and
+`amend`, not escalate privileges. The `DocumentError::Submitted` and
+`Cancelled` variants exist in the taxonomy but are **not emitted**; the engine uses
 `ValidationError::Invalid`.
 
-:::tip[El 500 no se depura desde el cliente]
-Si ves `{"error":"internal_error","message":"internal error"}`, el motivo está en
-el log del servidor con el error completo. Sube el nivel de log
-(`[logging] level`) y reproduce; adivinar por el código HTTP no lleva a ningún
-sitio.
+:::tip[The 500 is not debugged from the client]
+If you see `{"error":"internal_error","message":"internal error"}`, the reason is in
+the server log with the full error. Raise the log level
+(`[logging] level`) and reproduce; guessing from the HTTP code leads nowhere.
 :::

@@ -1,39 +1,39 @@
 ---
 title: Go
-description: componentize-go, generación de bindings, go mod tidy, build a main.wasm y la forma de un describe y un handler.
+description: componentize-go, binding generation, go mod tidy, build to main.wasm and the shape of a describe and a handler.
 ---
 
-Go produce un componente con el runtime del lenguaje dentro. Es una buena opción
-si el equipo ya escribe Go, si quieres `go test` para la lógica y si el tamaño
-del componente no es crítico.
+Go produces a component with the language runtime inside. It is a good choice if
+the team already writes Go, if you want `go test` for the logic and if the
+component size is not critical.
 
-## Requisitos
+## Requirements
 
-- Go 1.27.1 o superior;
+- Go 1.27.1 or higher;
 - `componentize-go`;
-- `wasm-tools` para validar (recomendado).
+- `wasm-tools` to validate (recommended).
 
 ```bash
 go install github.com/bytecodealliance/componentize-go@latest
 ```
 
-También puedes declararlo como herramienta del módulo:
+You can also declare it as a module tool:
 
 ```text
 tool github.com/bytecodealliance/componentize-go
 ```
 
-y usar `go tool componentize-go`.
+and use `go tool componentize-go`.
 
-## Estructura
+## Structure
 
 ```text
 mi-app/
   go.mod
   wit/
     ferris.wit
-  main.go            # tu implementación
-  main.wasm          # salida del build
+  main.go            # your implementation
+  main.wasm          # build output
 ```
 
 ## Bindings
@@ -42,28 +42,28 @@ mi-app/
 componentize-go --world ferris-app bindings --format
 ```
 
-Genera los paquetes de bindings para el world: tipos del contrato, imports y los
-hooks de exportación. `--format` pasa `gofmt` al resultado, así que el código
-generado se lee y se versiona como el tuyo.
+It generates the binding packages for the world: the contract's types, the imports
+and the export hooks. `--format` runs `gofmt` on the result, so the generated code
+reads and versions like yours.
 
 ```bash
 go mod tidy
 ```
 
-Resuelve las dependencias que los paquetes generados declaran. Sin este paso el
-build falla con módulos que faltan, no con un error del contrato.
+It resolves the dependencies the generated packages declare. Without this step the
+build fails with missing modules, not with a contract error.
 
-## Implementación
+## Implementation
 
-El world tiene nueve exports. El paquete generado define dónde se registra cada
-uno; el esqueleto que produce `bindings` es la referencia para los nombres
-exactos de tipos y campos de cada `declaration`.
+The world has nine exports. The generated package defines where each one is
+registered; the skeleton `bindings` produces is the reference for the exact type
+and field names of each `declaration`.
 
 ```go
 package main
 
-// Forma del descriptor: capabilities, declarations y version.
-// Cada declaration es una variante del WIT; solo declaras lo que usas.
+// Shape of the descriptor: capabilities, declarations and version.
+// Each declaration is a WIT variant; you only declare what you use.
 func describe() (Descriptor, error) {
     return Descriptor{
         Capabilities: []Capability{},
@@ -87,34 +87,34 @@ func handleRequest(routeID string, req HTTPRequest) (Response, error) {
     return Response{
         Status:  200,
         Headers: [][2]string{{"content-type", "application/json"}},
-        Body:    respuestaStream, // stream<u8> del binding, no []byte
+        Body:    respuestaStream, // stream<u8> of the binding, not []byte
     }, nil
 }
 ```
 
-Los identificadores (`Descriptor`, `RouteKindHTTP`, `RouteAuthSession`, …) son
-representativos: el paquete generado puede añadir prefijos o usar constructores.
-No los escribas de memoria; abre el código de `bindings` y copia sus nombres.
-`respuestaStream` también es un marcador: en `0.4.0` los cuerpos de la petición
-y la respuesta son `stream<u8>` y el paquete generado fija su tipo exacto.
+The identifiers (`Descriptor`, `RouteKindHTTP`, `RouteAuthSession`, …) are
+representative: the generated package may add prefixes or use constructors. Do not
+write them from memory; open the `bindings` code and copy its names.
+`respuestaStream` is also a placeholder: in `0.4.5` the request and response
+bodies are `stream<u8>` and the generated package fixes their exact type.
 
-Un DocType **no** es una `declaration`: vive en `plugins/<app>/doctypes/*.json`
-y el host lo aplica desde el mundo. Cada variante de `declaration` es opcional;
-si no la usas, no aparece.
+A DocType is **not** a `declaration`: it lives in `plugins/<app>/doctypes/*.json`
+and the host applies it from the world. Each `declaration` variant is optional; if
+you do not use it, it does not appear.
 
-### Un evento
+### An event
 
 ```go
 func doctypeEvent(event, doctype, name, data string) error {
     if event == "validate" && doctype == "Nota" {
         var doc map[string]any
         if err := json.Unmarshal([]byte(data), &doc); err != nil {
-            // Devuelve aquí el error tipado del binding para un JSON inválido.
+            // Return the binding's typed error for an invalid JSON here.
             return err
         }
         if titulo, _ := doc["titulo"].(string); strings.TrimSpace(titulo) == "" {
-            // Devuelve aquí el variante `validation-failed`: 422 y la fila
-            // no se escribe. El tipo concreto lo define el paquete generado.
+            // Return the `validation-failed` variant here: 422 and the row
+            // is not written. The concrete type is defined by the generated package.
             return err
         }
     }
@@ -122,10 +122,10 @@ func doctypeEvent(event, doctype, name, data string) error {
 }
 ```
 
-La forma de devolver un variante `error` la fija el binding (un tipo de error
-generado). En un punto `before-*` el error aborta; en el resto, el documento ya
-está persistido. Los `return err` del ejemplo son marcadores: sustitúyelos por el
-valor tipado que genere `bindings`.
+The way to return an `error` variant is fixed by the binding (a generated error
+type). At a `before-*` point the error aborts; everywhere else, the document is
+already persisted. The `return err` lines in the example are placeholders: replace
+them with the typed value `bindings` generates.
 
 ## Build
 
@@ -133,52 +133,49 @@ valor tipado que genere `bindings`.
 componentize-go --world ferris-app build
 ```
 
-Salida: `main.wasm`. Si el world está declarado en un `componentize-go.toml`,
-puedes omitir `--world`; si pasas `--world`, ese valor manda y se ignoran los
-worlds del fichero.
+Output: `main.wasm`. If the world is declared in a `componentize-go.toml`, you can
+omit `--world`; if you pass `--world`, that value rules and the file's worlds are
+ignored.
 
-El build compila el módulo Go y lo convierte en componente. No hace falta un
-`wasm-tools component new` manual.
+The build compiles the Go module and turns it into a component. A manual
+`wasm-tools component new` is not needed.
 
-## Validación
+## Validation
 
 ```bash
 wasm-tools validate main.wasm
 wasm-tools component wit main.wasm | head -20
 ```
 
-Deben aparecer los imports `ferris:framework/*@0.4.0`, los nueve exports y las
-62 funciones importadas, todos declarados `async func`. Los cuerpos de
-`request`/`response` aparecen como `stream<u8>`; el HTTP saliente sigue en
-`list<u8>`.
+The `ferris:framework/*@0.4.5` imports, the nine exports and the 62 imported
+functions must appear, all declared `async func`. The `request`/`response` bodies
+appear as `stream<u8>`; outbound HTTP stays as `list<u8>`.
 
-## Notas
+## Notes
 
-- **`go vet` sobre el código generado.** Los bindings usan `unsafe.Pointer` y
-  representan tuplas de una forma que el análisis por defecto rechaza. Si
-  necesitas pasar `go vet`, excluye esos casos
-  (`go vet -unsafeptr=false -composites=false ./...`) o limita el análisis a tus
-  paquetes.
-- **Tamaño.** El componente incluye el runtime de Go. Un binario de unos pocos MB
-  es normal; mide antes de optimizar.
-- **Concurrencia.** Puedes usar goroutines dentro del componente, pero los
-  exports y las importaciones son `async` y cada llamada tiene un presupuesto de
-  CPU: no dejes trabajo indefinido en segundo plano. Encola jobs con
-  `jobs::enqueue`.
-- **`go mod tidy` no es opcional.** El primer build tras `bindings` falla si no
-  se resolvieron las dependencias generadas.
+- **`go vet` on the generated code.** The bindings use `unsafe.Pointer` and
+  represent tuples in a way the default analysis rejects. If you need `go vet` to
+  pass, exclude those cases (`go vet -unsafeptr=false -composites=false ./...`) or
+  limit the analysis to your packages.
+- **Size.** The component includes the Go runtime. A binary of a few MB is normal;
+  measure before optimising.
+- **Concurrency.** You can use goroutines inside the component, but the exports and
+  imports are `async` and every call has a CPU budget: do not leave unbounded work
+  in the background. Enqueue jobs with `jobs::enqueue`.
+- **`go mod tidy` is not optional.** The first build after `bindings` fails if the
+  generated dependencies were not resolved.
 
-## Errores comunes
+## Common errors
 
-| Síntoma | Causa |
+| Symptom | Cause |
 |---|---|
-| `missing go.sum entry` | falta `go mod tidy` tras `bindings` |
-| falta un export | el paquete de exports no se registró en `init`/`main` |
-| el componente no valida | se compiló un binario, no un componente |
-| el host responde 404 | el `.wasm` no está en `plugins/` o el nombre no coincide |
-| `permission-denied` | capacidad específica sin declarar en `describe()` |
+| `missing go.sum entry` | `go mod tidy` is missing after `bindings` |
+| a missing export | the exports package was not registered in `init`/`main` |
+| the component does not validate | a binary was compiled, not a component |
+| the host answers 404 | the `.wasm` is not in `plugins/` or the name does not match |
+| `permission-denied` | a specific capability not declared in `describe()` |
 
-## Siguiente paso
+## Next step
 
-- [Construir](/apps/building/) — la matriz de comandos.
-- [Depuración](/apps/depuracion/) — qué mirar cuando no carga.
+- [Building](/apps/building/) — the command matrix.
+- [Debugging](/apps/depuracion/) — what to look at when it does not load.

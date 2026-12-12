@@ -1,24 +1,24 @@
 ---
-title: Documentos
-description: Leer, escribir, listar, contar y agregar documentos desde una app o por HTTP, con lotes referenciados, concurrencia optimista, idempotencia, decimales exactos y errores tipados.
+title: Documents
+description: Read, write, list, count and aggregate documents from an app or over HTTP, with referenced batches, optimistic concurrency, idempotency, exact decimals and typed errors.
 ---
 
-Hay dos caminos al mismo almacén de documentos: la interfaz WIT `data` desde la
-app, y `/api/resource/<doctype>` por HTTP. Ambos autorizan **como el usuario que
-actúa**: la capacidad de la app decide si puede llamar, y el host decide después
-qué filas ve ese usuario. Las dos comprobaciones son independientes.
+There are two paths to the same document store: the `data` WIT interface from the
+app, and `/api/resource/<doctype>` over HTTP. Both authorise **as the acting
+user**: the app's capability decides whether it can call, and the host then
+decides which rows that user sees. The two checks are independent.
 
-Los ejemplos muestran el nombre WIT y los argumentos de cada llamada. En el
-contrato `0.4.0` todas las funciones importadas son `async func`: en un guest se
-esperan (`.await` en Rust).
+The examples show the WIT name and the arguments of each call. In the `0.4.5`
+contract every imported function is `async func`: in a guest they are awaited
+(`.await` in Rust).
 
-:::note[Una app no es un administrador]
-Tener `docstore-write` no salta los permisos. Una lectura que el usuario no puede
-hacer devuelve `permission-denied` aunque la app tenga la capacidad. Si la
-petición no trae sesión, la app actúa como invitado anónimo.
+:::note[An app is not an administrator]
+Having `docstore-write` does not bypass permissions. A read the user cannot
+perform returns `permission-denied` even if the app has the capability. If the
+request carries no session, the app acts as an anonymous guest.
 :::
 
-## El documento en el límite
+## The document at the boundary
 
 ```wit
 record document {
@@ -26,28 +26,28 @@ record document {
     doctype: string,
     owner: string,
     docstatus: string,   // "draft" | "submitted" | "cancelled"
-    data: string,        // el cuerpo en JSON
+    data: string,        // the body as JSON
 }
 ```
 
-`data` es JSON, no un tipo generado por DocType: el límite es estable aunque el
-DocType añada campos. Los `Currency`/`Percent` conservan su forma canónica como
-string (ver [decimales exactos](#decimales-exactos)).
+`data` is JSON, not a type generated per DocType: the boundary is stable even if
+the DocType adds fields. `Currency`/`Percent` keep their canonical form as a
+string (see [exact decimals](#decimales-exactos)).
 
-## Leer: listar y filtrar
+## Read: list and filter
 
-Una `query` lleva `filters`, `or-groups`, `search`, `order-by`, `limit`,
-`offset` y `fields`; un `filter` es un `field`, un `op` y un `value`.
+A `query` carries `filters`, `or-groups`, `search`, `order-by`, `limit`, `offset`
+and `fields`; a `filter` is a `field`, an `op` and a `value`.
 
-Operadores: `eq`, `ne`, `like` (subcadena, sin distinguir mayúsculas), `in`
-(`"a,b,c"`), `gt`, `gte`, `lt`, `lte`, `between` (`"bajo,alto"`). Los filtros de
-`filters` se combinan con **AND**.
+Operators: `eq`, `ne`, `like` (substring, case-insensitive), `in` (`"a,b,c"`),
+`gt`, `gte`, `lt`, `lte`, `between` (`"low,high"`). The filters in `filters` are
+combined with **AND**.
 
-`or-groups` añade la consulta avanzada: cada lista interna es una conjunción
-(sus filtros se combinan con AND), los grupos se combinan entre sí con OR y el
-resultado se combina con AND con `filters`. Es decir,
-`filters AND (g1 OR g2 OR …)`. `search` es el término de búsqueda del Desk:
-subcadena sin distinguir mayúsculas sobre el documento; vacío no filtra.
+`or-groups` adds the advanced query: each inner list is a conjunction (its filters
+are combined with AND), the groups are combined with each other with OR and the
+result is combined with AND with `filters`. That is,
+`filters AND (g1 OR g2 OR …)`. `search` is the Desk's search term: a
+case-insensitive substring over the document; empty does not filter.
 
 ```text
 filas = data::list("Nota", {
@@ -64,20 +64,20 @@ filas = data::list("Nota", {
 })
 ```
 
-`eq` se resuelve con el índice del host; el resto se aplica en la consulta, así
-que la paginación sigue siendo honesta. `fields` proyecta el JSON; los campos de
-sistema (`name`, `owner`, `docstatus`) siempre vienen. Superar el tope de escaneo
-del host es `validation-failed`, nunca un total truncado.
+`eq` is resolved with the host index; the rest is applied in the query, so
+pagination stays honest. `fields` projects the JSON; the system fields (`name`,
+`owner`, `docstatus`) always come along. Exceeding the host's scan cap is
+`validation-failed`, never a truncated total.
 
-`ne` y `between` se resuelven en Rust y no se pueden combinar con
-`or-groups`/`search` en la llamada tipada: para esa combinación, o para la
-gramática completa de filtros del Desk, usa `list-json`.
+`ne` and `between` are resolved in Rust and cannot be combined with
+`or-groups`/`search` in the typed call: for that combination, or for the Desk's
+full filter grammar, use `list-json`.
 
-### Consulta avanzada: OR, búsqueda y el sobre del Desk
+### Advanced query: OR, search and the Desk envelope
 
-`data::list-json(doctype, request)` recibe el **mismo JSON** que
-`POST /api/resource/<doctype>/list` (`ListRequest`) y devuelve la respuesta de
-esa ruta tal cual, sin volver a serializar cada fila:
+`data::list-json(doctype, request)` receives the **same JSON** as
+`POST /api/resource/<doctype>/list` (`ListRequest`) and returns that route's
+response as is, without re-serialising each row:
 
 ```text
 json = data::list-json("Nota", `{
@@ -102,47 +102,47 @@ json = data::list-json("Nota", `{
 }
 ```
 
-`filters` es la **cadena** con el array `[campo, operador, valor, or?]` que usa el
-Desk: una fila con `or: true` empieza un grupo nuevo, y los grupos se combinan
-con OR. `search` es la subcadena sin distinguir mayúsculas; `order_by`, `fields`,
-`limit_start`, `limit_page_length` y `only_liked` funcionan como en HTTP.
+`filters` is the **string** with the `[field, operator, value, or?]` array that
+the Desk uses: a row with `or: true` starts a new group, and the groups are
+combined with OR. `search` is the case-insensitive substring; `order_by`,
+`fields`, `limit_start`, `limit_page_length` and `only_liked` work as in HTTP.
 
-No es un segundo motor: la llamada pasa por `DocStore::list_requested`, el mismo
-runner y la misma política de permisos que la ruta REST. `total` cuenta lo que el
-usuario puede leer (no la página) y una fila que no puede leer no aparece. Un
-`request` que no sea JSON de `ListRequest` es `validation-failed`.
+It is not a second engine: the call goes through `DocStore::list_requested`, the
+same runner and the same permission policy as the REST route. `total` counts what
+the user can read (not the page) and a row they cannot read does not appear. A
+`request` that is not `ListRequest` JSON is `validation-failed`.
 
-### Paginación por cursor
+### Cursor pagination
 
-`ListRequest.cursor` acepta el `next_cursor` opaco que devolvió la página
-anterior. El motor lo traduce a un predicado keyset `(clave, name) > (?, ?)`, así
-que una tabla que cambia mientras se recorre no salta ni repite filas. Es la vía
-de `list-json`, de la exportación y de los jobs de datos; la `query` tipada sigue
-usando `limit`/`offset`. Un cursor de otro DocType, campo o dirección es
-`validation-failed`: el motor lo identifica antes de paginar.
+`ListRequest.cursor` accepts the opaque `next_cursor` returned by the previous
+page. The engine translates it into a keyset predicate `(key, name) > (?, ?)`, so
+a table that changes while it is being walked neither skips nor repeats rows. It
+is the path of `list-json`, of export and of data jobs; the typed `query` still
+uses `limit`/`offset`. A cursor from another DocType, field or direction is
+`validation-failed`: the engine identifies it before paginating.
 
-### Por nombre, en lote
+### By name, in a batch
 
 ```text
 docs = data::get("Nota", ["N-1", "N-2"])
 ```
 
-El resultado es **posicional**: la entrada *i* es el documento `names[i]`, o
-`none` si esa fila no existe. Una fila ausente **no es un error**; si necesitas
-rigor, convierte el `none` en `not-found` tú mismo. No hay `get` individual: esto
-es ambos.
+The result is **positional**: entry *i* is the document `names[i]`, or `none` if
+that row does not exist. A missing row **is not an error**; if you need strictness,
+turn the `none` into `not-found` yourself. There is no individual `get`: this is
+both.
 
-## Contar y agregar sin traer filas
+## Count and aggregate without fetching rows
 
 ```text
 total = data::count("Nota", { filters: [...] })
 ```
 
-`count` empuja predicados y cuenta en la base cuando los campos están
-indexados; `limit`, `offset` y `fields` se ignoran.
+`count` pushes predicates down and counts in the database when the fields are
+indexed; `limit`, `offset` and `fields` are ignored.
 
-Un `aggregate-spec` es `fn` (`count`, `sum`, `avg`, `min`, `max`), `field` y un
-`alias` opcional.
+An `aggregate-spec` is `fn` (`count`, `sum`, `avg`, `min`, `max`), `field` and an
+optional `alias`.
 
 ```text
 filas = data::aggregate("Nota", query, ["estado"], [
@@ -150,11 +150,11 @@ filas = data::aggregate("Nota", query, ["estado"], [
 ])
 ```
 
-`group-by` vacío devuelve **una** fila de total general. Los números llegan en
-forma decimal canónica y cada valor se nombra con `alias` o con
-`"<fn>_<field>"` (`count` si no hay campo).
+An empty `group-by` returns **one** grand-total row. Numbers arrive in canonical
+decimal form and each value is named with `alias` or with `"<fn>_<field>"`
+(`count` if there is no field).
 
-## Escribir
+## Write
 
 ```wit
 record write-op {
@@ -168,38 +168,35 @@ record write-op {
 }
 ```
 
-| `kind` | Comportamiento |
+| `kind` | Behaviour |
 |---|---|
-| `create` | inserta; un nombre existente es `conflict` |
-| `update` | actualiza; un nombre ausente es `not-found` |
-| `upsert` | crea o actualiza por el `name` del cuerpo, idempotente |
-| `delete` | borra y devuelve `none` |
-| `submit` | borrador → enviado, en la misma transacción; ya enviado es `conflict` |
-| `cancel` | enviado → cancelado, en la misma transacción; un borrador no se cancela |
+| `create` | inserts; an existing name is `conflict` |
+| `update` | updates; a missing name is `not-found` |
+| `upsert` | creates or updates by the body's `name`, idempotent |
+| `delete` | deletes and returns `none` |
+| `submit` | draft → submitted, in the same transaction; already submitted is `conflict` |
+| `cancel` | submitted → cancelled, in the same transaction; a draft cannot be cancelled |
 
-`create` y `upsert` toman el nombre del cuerpo. Las operaciones sobre una fila
-existente (`update`, `delete`, `submit`, `cancel`) llevan **exactamente uno** de
-`name` y `ref`. `data` se ignora en `delete`, y `submit`/`cancel` lo exigen
-ausente.
+`create` and `upsert` take the name from the body. Operations on an existing row
+(`update`, `delete`, `submit`, `cancel`) carry **exactly one** of `name` and
+`ref`. `data` is ignored in `delete`, and `submit`/`cancel` require it to be
+absent.
 
-### Concurrencia optimista
+### Optimistic concurrency {#concurrencia-optimista}
 
-`expected-version` es el `modified` que leíste antes de escribir. `update`,
-`submit`, `cancel` y `delete` lo comparan con el valor almacenado **antes** de
-tocar la fila; si no coincide, la escritura es `conflict` y el mensaje nombra el
-`modified` actual para que recargues en vez de pisar una edición más nueva.
+`expected-version` is the `modified` you read before writing. `update`, `submit`,
+`cancel` and `delete` compare it with the stored value **before** touching the
+row; if it does not match, the write is `conflict` and the message names the
+current `modified` so you reload instead of overwriting a newer edit.
 
-- `create` lo ignora; `upsert` lo comprueba solo cuando actualiza una fila que ya
-  existe.
-- `none` desactiva la comprobación y conserva el comportamiento de última
-  escritura gana.
-- El formulario del Desk envía el `modified` del documento cargado en cada
-  guardado, submit, cancel y borrado; ante un `409` recarga el formulario antes
-  de reintentar.
-- Por HTTP viaja como query `?expected_version=<modified>`, percent-encoded, en
-  `PUT`/`DELETE /api/resource/<doctype>/<name>`, en `POST …/<name>/submit` y
-  `…/cancel`, y en `PUT /api/single/<doctype>`. `POST` (alta) y `PATCH` (parcial)
-  no lo aceptan.
+- `create` ignores it; `upsert` checks it only when it updates an existing row.
+- `none` disables the check and keeps the last-write-wins behaviour.
+- The Desk form sends the loaded document's `modified` on every save, submit,
+  cancel and delete; on a `409` it reloads the form before retrying.
+- Over HTTP it travels as the query `?expected_version=<modified>`,
+  percent-encoded, in `PUT`/`DELETE /api/resource/<doctype>/<name>`, in
+  `POST …/<name>/submit` and `…/cancel`, and in `PUT /api/single/<doctype>`.
+  `POST` (create) and `PATCH` (partial) do not accept it.
 
 ```text
 actualizado = data::write({
@@ -225,69 +222,67 @@ creado = data::write({
 })
 ```
 
-La escritura valida los **Links** del documento antes de guardar: un `Link`,
-`Dynamic Link` o `Table MultiSelect` que nombre una fila inexistente es
-`validation-failed` (HTTP 422) con el DocType de origen, el campo, el DocType
-destino y el valor. Un destino virtual se salta porque solo su proveedor puede
-decidir si existe; un valor vacío no es una referencia. La misma validación
-corre dentro de un lote y ve las filas creadas antes en la misma transacción.
+The write validates the document's **Links** before saving: a `Link`,
+`Dynamic Link` or `Table MultiSelect` that names a nonexistent row is
+`validation-failed` (HTTP 422) with the source DocType, the field, the target
+DocType and the value. A virtual target is skipped because only its provider can
+decide whether it exists; an empty value is not a reference. The same validation
+runs inside a batch and sees the rows created earlier in the same transaction.
 
-### Lotes como una transacción
+### Batches as one transaction
 
 ```text
 resultados = data::apply([create, update, submit], none)
 ```
 
-Aplica el lote como **una transacción**: si una operación falla (validación,
-autorización, conflicto, fila ausente, `$ref` inválido), todo el lote revierte. El
-resultado es posicional y `none` para un `delete`. Es el único primitivo de
-lote: un alta masiva es un lote de `create`.
+It applies the batch as **one transaction**: if one operation fails (validation,
+authorisation, conflict, missing row, invalid `$ref`), the whole batch rolls back.
+The result is positional and `none` for a `delete`. It is the only batch
+primitive: a bulk insert is a batch of `create`.
 
-Un lote puede mezclar DocTypes y disposiciones, y puede crear un documento y
-enviarlo o cancelarlo en la misma llamada. Los eventos `after-*` de todas las
-operaciones se entregan **una vez, después del commit**: un lote revertido no
-emite eventos de filas que no existen.
+A batch can mix DocTypes and dispositions, and can create a document and submit
+or cancel it in the same call. The `after-*` events of all operations are
+delivered **once, after the commit**: a reverted batch does not emit events for
+rows that do not exist.
 
-### Idempotencia del lote
+### Batch idempotency {#idempotencia-del-lote}
 
-El segundo argumento de `apply` es una **clave de idempotencia** opcional,
-`option<string>`; `none` mantiene el comportamiento normal, sin deduplicar. Con
-clave, el host registra `(app, clave)`, un hash del lote completo y su resultado
-en la tabla `app_command`, dentro de la **misma transacción** que las escrituras.
+`apply`'s second argument is an optional **idempotency key**, `option<string>`;
+`none` keeps the normal behaviour, without deduplication. With a key, the host
+records `(app, key)`, a hash of the whole batch and its result in the
+`app_command` table, inside the **same transaction** as the writes.
 
-- Un reintento con la misma clave y el mismo lote devuelve el resultado guardado
-  sin volver a escribir ni reejecutar hooks.
-- Reutilizar la clave con un lote distinto es `conflict` (409), nunca un replay
-  silencioso de los documentos equivocados. El hash cubre también cada
-  `expected-version`.
-- La clave es única **por app**: dos apps pueden usar la misma sin chocar. No
-  puede estar vacía ni superar 255 bytes.
-- El registro guarda un vencimiento a siete días, configurable con
-  `FERRIS_APP_COMMAND_TTL_SECS`; la purga de las filas vencidas es explícita
-  (`purge_expired_app_commands`), no un job automático del motor.
+- A retry with the same key and the same batch returns the stored result without
+  writing again or re-running hooks.
+- Reusing the key with a different batch is `conflict` (409), never a silent
+  replay of the wrong documents. The hash also covers each `expected-version`.
+- The key is unique **per app**: two apps can use the same one without clashing.
+  It cannot be empty or exceed 255 bytes.
+- The record keeps a seven-day expiry, configurable with
+  `FERRIS_APP_COMMAND_TTL_SECS`; purging expired rows is explicit
+  (`purge_expired_app_commands`), not an automatic engine job.
 
 ```text
 resultados = data::apply(ops, "factura-2026-0001")
 ```
 
-Es la forma de hacer seguro un reintento de red o un job que puede entregarse dos
-veces. No sustituye a `upsert` ni a una clave natural: deduplica **el lote**, no
-cada escritura por separado.
+It is the way to make a network retry or a job that can be delivered twice safe.
+It does not replace `upsert` or a natural key: it deduplicates **the batch**, not
+each write separately.
 
-### Referencias de lote
+### Batch references
 
-`ref` es un **handle local del lote**. Un `create`/`upsert` que lo declara
-registra el nombre que realmente escribió, incluido el acuñado por una serie de
-naming; una operación posterior del mismo `apply` puede pasar ese handle en vez
-de `name`. Los handles son únicos por lote y solo resuelven a operaciones
-anteriores.
+`ref` is a **local handle of the batch**. A `create`/`upsert` that declares it
+records the name it actually wrote, including the one minted by a naming series;
+a later operation of the same `apply` can pass that handle instead of `name`.
+Handles are unique per batch and only resolve to earlier operations.
 
-En el cuerpo JSON, cualquier valor puede ser `{"$ref": "<handle>"}`; el motor lo
-sustituye por el nombre resuelto antes de validar y escribir, recursivamente por
-objetos y arrays (filas de tabla hija incluidas). Solo ese objeto exacto de un
-miembro es una referencia: un string suelto nunca se interpreta como una. Un
-handle desconocido, una referencia hacia delante, un handle duplicado o un
-`$ref` con miembros extra o no-string es `validation-failed`.
+In the JSON body, any value can be `{"$ref": "<handle>"}`; the engine replaces it
+with the resolved name before validating and writing, recursively through objects
+and arrays (child table rows included). Only that exact object as a member is a
+reference: a loose string is never interpreted as one. An unknown handle, a
+forward reference, a duplicate handle or a `$ref` with extra or non-string members
+is `validation-failed`.
 
 ```text
 data::apply([
@@ -308,120 +303,119 @@ data::apply([
 nombre = data::next-name("NOTA-.-YYYY-MM-####")
 ```
 
-Requiere `docstore-write`: una serie **asigna**, no lee. No escribas series a
-mano; dos peticiones concurrentes producirían el mismo nombre. Dentro de `apply`
-no hace falta reservarlo antes: el handle `ref` resuelve el nombre acuñado en la
-transacción.
+It requires `docstore-write`: a series **assigns**, it does not read. Do not write
+series by hand; two concurrent requests would produce the same name. Inside
+`apply` you do not need to reserve it beforehand: the `ref` handle resolves the
+name minted in the transaction.
 
-La ruta del host al crear (`data::write` con `kind: create` y cada
-`create`/`upsert` de `data::apply`) **respeta la declaración del DocType** igual
-que `/api/resource`: copia `naming_type` y `naming_field` al contexto del motor.
-Un DocType con `naming_type: field` acuña el nombre con el valor de su
-`naming_field`, no con una serie implícita ni un UUID. No pases un `name` para
-«arreglarlo»: deja que el motor aplique la regla declarada, o el `name`
-explícito se rechazará si el método no lo permite.
+The host's path on create (`data::write` with `kind: create` and every
+`create`/`upsert` of `data::apply`) **respects the DocType declaration** just like
+`/api/resource`: it copies `naming_type`, `naming_field` and the declared
+`naming_series` into the engine context. A DocType with `naming_type: field` mints
+the name with its `naming_field`'s value, not with an implicit series or a UUID.
+Do not pass a `name` to "fix it": let the engine apply the declared rule, or the
+explicit `name` will be rejected if the method does not allow it.
 
-### Escribir sin bucle
+### Write without a loop
 
-`disposition: silent` persiste y sella la fila sin reentrar en los handlers de
-**esta** app, sin desactivar los de otras ni los del host. Se aplica a todas las
-operaciones de `write` y `apply`. Es la forma de reaccionar a un documento propio
-sin llamarte a ti mismo. Ver [ciclo de vida](/apps/ciclo-de-vida/).
+`disposition: silent` persists and stamps the row without re-entering **this**
+app's handlers, without disabling other apps' or the host's. It applies to every
+operation of `write` and `apply`. It is the way to react to your own document
+without calling yourself. See [lifecycle](/apps/ciclo-de-vida/).
 
-## Decimales exactos
+## Exact decimals {#decimales-exactos}
 
-`Currency` y `Percent` son escalares exactos (`rust_decimal`), no `f64`:
+`Currency` and `Percent` are exact scalars (`rust_decimal`), not `f64`:
 
-- en JSON viajan como **string canónico**: `"0.1"`, `"100"`, nunca `1E-1` ni un
-  número; un lector genérico los devuelve como `String` y solo la capa tipada los
-  parsea;
-- el DDL es `NUMERIC(21,9)` en PostgreSQL, `DECIMAL(21,9)` en MySQL y `TEXT` en
-  SQLite; el bind escribe texto decimal y la lectura usa `BigDecimal` nativo o
-  texto, nunca coma flotante;
-- `aggregate`, los informes y la exportación CSV/JSON suman y serializan en
-  `Decimal`. SQLite no ordena `TEXT` numéricamente, así que el planner deja los
-  rangos y el orden decimal como residuo y los evalúa en Rust (`"10" < "9"` en
-  texto);
-- la validación comprueba escala, rango y `non_negative` de forma exacta: un
-  valor con más decimales que `precision` se rechaza, no se redondea en silencio.
+- in JSON they travel as a **canonical string**: `"0.1"`, `"100"`, never `1E-1`
+  or a number; a generic reader returns them as `String` and only the typed layer
+  parses them;
+- the DDL is `NUMERIC(21,9)` in PostgreSQL, `DECIMAL(21,9)` in MySQL and `TEXT` in
+  SQLite; the bind writes decimal text and the read uses native `BigDecimal` or
+  text, never floating point;
+- `aggregate`, the reports and the CSV/JSON export sum and serialise in
+  `Decimal`. SQLite does not order `TEXT` numerically, so the planner leaves
+  ranges and decimal order as a residual and evaluates them in Rust (`"10" < "9"`
+  in text);
+- validation checks scale, range and `non_negative` exactly: a value with more
+  decimals than `precision` is rejected, not rounded silently.
 
-El Desk guarda el valor como texto decimal y pinta la escala declarada
-(`precision = 2` → `100.00`); solo el redondeo de display es del cliente. Un
-`Float` sigue siendo un número aproximado.
+The Desk stores the value as decimal text and paints the declared scale
+(`precision = 2` → `100.00`); only the display rounding is the client's. A `Float`
+is still an approximate number.
 
-## Metadatos
+## Metadata
 
-`data::meta("<doctype>")` devuelve, en JSON, la metadata **efectiva**: la
-definición del registro con los custom fields y property setters del sitio y los
-overrides de `Custom DocPerm` aplicados, más las actions, links, permission types
-y cada propiedad de campo (layout, `virtual`, `mask`, `allow-on-submit`,
-`permlevel`, naming, vistas y ajustes de formulario y lista). Es la misma forma
-que sirve `GET /api/doctype/meta/{doctype}`.
+`data::meta("<doctype>")` returns, in JSON, the **effective** metadata: the
+registry definition with the site's custom fields and property setters and the
+`Custom DocPerm` overrides applied, plus the actions, links, permission types and
+every field property (layout, `virtual`, `mask`, `allow-on-submit`, `permlevel`,
+naming, views and form and list settings). It is the same shape served by
+`GET /api/doctype/meta/{doctype}`.
 
-`data::doctypes()` enumera todos los DocType del registro y
-`data::field-types()` el vocabulario canónico de fieldtypes. Requieren
-`docstore-read`. Úsalos para construir formularios o validar opciones sin
-duplicar el esquema en tu código.
+`data::doctypes()` lists every DocType in the registry and
+`data::field-types()` the canonical fieldtype vocabulary. They require
+`docstore-read`. Use them to build forms or validate options without duplicating
+the schema in your code.
 
-## Renombrar y cambiar de estado
+## Rename and change state
 
 ```text
 doc = data::rename("Nota", "N-1", "N-1-bis")
 doc = data::set-status("Nota", "N-1", submit)
 ```
 
-`rename` mueve la clave primaria (siempre que el DocType permita
-`allow-rename`): el motor ejecuta `before-rename`/`after-rename` y traslada en la
-misma transacción las versiones y los shares. Devuelve el documento renombrado.
+`rename` moves the primary key (provided the DocType allows `allow-rename`): the
+engine runs `before-rename`/`after-rename` and moves the versions and shares in
+the same transaction. It returns the renamed document.
 
-`set-status` mueve el documento por su ciclo (`draft → submitted → cancelled`) o
-lo enmienda: `submit` y `cancel` devuelven el documento actualizado y `amend`
-clona el documento en un borrador nuevo (`NAME-1`, `NAME-2`, …). La legalidad de
-la transición, el workflow, los permisos y `allow-on-submit` se aplican igual que
-en `POST /api/resource/.../{action}`. Para un lote atómico usa `apply` con
-`submit`/`cancel`; `amend` sigue siendo una operación de `set-status`.
+`set-status` moves the document through its cycle (`draft → submitted →
+cancelled`) or amends it: `submit` and `cancel` return the updated document and
+`amend` clones the document into a new draft (`NAME-1`, `NAME-2`, …). The legality
+of the transition, the workflow, the permissions and `allow-on-submit` apply just
+as in `POST /api/resource/.../{action}`. For an atomic batch use `apply` with
+`submit`/`cancel`; `amend` remains a `set-status` operation.
 
-## Sustituir un método publicado
+## Replacing a published method
 
-Si tu app declara un método con `overrides: true` (y la capacidad `overrides`
-aprobada), no crea uno nuevo: reemplaza el handler del método con ese nombre.
-Desde el tuyo, `data::call(name, params)` ejecuta el siguiente de la cadena —la
-base del framework o la app que estaba debajo—, con JSON de entrada y salida.
+If your app declares a method with `overrides: true` (and the `overrides`
+capability approved), it does not create a new one: it replaces the handler of the
+method with that name. From yours, `data::call(name, params)` runs the next one in
+the chain — the framework base or the app that was below —, with JSON in and out.
 
 ```text
 respuesta = data::call("metodo.publicado", params)
 ```
 
-La llamada solo alcanza la posición de tu app: un método que no sobrescribes es
-`permission-denied` y no puedes reentrar en tu propia entrada. Los métodos base
-del host y su payload están en [métodos base](/apps/metodos-base/); el namespace
-y la autorización de `/api/method`, en
-[mundo, rutas y métodos](/apps/mundo-y-rutas/).
+The call only reaches your app's position: a method you do not override is
+`permission-denied` and you cannot re-enter your own entry. The host's base
+methods and their payload are in [base methods](/apps/metodos-base/); the
+namespace and the authorisation of `/api/method`, in
+[world, routes and methods](/apps/mundo-y-rutas/).
 
-## Permisos, `Select` y Links
+## Permissions, `Select` and Links
 
-La app llama con su capacidad, pero cada fila se autoriza con el usuario. Dos
-matices que confunden al migrar de Frappe:
+The app calls with its capability, but each row is authorised with the user. Two
+nuances that confuse when migrating from Frappe:
 
-- `select` es el **derecho normal** de ver un DocType en una lista o picker. No
-  es el marcador que sustituye reglas. El marcador es
-  `Custom DocPerm.replace_standard`: una fila con ese flag reemplaza **todas** las
-  reglas estándar del mismo rol, no solo las del mismo permlevel, así que puede
-  revocar de golpe.
-- Un campo `Link` puede declarar `link_filters`, el array
-  `[[campo, operador, valor, or?]]` que el Desk envía al buscar en el picker. El
-  servidor lo canonicaliza contra la metadata del DocType destino (`equals`,
-  `like`, `in`, …) y rechaza un filtro que nombre un campo que el destino no
-  almacena. Recorta la búsqueda; no amplía el permiso ni evita la validación de
-  existencia al escribir.
+- `select` is the **normal right** to see a DocType in a list or picker. It is not
+  the marker that replaces rules. The marker is
+  `Custom DocPerm.replace_standard`: a row with that flag replaces **all** the
+  standard rules of the same role, not only those of the same permlevel, so it can
+  revoke at once.
+- A `Link` field can declare `link_filters`, the `[[field, operator, value, or?]]`
+  array the Desk sends when searching in the picker. The server canonicalises it
+  against the target DocType's metadata (`equals`, `like`, `in`, …) and rejects a
+  filter that names a field the target does not store. It narrows the search; it
+  does not widen the permission or skip the existence validation when writing.
 
-El motor valida todos los Links del documento antes de guardar
-(`Link`/`Dynamic Link`/`Table MultiSelect`), una consulta por DocType destino y
-sobre la conexión del lote. Una fila inexistente es `validation-failed` (422);
-un destino virtual se salta porque solo su proveedor decide si existe. La misma
-validación ve las filas creadas antes en un `apply`.
+The engine validates every Link of the document before saving
+(`Link`/`Dynamic Link`/`Table MultiSelect`), one query per target DocType and over
+the batch's connection. A nonexistent row is `validation-failed` (422); a virtual
+target is skipped because only its provider decides whether it exists. The same
+validation sees the rows created earlier in an `apply`.
 
-## Exportación e importación masivas
+## Bulk export and import {#exportación-e-importación-masivas}
 
 ```http
 POST /api/data/export/Nota
@@ -431,22 +425,22 @@ POST /api/data/import/Nota
 { "rows": [ { "titulo": "Primera" } ], "mode": "insert", "as_job": true }
 ```
 
-`GET /api/data/export/{doctype}` exporta hasta 10 000 filas en la petición;
-`POST` encola un job que recorre el conjunto filtrado con cursor y guarda el
-resultado por páginas. La importación síncrona acepta 1 000 filas; con
-`as_job: true` acepta hasta 100 000 y avanza con un checkpoint reanudable. El job
-corre como la cuenta que lo pidió y vuelve a comprobar `Export`/`Import`; si esa
-cuenta pierde el rol, falla en vez de seguir leyendo o escribiendo.
+`GET /api/data/export/{doctype}` exports up to 10 000 rows in the request; `POST`
+enqueues a job that walks the filtered set with a cursor and saves the result page
+by page. The synchronous import accepts 1 000 rows; with `as_job: true` it accepts
+up to 100 000 and advances with a resumable checkpoint. The job runs as the
+account that requested it and re-checks `Export`/`Import`; if that account loses
+the role, it fails instead of continuing to read or write.
 
-| Ruta | Efecto |
+| Route | Effect |
 |---|---|
-| `POST /api/data/export/{doctype}` | encola la exportación; `202` con `job_id` |
-| `GET /api/data/jobs/{job_id}` | estado, progreso y filas procesadas |
-| `GET /api/data/jobs/{job_id}/download` | descarga el resultado terminado |
-| `POST /api/data/jobs/{job_id}/cancel` | cancela; el checkpoint se conserva |
-| `POST /api/data/jobs/{job_id}/retry` | reencola sin tocar el checkpoint |
+| `POST /api/data/export/{doctype}` | enqueues the export; `202` with `job_id` |
+| `GET /api/data/jobs/{job_id}` | status, progress and processed rows |
+| `GET /api/data/jobs/{job_id}/download` | downloads the finished result |
+| `POST /api/data/jobs/{job_id}/cancel` | cancels; the checkpoint is kept |
+| `POST /api/data/jobs/{job_id}/retry` | re-enqueues without touching the checkpoint |
 
-## Por HTTP
+## Over HTTP
 
 ```http
 POST /api/resource/Nota
@@ -468,28 +462,28 @@ Content-Type: application/json
 }
 ```
 
-`filters` es una **cadena** con el JSON del array (así lo envía el Desk). La
-respuesta es el sobre común con `data`, `total`, `page`, `page_size` y
-`next_cursor`. `total` sale de un `count` real, no de la página.
-`only_liked: true` filtra por los documentos que el llamante ha marcado, resuelto
-antes de paginar para que `total` siga siendo correcto.
+`filters` is a **string** with the array's JSON (that is how the Desk sends it).
+The response is the common envelope with `data`, `total`, `page`, `page_size` and
+`next_cursor`. `total` comes from a real `count`, not from the page.
+`only_liked: true` filters by the documents the caller has marked, resolved
+before paginating so that `total` stays correct.
 
-| Ruta | Efecto |
+| Route | Effect |
 |---|---|
-| `GET /api/resource/<doctype>/<name>` | lee un documento |
-| `PUT` / `DELETE` en la misma | actualiza / borra |
-| `POST …/<name>/submit` | borrador → enviado |
-| `POST …/<name>/cancel` | enviado → cancelado |
-| `POST …/<name>/amend` | cancelado → borrador |
-| `POST …/<name>/rename` | renombra |
-| `GET …/<name>/neighbors` | anterior y siguiente en el orden de lista |
-| `GET` / `PUT /api/single/<doctype>` | DocType `is-single` |
+| `GET /api/resource/<doctype>/<name>` | reads a document |
+| `PUT` / `DELETE` on the same | updates / deletes |
+| `POST …/<name>/submit` | draft → submitted |
+| `POST …/<name>/cancel` | submitted → cancelled |
+| `POST …/<name>/amend` | cancelled → draft |
+| `POST …/<name>/rename` | renames |
+| `GET …/<name>/neighbors` | previous and next in list order |
+| `GET` / `PUT /api/single/<doctype>` | `is-single` DocType |
 
-Las rutas que modifican una fila existente aceptan además
-`?expected_version=<modified>`: `PUT` y `DELETE` sobre
-`/api/resource/<doctype>/<name>`, `POST …/<name>/submit`, `POST …/<name>/cancel`
-y `PUT /api/single/<doctype>`. Un valor obsoleto responde `409` con el `modified`
-actual. El alta (`POST`) y el `PATCH` parcial no llevan la precondición.
+Routes that modify an existing row also accept `?expected_version=<modified>`:
+`PUT` and `DELETE` on `/api/resource/<doctype>/<name>`, `POST …/<name>/submit`,
+`POST …/<name>/cancel` and `PUT /api/single/<doctype>`. A stale value answers
+`409` with the current `modified`. Create (`POST`) and partial `PATCH` do not carry
+the precondition.
 
 ```http
 PUT /api/resource/Nota/N-1?expected_version=2026-12-03T10%3A15%3A42%2B00%3A00
@@ -498,37 +492,36 @@ Content-Type: application/json
 { "titulo": "Editada" }
 ```
 
-## Errores
+## Errors
 
-| Situación | Variante | HTTP |
+| Situation | Variant | HTTP |
 |---|---|---|
-| fila inexistente | `not-found` | 404 |
-| sin permiso (usuario o capacidad) | `permission-denied` | 403 |
-| validación de campo | `validation-failed` | 422 |
-| Link a una fila inexistente | `validation-failed` (`LinkNotFound`) | 422 |
-| `expected-version` desactualizado | `conflict` (`VersionConflict`) | 409 |
-| clave de idempotencia reutilizada con otro lote | `conflict` (`IdempotencyConflict`) | 409 |
-| nombre duplicado | `conflict` | 409 |
-| demasiadas peticiones | `rate-limited(s)` | 429 |
-| plazo agotado | `timeout` | 504 |
-| fallo del host | `internal` | 500 |
+| nonexistent row | `not-found` | 404 |
+| no permission (user or capability) | `permission-denied` | 403 |
+| field validation | `validation-failed` | 422 |
+| Link to a nonexistent row | `validation-failed` (`LinkNotFound`) | 422 |
+| stale `expected-version` | `conflict` (`VersionConflict`) | 409 |
+| idempotency key reused with another batch | `conflict` (`IdempotencyConflict`) | 409 |
+| duplicate name | `conflict` | 409 |
+| too many requests | `rate-limited(s)` | 429 |
+| deadline exhausted | `timeout` | 504 |
+| host failure | `internal` | 500 |
 
-:::caution[No parsees mensajes]
-Ramifica sobre el variante. El texto es para el operador, no para la lógica: un
-mensaje de validación puede cambiar sin que cambie el contrato.
+:::caution[Do not parse messages]
+Branch on the variant. The text is for the operator, not for logic: a validation
+message can change without the contract changing.
 :::
 
-## Buenas prácticas
+## Good practices
 
-- Filtra en la consulta, no en memoria: `count` y `aggregate` existen para no
-  traer N filas.
-- Para recorridos grandes, usa el cursor o un job; `offset` sirve al pager del
-  Desk, no a una migración.
-- Usa `apply` cuando varias filas deban existir o fallar juntas, y `ref`/`$ref`
-  en vez de adivinar un nombre que la serie todavía no acuñó.
-- En una escritura interactiva envía `expected-version` con el `modified` que
-  cargaste; en un `apply` que pueda reintentarse, una clave de idempotencia.
-- Para reacciones en cadena, `silent` en la escritura propia y un job para el
-  trabajo largo.
-- No leas un DocType entero para comprobar si existe una fila: `get` con un
-  nombre y un `none` es suficiente.
+- Filter in the query, not in memory: `count` and `aggregate` exist so you do not
+  fetch N rows.
+- For large walks, use the cursor or a job; `offset` serves the Desk pager, not a
+  migration.
+- Use `apply` when several rows must exist or fail together, and `ref`/`$ref`
+  instead of guessing a name the series has not minted yet.
+- In an interactive write, send `expected-version` with the `modified` you loaded;
+  in an `apply` that can be retried, an idempotency key.
+- For chained reactions, `silent` in your own write and a job for the long work.
+- Do not read a whole DocType to check whether a row exists: `get` with one name
+  and a `none` is enough.

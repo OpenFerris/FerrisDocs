@@ -1,81 +1,82 @@
 ---
-title: Otros lenguajes
-description: "C, C++, C#, Zig y cualquier toolchain propia: qué debe producir el componente, cómo adaptar WASI y cómo validarlo antes de publicarlo."
+title: Other languages
+description: "C, C++, C#, Zig and any toolchain of your own: what the component must produce, how to adapt WASI and how to validate it before publishing."
 ---
 
-El contrato no exige un lenguaje. Exige un **componente** del world
-`ferris:framework@0.4.0` / `ferris-app`. Si tu toolchain produce uno, sirve.
+The contract does not require a language. It requires a **component** of the
+`ferris:framework@0.4.5` / `ferris-app` world. If your toolchain produces one, it
+works.
 
-Una app nueva debería apuntar a **WASI preview 3** (`wasm32-wasip3`), que es el
-target que escribe `ferris new`. Un componente **del contrato `0.4.0`**
-compilado para preview 2 (`wasm32-wasip2`) sigue cargando: el host enlaza las
-dos superficies selectivas a la vez. Un componente compilado contra un contrato
-anterior no enlaza con un host `0.4.0` aunque su target sea válido: hay que
-regenerar los bindings y recompilar. La p3 de `wasmtime-wasi` 49 es experimental
-e incompleta; ver [asincronía e hilos](/apps/async-y-hilos/).
+A new app should target **WASI preview 3** (`wasm32-wasip3`), which is the target
+`ferris new` writes. A component **of the `0.4.5` contract** compiled for preview 2
+(`wasm32-wasip2`) still loads: the host links the two selective surfaces at once. A
+component compiled against an earlier contract does not link with a `0.4.5` host
+even if its target is valid: the bindings have to be regenerated and recompiled.
+The p3 of `wasmtime-wasi` 49 is experimental and incomplete; see
+[asynchrony and threads](/apps/async-y-hilos/).
 
-## La regla única
+## The single rule
 
-El resultado debe:
+The result must:
 
-- exportar las funciones del world `ferris-app`, con sus nombres y firmas; los
-  nueve exports son `async func` y deben llevar lift asíncrono;
-- importar `ferris:framework/*` y, si hace falta, WASI preview 3 (o preview 2 en
-  un componente legacy); las 62 funciones importadas también son `async func` y
-  el guest las espera en vez de bloquear;
-- tratar `request.body` y `response.body` como `stream<u8>`; el HTTP saliente
-  conserva `list<u8>`;
-- no importar nada que el host no ofrezca (SQL, sockets propietarios, APIs de
-  sistema del host);
-- ser un componente, no un módulo core.
+- export the functions of the `ferris-app` world, with their names and signatures;
+  the nine exports are `async func` and must carry an asynchronous lift;
+- import `ferris:framework/*` and, if needed, WASI preview 3 (or preview 2 in a
+  legacy component); the 62 imported functions are also `async func` and the guest
+  awaits them instead of blocking;
+- treat `request.body` and `response.body` as `stream<u8>`; outbound HTTP keeps
+  `list<u8>`;
+- import nothing the host does not offer (SQL, proprietary sockets, host system
+  APIs);
+- be a component, not a core module.
 
-## C y C++
+## C and C++
 
-El camino estándar es `wit-bindgen` para C, un compilador a wasm y
-`wasm-tools` para cerrar el componente.
+The standard path is `wit-bindgen` for C, a compiler to wasm and `wasm-tools` to
+close the component.
 
 ```bash
 wit-bindgen c wit --world ferris-app --out-dir bindings
 ```
 
-Genera cabeceras y un fichero de pegamento que implementa la traducción entre el
-componente y tu código. Tu implementación rellena las funciones exportadas y usa
-las importadas para llamar a `data`, `http` o `platform`.
+It generates headers and a glue file that implements the translation between the
+component and your code. Your implementation fills in the exported functions and
+uses the imported ones to call `data`, `http` or `platform`.
 
-Compila con un SDK de WASI:
+Compile with a WASI SDK:
 
 ```bash
 clang --target=wasm32-wasi -O2 -I bindings \
   -o core.wasm src/*.c bindings/*.c
 ```
 
-Después conviértelo en componente:
+Then turn it into a component:
 
 ```bash
 wasm-tools component new core.wasm -o mi-app.wasm \
   --adapt wasi_snapshot_preview1=<ruta-al-adaptador>
 ```
 
-- `--adapt wasi_snapshot_preview1=…reactor.wasm` traduce las importaciones de
-  WASI preview 1 al world de preview 2. Úsalo si tu módulo importa
+- `--adapt wasi_snapshot_preview1=…reactor.wasm` translates the WASI preview 1
+  imports to the preview 2 world. Use it if your module imports
   `wasi_snapshot_preview1`.
-- Si tu toolchain ya emite un componente, **no** lo vuelvas a envolver.
-- `wasm-tools component wit mi-app.wasm` te dice si el resultado es el world
-  correcto.
+- If your toolchain already emits a component, do **not** wrap it again.
+- `wasm-tools component wit mi-app.wasm` tells you whether the result is the right
+  world.
 
-En C++ puedes usar `wit-bindgen c` con un `extern "C"` o generar bindings C++ si
-tu versión los ofrece; el límite sigue siendo el mismo componente.
+In C++ you can use `wit-bindgen c` with an `extern "C"` or generate C++ bindings if
+your version offers them; the boundary is still the same component.
 
 ## C#
 
-`componentize-dotnet` envuelve `wit-bindgen` y `wasm-tools` en un paquete NuGet:
+`componentize-dotnet` wraps `wit-bindgen` and `wasm-tools` in a NuGet package:
 
 ```bash
 dotnet new install BytecodeAlliance.Componentize.DotNet.Templates
 dotnet new componentize.wasi.lib -o mi-app
 ```
 
-Declara el WIT y el world en el `.csproj`:
+Declare the WIT and the world in the `.csproj`:
 
 ```xml
 <ItemGroup>
@@ -87,101 +88,100 @@ Declara el WIT y el world en el `.csproj`:
 dotnet build
 ```
 
-El paquete genera las clases de import/export y produce el componente. La ruta
-del `.wasm` la imprime el build y cambia con la versión del SDK; compruébala con
-`wasm-tools component wit`.
+The package generates the import/export classes and produces the component. The
+`.wasm` path is printed by the build and changes with the SDK version; check it
+with `wasm-tools component wit`.
 
-:::note[Los nombres del binding mandan]
-En C# el espacio de nombres y el nombre de la clase de implementación los fija el
-generador a partir del WIT. Si el compilador dice que falta `XxxImpl`, el
-generador te está diciendo exactamente cómo debe llamarse.
+:::note[The binding names rule]
+In C# the namespace and the name of the implementation class are fixed by the
+generator from the WIT. If the compiler says `XxxImpl` is missing, the generator
+is telling you exactly what it must be called.
 :::
 
 ## Zig
 
-Zig puede compilar a `wasm32-wasi`. El flujo es el mismo que en C:
+Zig can compile to `wasm32-wasi`. The flow is the same as in C:
 
-1. genera bindings C con `wit-bindgen c`;
-2. compila tu código y el pegamento a un módulo core;
-3. envuélvelo con `wasm-tools component new` y el adaptador.
+1. generate C bindings with `wit-bindgen c`;
+2. compile your code and the glue into a core module;
+3. wrap it with `wasm-tools component new` and the adapter.
 
 ```bash
 zig build-lib -target wasm32-wasi -O ReleaseSmall src/main.zig
 ```
 
-Si tu versión de Zig emite componentes directamente, sáltate el paso 3 y valida
-el resultado.
+If your Zig version emits components directly, skip step 3 and validate the
+result.
 
-## Traer tu propio toolchain
+## Bring your own toolchain
 
-Cualquier generador sirve si cumple estos puntos:
+Any generator works if it meets these points:
 
-| Requisito | Cómo comprobarlo |
+| Requirement | How to check it |
 |---|---|
-| contrato correcto | `wasm-tools component wit app.wasm` |
-| exports completos | la salida anterior lista los nueve |
-| imports permitidos | solo `ferris:framework/*` y WASI |
-| componente válido | `wasm-tools validate app.wasm` |
-| memoria suficiente | el componente arranca y responde a `describe` |
+| correct contract | `wasm-tools component wit app.wasm` |
+| complete exports | the previous output lists the nine |
+| allowed imports | only `ferris:framework/*` and WASI |
+| valid component | `wasm-tools validate app.wasm` |
+| enough memory | the component starts and answers `describe` |
 
-Si tu herramienta produce un módulo core con `wasi_snapshot_preview1`, necesitas
-un adaptador. Si produce un componente de otro world, necesitas regenerar los
-bindings con `ferris.wit`; no hay forma de “renombrar” un world a posteriori.
+If your tool produces a core module with `wasi_snapshot_preview1`, you need an
+adapter. If it produces a component of another world, you need to regenerate the
+bindings with `ferris.wit`; there is no way to "rename" a world after the fact.
 
-## WASI: lo que puedes y no puedes usar
+## WASI: what you can and cannot use
 
-El host concede un subconjunto de WASI y monta el mundo de la app:
+The host grants a subset of WASI and mounts the app's world:
 
-- **sistema de ficheros**: solo `/world`, con lectura y escritura. `..`, rutas
-  absolutas que salgan de la raíz y un root simbólico se rechazan;
-- **relojes y aleatoriedad**: disponibles;
-- **entorno y argumentos**: no son una vía de configuración; usa
+- **filesystem**: only `/world`, with read and write. `..`, absolute paths that
+  leave the root and a symbolic root are rejected;
+- **clocks and randomness**: available;
+- **environment and arguments**: they are not a configuration path; use
   `config::*`;
-- **sockets**: no. La red sale por `http::send` o `streams::connect`, con la
-  política del host;
-- **hilos del sistema**: opt-in y no publicable. El runtime los trae apagados, el
-  escáner rechaza memoria compartida o átomos sin ellos y ningún target de Rust
-  produce hoy un componente threaded válido. Diseña llamadas cortas y usa
-  `jobs::enqueue` para el trabajo largo. Ver
-  [hilos](/apps/async-y-hilos/#hilos-opt-in-y-decidido-por-el-artefacto).
+- **sockets**: no. The network goes out through `http::send` or `streams::connect`,
+  with the host policy;
+- **system threads**: opt-in and not publishable. The runtime brings them off, the
+  scanner rejects shared memory or atomics without them and no Rust target produces
+  a valid threaded component today. Design short calls and use `jobs::enqueue` for
+  long work. See
+  [threads](/apps/async-y-hilos/#hilos-opt-in-y-decidido-por-el-artefacto).
 
-## Validación
+## Validation
 
 ```bash
 wasm-tools validate mi-app.wasm
 wasm-tools component wit mi-app.wasm
 ```
 
-Criterios de aceptación:
+Acceptance criteria:
 
-- [ ] el componente importa `ferris:framework/*@0.4.0` y exporta las funciones
-      del world `ferris-app`;
-- [ ] los nueve exports y las 62 funciones importadas son `async`;
-- [ ] `request.body` y `response.body` son `stream<u8>`;
-- [ ] no hay imports fuera del contrato y WASI;
-- [ ] el componente no lee rutas del host distintas de `/world`;
-- [ ] `describe()` responde sin error al cargarlo;
-- [ ] el fichero se llama como la app.
+- [ ] the component imports `ferris:framework/*@0.4.5` and exports the functions
+      of the `ferris-app` world;
+- [ ] the nine exports and the 62 imported functions are `async`;
+- [ ] `request.body` and `response.body` are `stream<u8>`;
+- [ ] there are no imports outside the contract and WASI;
+- [ ] the component reads no host paths other than `/world`;
+- [ ] `describe()` answers without error when loading it;
+- [ ] the file is named like the app.
 
-## Errores comunes
+## Common errors
 
-| Síntoma | Causa |
+| Symptom | Cause |
 |---|---|
-| `component imports instance … not found` | falta el adaptador o el host no ofrece esa interfaz |
-| `no export of name 'describe'` | los bindings se generaron para otro world |
-| el componente valida pero no instancia | import de una interfaz que el host no implementa |
-| el host responde 404 | el `.wasm` no está en `plugins/` o el nombre no coincide |
-| el guest no ve ficheros | estás usando una ruta fuera de `/world` |
-| el componente agota el plazo | trabajo largo en una llamada; usa `jobs::enqueue` |
+| `component imports instance … not found` | the adapter is missing or the host does not offer that interface |
+| `no export of name 'describe'` | the bindings were generated for another world |
+| the component validates but does not instantiate | an import of an interface the host does not implement |
+| the host answers 404 | the `.wasm` is not in `plugins/` or the name does not match |
+| the guest sees no files | you are using a path outside `/world` |
+| the component exhausts the deadline | long work in one call; use `jobs::enqueue` |
 
-## Cuándo este camino tiene sentido
+## When this path makes sense
 
-- ya existe una base de código en C/C++/C#/Zig y reescribirla no es una opción;
-- necesitas control de memoria o un binario mínimo;
-- tu plataforma tiene un compilador a wasm pero no un toolchain específico para
-  componentes.
+- a code base already exists in C/C++/C#/Zig and rewriting it is not an option;
+- you need memory control or a minimal binary;
+- your platform has a compiler to wasm but no specific toolchain for components.
 
-En el resto de casos, las páginas de [Rust](/apps/languages/rust/),
-[Python](/apps/languages/python/), [JavaScript](/apps/languages/javascript/) y
-[Go](/apps/languages/go/) ahorran el trabajo de atar bindings, compilador y
-adaptador a mano.
+In every other case, the [Rust](/apps/languages/rust/),
+[Python](/apps/languages/python/), [JavaScript](/apps/languages/javascript/) and
+[Go](/apps/languages/go/) pages save you the work of tying bindings, compiler and
+adapter together by hand.
