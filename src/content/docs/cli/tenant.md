@@ -1,38 +1,38 @@
 ---
 title: ferris tenant
-description: Alta, listado, inspección, migración, activación y baja de tenants, dónde se guardan sus configuraciones y cómo se aíslan datos, ficheros y credenciales.
+description: Creating, listing, inspecting, migrating, enabling and deleting tenants, where their configurations are stored, and how data, files and credentials are isolated.
 ---
 
-`ferris tenant` administra tenants: cada uno es una configuración con su host,
-su base de datos, su directorio de ficheros, su Redis y sus apps, más la
-credencial del administrador inicial.
+`ferris tenant` administers tenants: each one is a configuration with its host,
+its database, its files directory, its Redis and its apps, plus the initial
+administrator credential.
 
 ```bash
-ferris tenant <subcomando>
+ferris tenant <subcommand>
 ```
 
-| Subcomando | Argumentos | Efecto |
+| Subcommand | Arguments | Effect |
 |---|---|---|
-| `create` | `<name> <host> --admin-email <EMAIL> [--db-name <DB>] [--admin-password <PW>]` | Crea y aprovisiona un tenant. |
-| `list` | — | Tabla de tenants, o aviso si no hay ninguno. |
-| `info` | `<id>` | Ficha completa del tenant. |
-| `delete` | `<id> [--force]` | Elimina **la configuración**; los datos se conservan. |
-| `migrate` | `<id> [--target <VERSION>]` | Migra la base de ese tenant. |
-| `enable` / `disable` | `<id>` | Activa o desactiva su resolución por host. |
+| `create` | `<name> <host> --admin-email <EMAIL> [--db-name <DB>] [--admin-password <PW>]` | Creates and provisions a tenant. |
+| `list` | — | Table of tenants, or a notice if there are none. |
+| `info` | `<id>` | Full record of the tenant. |
+| `delete` | `<id> [--force]` | Deletes **the configuration**; the data is kept. |
+| `migrate` | `<id> [--target <VERSION>]` | Migrates that tenant's database. |
+| `enable` / `disable` | `<id>` | Enables or disables its resolution by host. |
 
-`<id>` admite también el **nombre** del tenant: la búsqueda prueba primero por
-identificador y luego por nombre.
+`<id>` also accepts the tenant's **name**: the lookup tries the identifier
+first and then the name.
 
-## Dónde vive el registro
+## Where the registry lives
 
-Cada tenant es un fichero JSON `<root>/<id>.json`, con un `id` UUID v7. El
-directorio raíz es:
+Each tenant is a JSON file `<root>/<id>.json`, with a UUID v7 `id`. The root
+directory is:
 
-1. `FERRIS_TENANTS_DIR`, si está definido y no vacío;
-2. `<proyecto>/tenants`, donde `<proyecto>` es el que resuelve `--dir`.
+1. `FERRIS_TENANTS_DIR`, if it is set and non-empty;
+2. `<project>/tenants`, where `<project>` is the one `--dir` resolves to.
 
-Así dos proyectos no comparten registro. Un fichero que no se puede leer o
-parsear no desaparece en silencio: `list` emite un aviso por cada uno.
+That way two projects do not share a registry. A file that cannot be read or
+parsed does not disappear silently: `list` emits a warning for each one.
 
 ## `create`
 
@@ -42,33 +42,32 @@ ferris tenant create billing billing.example.com \
   --db-name billing_prod
 ```
 
-Qué hace:
+What it does:
 
-- `--db-name` es opcional; por defecto se usa el nombre saneado del tenant
-  (minúsculas, caracteres no alfanuméricos a `_`).
-- Aprovisiona el directorio de ficheros en
-  `<files.local_path>/<tenant-saneado>`.
-- Abre un pool contra la base del tenant. En SQLite eso crea el fichero y la
-  tabla de contabilidad de migraciones; en PostgreSQL o MySQL **la base debe
-  existir ya**.
-- Guarda la contraseña del administrador como **hash Argon2**, no en claro.
-- Exige que el `host` no esté ya asignado a otro tenant.
-- Imprime `id`, `host`, base de datos, email de admin y ruta de ficheros.
+- `--db-name` is optional; by default the sanitised tenant name is used
+  (lowercase, non-alphanumeric characters to `_`).
+- Provisions the files directory at `<files.local_path>/<sanitised-tenant>`.
+- Opens a pool against the tenant's database. On SQLite that creates the file
+  and the migration ledger table; on PostgreSQL or MySQL **the database must
+  already exist**.
+- Stores the administrator password as an **Argon2 hash**, never in clear.
+- Requires that the `host` is not already assigned to another tenant.
+- Prints `id`, `host`, database, admin email and files path.
 
-### La contraseña del admin
+### The admin password
 
-Se resuelve en este orden:
+It is resolved in this order:
 
 1. `--admin-password <PW>`;
 2. `FERRIS_ADMIN_PASSWORD`;
-3. pregunta interactiva con la entrada enmascarada.
+3. interactive prompt with masked input.
 
-Un valor vacío se trata como ausente, así que `--admin-password ""` no crea un
-tenant con contraseña vacía: se pregunta.
+An empty value is treated as absent, so `--admin-password ""` does not create a
+tenant with an empty password: it prompts instead.
 
-:::danger `--admin-password` es visible en `ps`
-La contraseña pasa a formar parte del `argv` del proceso y queda en el historial
-del shell. Para scripts y CI usa la variable de entorno:
+:::danger `--admin-password` is visible in `ps`
+The password becomes part of the process's `argv` and stays in the shell history.
+For scripts and CI, use the environment variable:
 
 ```bash
 FERRIS_ADMIN_PASSWORD="$(openssl rand -base64 24)" \
@@ -76,50 +75,51 @@ FERRIS_ADMIN_PASSWORD="$(openssl rand -base64 24)" \
   --admin-email admin@example.com
 ```
 
-El comando avisa de este coste cuando se usa el flag.
+The command warns about this cost when the flag is used.
 :::
 
-## Aislamiento
+## Isolation
 
-Cada tenant lleva su propia configuración de base de datos (mismo motor, distinto
-nombre de base), su `redis_url`, su `files_path`, su lista de apps y su host:
+Each tenant carries its own database configuration (same engine, different
+database name), its `redis_url`, its `files_path`, its list of apps and its
+host:
 
-- **Datos**: bases separadas. No hay filtro por columna de tenant que se pueda
-  olvidar en una consulta.
-- **Ficheros**: un directorio por tenant bajo `files.local_path`.
-- **Resolución por host**: el host identifica al tenant; un host duplicado es un
-  error al crear. Un tenant `disabled` se salta en esa resolución sin borrar su
-  configuración ni sus datos.
-- **Credencial**: solo se guarda el hash Argon2 del administrador inicial.
+- **Data**: separate databases. There is no per-tenant column filter that can
+  be forgotten in a query.
+- **Files**: one directory per tenant under `files.local_path`.
+- **Resolution by host**: the host identifies the tenant; a duplicate host is an
+  error at creation time. A `disabled` tenant is skipped in that resolution
+  without deleting its configuration or its data.
+- **Credential**: only the Argon2 hash of the initial administrator is stored.
 
-:::caution `tenant info` no redacta
-La ficha imprime `redis_url` tal como está guardada. Si esa URL lleva contraseña
-(`redis://:secreto@host:6379`), redacta la salida antes de compartirla. A
-diferencia de `ferris config show`, este comando no enmascara secretos.
+:::caution `tenant info` does not redact
+The record prints `redis_url` exactly as stored. If that URL carries a password
+(`redis://:secret@host:6379`), redact the output before sharing it. Unlike
+`ferris config show`, this command does not mask secrets.
 :::
 
 ## `migrate`
 
-`ferris tenant migrate <id>` abre la base **del tenant** y aplica el mismo runner
-que `ferris migrate`, con el `--target` opcional. Una migración fallida hace que
-el comando termine con error; no se queda en un aviso con código 0.
+`ferris tenant migrate <id>` opens **the tenant's** database and applies the same
+runner as `ferris migrate`, with the optional `--target`. A failed migration
+makes the command exit with an error; it does not stop at a warning with code 0.
 
 ```bash
 ferris tenant migrate billing
 ferris tenant migrate billing --target 1000005
 ```
 
-No aplica las customizaciones de los mundos de plugin: eso pertenece al
-`ferris migrate` del proyecto.
+It does not apply the customizations of plugin worlds: that belongs to the
+project's `ferris migrate`.
 
-## `delete`, `enable` y `disable`
+## `delete`, `enable` and `disable`
 
-- `delete` pide confirmación (`Delete tenant '<id>'? This removes its
-  configuration (data is kept).`) y, con `--force`, no pregunta. Borra el JSON
-  del registro; la base y los ficheros siguen ahí para que puedas archivarlos o
-  borrarlos tú.
-- `disable` conserva todo y deja de servir el tenant por host; `enable` lo
-  devuelve al servicio.
+- `delete` asks for confirmation (`Delete tenant '<id>'? This removes its
+  configuration (data is kept).`) and, with `--force`, does not ask. It deletes
+  the registry JSON; the database and the files are still there so you can
+  archive or delete them yourself.
+- `disable` keeps everything and stops serving the tenant by host; `enable`
+  brings it back into service.
 
 ```bash
 ferris tenant list
@@ -129,8 +129,8 @@ ferris tenant enable billing
 ferris tenant delete billing --force
 ```
 
-:::caution `tenant` no arranca nada
-Estos subcomandos escriben y leen el registro y, en `create`/`migrate`, tocan la
-base. No levantan un servidor por tenant ni cambian el proceso en marcha: la
-resolución por host ocurre en el servidor que sirve la instalación.
+:::caution `tenant` starts nothing
+These subcommands read and write the registry and, in `create`/`migrate`, touch
+the database. They do not spin up a server per tenant or change the running
+process: resolution by host happens in the server serving the installation.
 :::

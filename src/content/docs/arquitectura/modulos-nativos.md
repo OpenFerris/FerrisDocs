@@ -1,18 +1,18 @@
 ---
-title: Módulos nativos
-description: Cómo ferris-api define el contrato Module, cómo una vertical implementa sus rutas y cómo el servidor las compone sin que la API conozca la feature.
+title: Native modules
+description: How ferris-api defines the Module contract, how a vertical implements its routes, and how the server composes them without the API knowing the feature.
 ---
 
-`ferris-api` es la fachada REST genérica y el **contrato de módulos nativos**.
-No conoce `ferris-print`, `ferris-report` ni ninguna otra vertical. Cada feature
-implementa el trait `Module` en su propio crate y `ferris-server` la compone al
-arrancar.
+`ferris-api` is the generic REST facade and the **native module contract**. It
+does not know `ferris-print`, `ferris-report` or any other vertical. Each feature
+implements the `Module` trait in its own crate and `ferris-server` composes it at
+startup.
 
-Esto no es una separación cosmética: es la condición para que una feature sea
-opcional de verdad, para poder probarla aislada y para que un futuro repo de
-features no obligue a la API a depender de él.
+This is not a cosmetic separation: it is the condition for a feature to be truly
+optional, for it to be tested in isolation, and for a future features repository
+not to force the API to depend on it.
 
-## Dirección de dependencias
+## Dependency direction
 
 ```text
 ferris-core / schema / document / auth
@@ -24,11 +24,11 @@ ferris-core / schema / document / auth
         ferris-server      ← composition root: los conoce y los monta
 ```
 
-La flecha nunca se invierte. Un test de `ferris-api` lee su `Cargo.toml` y falla
-si vuelve a aparecer una dependencia directa a `ferris-print`,
-`ferris-report` o `ferris-realtime`.
+The arrow never reverses. A test in `ferris-api` reads its `Cargo.toml` and fails
+if a direct dependency on `ferris-print`, `ferris-report` or `ferris-realtime`
+reappears.
 
-## El contrato
+## The contract
 
 ```rust
 #[async_trait]
@@ -40,9 +40,9 @@ pub trait Module: Send + Sync {
     fn register_workspaces(&self) -> WorkspaceRegistration;
     fn register_methods(&self, methods: &MethodRegistry);
 
-    fn mount(&self) -> &'static str;                // "/api" por defecto
+    fn mount(&self) -> &'static str;                // "/api" by default
     fn routes(&self) -> Router<ModuleState>;
-    fn public_mount(&self) -> &'static str;         // "/" = sin rutas públicas
+    fn public_mount(&self) -> &'static str;         // "/" = no public routes
     fn public_routes(&self) -> Router<ModuleState>;
     fn openapi(&self) -> OpenApiFragment;
 
@@ -51,125 +51,129 @@ pub trait Module: Send + Sync {
 }
 ```
 
-- **`ModuleState`** contiene `Arc<ApiState>` y `AuthState`. Un handler sigue
-  extrayendo `State<Arc<ApiState>>` o `AuthenticatedUser`; el estado del módulo
-  los resuelve con `FromRef`. No ve Leptos, el plugin store ni el servicio de
-  ficheros.
-- **`mount()` + rutas relativas.** `PrintModule` declara `mount() = "/api"` y
-  rutas `/print/...`; el host las anida y la URL pública sigue siendo
+- **`ModuleState`** contains `Arc<ApiState>` and `AuthState`. A handler still
+  extracts `State<Arc<ApiState>>` or `AuthenticatedUser`; the module state
+  resolves them with `FromRef`. It does not see any UI state, the plugin store or
+  the file service.
+- **`mount()` + relative routes.** `PrintModule` declares `mount() = "/api"` and
+  routes `/print/...`; the host nests them and the public URL remains
   `/api/print/...`.
-- **`openapi()`** devuelve las rutas completas (`/api/print/...`) que el host
-  fusiona en `/api/openapi.json`. El router y la documentación salen del mismo
-  registro.
-- **`ModuleRegistry`** ordena los módulos (`Core` antes que `Vertical`) para que
-  el montaje y el documento sean deterministas, y arranca/para el ciclo de vida
-  en orden inverso.
-- **Las rutas públicas** (`public_mount` distinto de `/`) se montan **antes** de
-  las capas de auth. Es el hueco de una descarga firmada: el handler valida su
-  propia firma y no debe pasar por `require_auth`. El prefijo `/` está reservado
-  para que un módulo no pueda registrar un catch-all delante del servidor.
+- **`openapi()`** returns the full paths (`/api/print/...`) that the host merges
+  into `/api/openapi.json`. The router and the documentation come from the same
+  registry.
+- **`ModuleRegistry`** orders the modules (`Core` before `Vertical`) so that
+  mounting and the document are deterministic, and starts/stops the lifecycle in
+  reverse order.
+- **Public routes** (`public_mount` different from `/`) are mounted **before**
+  the auth layers. This is the slot for a signed download: the handler validates
+  its own signature and must not go through `require_auth`. The `/` prefix is
+  reserved so that a module cannot register a catch-all ahead of the server.
 
-## Seguridad: la pone el host, no el módulo
+## Security: the host provides it, not the module
 
-Un módulo **no monta** su propia autenticación ni su CSRF. El servidor anida su
-router dentro de las mismas capas que la API genérica:
+A module **does not mount** its own authentication or CSRF. The server nests its
+router inside the same layers as the generic API:
 
-- `require_auth_or_device` y `bind_client_identity` envuelven el router de API
-  completo en `ferris-server`;
-- `require_csrf` se aplica dentro de `api_router_with_modules`, antes de resolver
-  el estado.
+- `require_auth_or_device` and `bind_client_identity` wrap the entire API router
+  in `ferris-server`;
+- `require_csrf` is applied inside `api_router_with_modules`, before resolving
+  the state.
 
-La consecuencia práctica: una ruta de módulo sin autenticación responde `401`
-igual que `/api/resource/...`; una mutación con cookie exige el token CSRF. Si un
-módulo pudiera montar su propio router en la raíz, podría saltarse la política,
-así que el contrato no lo permite.
+The practical consequence: a module route without authentication responds `401`
+just like `/api/resource/...`; a mutation with a cookie requires the CSRF token.
+If a module could mount its own router at the root, it could bypass the policy,
+so the contract does not allow it.
 
-## Ciclo de vida
+## Lifecycle
 
-`ServiceContext` lleva lo que un módulo necesita para arrancar: `Db`, `AuthState`,
-`Arc<Config>`, `FeatureFlags` y los roles activos (`api`, `web`, `realtime`,
-`worker`, `scheduler`). No lleva Leptos, el plugin store ni tipos del
-servidor.
+`ServiceContext` carries what a module needs to start: `Db`, `AuthState`,
+`Arc<Config>`, `FeatureFlags` and the active roles (`api`, `web`, `realtime`,
+`worker`, `scheduler`). It does not carry UI state, the plugin store or server
+types.
 
-El orden es:
+The order is:
 
-1. `ferris-server` construye el registro antes del bootstrap de authz, para que
-   los DocTypes que declaran las verticales entren en la misma instalación de
-   políticas.
-2. `ModuleRegistry::boot` arranca cada módulo en orden. Un fallo es fatal: el
-   proceso no sirve un rol que no pudo preparar.
-3. `build_router` monta las rutas, los métodos y el OpenAPI.
-4. Al parar el listener, `ModuleRegistry::shutdown` recorre los módulos en orden
-   inverso.
+1. `ferris-server` builds the registry before the authz bootstrap, so that the
+   DocTypes declared by verticals enter the same policy installation.
+2. `ModuleRegistry::boot` starts each module in order. A failure is fatal: the
+   process does not serve a role it could not prepare.
+3. `build_router` mounts the routes, the methods and the OpenAPI.
+4. When the listener stops, `ModuleRegistry::shutdown` walks the modules in
+   reverse order.
 
-`FilesModule` es el ejemplo completo: `boot` construye el store y el servicio de
-descargas firmadas; si el store no se puede abrir, deja las rutas ausentes (404)
-en vez de tumbar el proceso. Sus rutas de API y su ruta pública usan el mismo
-servicio, y `register_methods` instala el base `files.list` que una app puede
-sobrescribir.
+`FilesModule` is the complete example: `boot` builds the store and the signed
+download service; if the store cannot be opened, it leaves the routes absent
+(404) instead of taking the process down. Its API routes and its public route
+use the same service, and `register_methods` installs the `files.list` base that
+an app can override.
 
-## Puertos y handles
+## Ports and handles
 
-Un módulo no debe depender de `ferris-jobs` ni de `ferris-email` para encolar un
-trabajo o enviar un correo: eso invertiría la dirección del grafo. El contrato
-vive en `ferris_core::ports` y el host lo instala una vez:
+A module must not depend on `ferris-jobs` or `ferris-email` to enqueue a job or
+send an email: that would reverse the direction of the graph. The contract lives
+in `ferris_core::ports` and the host installs it once:
 
-- `QueuePort` recibe un `JobRequest` (`job_type`, `payload`, `queue` opcional).
-  `ferris_jobs::ports::JobQueuePort` lo adapta a la cola real; el adaptador
-  persiste/encola y no expone Redis ni SQL al módulo.
-- `MailerPort` recibe un `EmailMessage` neutro. El host lo implementa con el
-  `email` hub (`EmailHubMailer`), que encola en la misma cola que el worker de
-  email; un módulo nunca ve credenciales SMTP.
-- `ServiceHandles` es la bolsa tipada que viaja en `ServiceContext.handles`. Cada
-  slot es `OnceLock`: la primera instalación gana, así que un segundo boot o un
-  hot reload no sustituye el servicio vivo. `queue()`/`mailer()` devuelven
+- `QueuePort` receives a `JobRequest` (`job_type`, `payload`, optional `queue`).
+  `ferris_jobs::ports::JobQueuePort` adapts it to the real queue; the adapter
+  persists/enqueues and exposes neither Redis nor SQL to the module.
+- `MailerPort` receives a neutral `EmailMessage`. The host implements it with the
+  `email` hub (`EmailHubMailer`), which enqueues in the same queue as the email
+  worker; a module never sees SMTP credentials.
+- `ServiceHandles` is the typed bag that travels in `ServiceContext.handles`.
+  Each slot is a `OnceLock`: the first installation wins, so a second boot or a
+  hot reload does not replace the live service. `queue()`/`mailer()` return
   `Option<Arc<dyn …>>`.
 
-El composition root construye la cola por defecto y el mailer **antes** de
-`modules.boot`, para que un módulo pueda usarlos en su arranque. Los puertos son
-la pieza que faltaba para mover el runtime de email/integrations fuera del
-servidor; el traslado en sí sigue pendiente.
+The composition root builds the default queue and the mailer **before**
+`modules.boot`, so that a module can use them during startup. The ports let
+`email` and `integrations` consume the infrastructure without seeing
+credentials; the host keeps the runtime and passes it already built.
 
-## El puerto de notificaciones
+## The notification port
 
-`ferris-api` no llama a `ferris-realtime` para publicar cambios de documento:
-publica por `ferris_api::notify::Notifier`.
+`ferris-api` does not call `ferris-realtime` to publish document changes: it
+publishes through `ferris_api::notify::Notifier`.
 
-- el sink por defecto es un no-op;
-- `ferris-server` instala un adaptador que reenvía a `ferris_realtime` cuando la
-  feature `realtime` está compilada y el rol está activo;
-- una escritura confirmada no falla porque un socket no esté disponible: el
-  adaptador registra el error y sigue.
+- the default sink is a no-op;
+- `ferris-server` installs an adapter that forwards to `ferris_realtime` when the
+  `realtime` feature is compiled and the role is active;
+- a confirmed write does not fail because a socket is unavailable: the adapter
+  logs the error and moves on.
 
-## Estado de la migración
+## Migration status
 
-| Vertical | Declaraciones | Rutas | Ciclo de vida |
+| Vertical | Declarations | Routes | Lifecycle |
 |---|---|---|---|
-| `files` | sí | API + pública firmada | sí (store + descargas) |
-| `print` | sí | API | no-op |
+| `files` | yes | API + signed public + `/private/files` | yes (store + downloads) |
+| `print` | yes | API + base methods | no-op |
 | `report` | no-op | API | no-op |
-| `email` | sí | — | el runtime (hub/worker) sigue en el servidor |
-| `integrations` | sí | — | el runtime (hooks/webhooks) sigue en el servidor |
-| `realtime`, `jobs`, `scheduler` | — | — | arranque en el servidor |
+| `email` | yes | `/api/email/*` | the hub/worker lives in the server, which passes it its ports |
+| `integrations` | yes | — (hooks and DocTypes only) | the runtime (hooks/webhooks) lives in the server |
+| `website` | yes | public CMS | no-op |
+| `realtime` | — | socket.io layer over the listener | startup in the server |
+| `jobs`, `scheduler` | — | — | startup in the server |
+| `script` | — | hooks and `/api/method/script.*` | no-op |
 
-`email` e `integrations` comparten la cola de trabajos y el mailer con el host.
-Los puertos `QueuePort`/`MailerPort` y `ServiceHandles` ya existen y están
-instalados; falta mover su runtime para consumirlos y retirar el wiring directo
-del servidor. `realtime` necesita devolver una capa de socket al router, y
-`jobs`/`scheduler` exponen handles que la observabilidad lee: son servicios, no
-módulos HTTP, y el ciclo de vida ya tiene el hueco para cuando se les dé un
-contrato de handles específico.
+**All** verticals implement `Module` and are registered in
+`ferris-server/src/router/modules.rs`; those that do not contribute a table of
+their own (`jobs`, `scheduler`, `script`, `website` outside the catch-all and
+`integrations`, whose routes are hooks) still use the trait to declare their
+presence and their lifecycle. `email` mounts its routes; `integrations` shares
+the queue and the mailer through `QueuePort`/`MailerPort` without seeing SMTP
+credentials. The host remains the owner of startup: `boot` and `shutdown` exist
+in the contract, and a module that starts nothing leaves them as `no-op`.
 
-Los permisos de documento no se duplican en el módulo: siguen en la metadata del
-DocType y en el `Authorizer` central. Un módulo declara rutas; no una segunda
-política de permisos. Las extensiones de UI todavía se registran por el catálogo
-global; es el siguiente bloque declarativo que puede entrar en el trait.
+Document permissions are not duplicated in the module: they stay in the DocType
+metadata and in the central `Authorizer`. A module declares routes; not a second
+permission policy. UI extensions are still registered through the global
+catalogue; that is the next declarative block that can enter the trait.
 
-## Añadir una feature
+## Adding a feature
 
-1. Implementa la lógica en el crate de la vertical. El motor no depende de HTTP.
-2. Expón un módulo detrás de una feature `http` (así una persona que solo quiere
-   el motor no arrastra `ferris-api` ni axum):
+1. Implement the logic in the vertical's crate. The engine does not depend on
+   HTTP.
+2. Expose a module behind an `http` feature (so that someone who only wants the
+   engine does not drag in `ferris-api` or axum):
 
    ```toml
    [features]
@@ -177,10 +181,10 @@ global; es el siguiente bloque declarativo que puede entrar en el trait.
    http = ["dep:ferris-api", "dep:axum", ...]
    ```
 
-3. Implementa `Module` con `name`, `register_doctypes`, `register_workspaces`,
-   `mount`, `routes`, `openapi` y, si arranca algo, `boot`/`shutdown`.
-4. Añade una línea en `ferris-server/src/router/modules.rs`, bajo el `cfg` de la
-   feature y el switch `[features]`:
+3. Implement `Module` with `name`, `register_doctypes`, `register_workspaces`,
+   `mount`, `routes`, `openapi` and, if it starts anything, `boot`/`shutdown`.
+4. Add a line in `ferris-server/src/router/modules.rs`, under the feature `cfg`
+   and the `[features]` switch:
 
    ```rust
    #[cfg(feature = "print")]
@@ -189,22 +193,35 @@ global; es el siguiente bloque declarativo que puede entrar en el trait.
    }
    ```
 
-5. Prueba el handler en la vertical y el montaje real en `ferris-server`. El test
-   de composición comprueba que la ruta responde, que sin autenticación da `401`
-   y que su path aparece en `/api/openapi.json`.
+5. Test the handler in the vertical and the real mounting in `ferris-server`.
+   The composition test checks that the route responds, that it returns `401`
+   without authentication and that its path appears in `/api/openapi.json`.
 
-Hoy el contrato lo implementan `ferris-print` y `ferris-report`; el resto de
-verticales conserva su propio montaje. `jobs` y `scheduler` no encajan en
-`routes()`: necesitan un ciclo de vida (`boot`/`shutdown`) que el trait no
-expone, así que no se fuerzan a un router.
+Today **all** verticals implement the contract: `files`, `print`, `report`,
+`email`, `integrations`, `website`, `realtime`, `jobs`, `scheduler` and `script`,
+plus `backups` and the framework base methods. `jobs` and `scheduler` do not mount
+HTTP routes, but they do use `boot`/`shutdown` to start and stop their workers;
+the trait exposes both from the original contract.
 
-## Qué sigue siendo framework
+## Minimal native surfaces
 
-No todo debe ser un módulo. La API genérica de documentos, metadatos, permisos,
-sesión/MFA/OAuth, Desk, notificaciones, JSON-RPC, GraphQL y Batch son el núcleo y
-siguen en `ferris-api`. Un módulo aporta **superficie de una vertical**, no una
-segunda implementación de esas políticas.
+A native module contributes the **minimal surface** of its vertical (ADR 0014):
+portal and Web Forms with raw `html`/`javascript`/`css` (no `Web Form Field` and
+no preview; the editor is the generic form); Print as engine + formats, preview
+and render + simple viewer (no builder and no `Letterhead`); Email as the
+`/api/email/*` API over the DocTypes (no inbox or composer). A WASM app extends
+or overrides **published methods** (`descriptor.method.overrides` +
+`data::call`); it does not duplicate the native surface, and without `overrides`
+it fails to load.
 
-La frontera es la misma que en WASM: el host define el marco y las reglas; la
-app o el módulo aportan su declaración. La diferencia es que un módulo nativo
-comparte proceso y base de datos, y una app WASM corre en el sandbox.
+## What remains framework
+
+Not everything should be a module. The generic document API, metadata,
+permissions, session/MFA/OAuth, Desk, notifications, JSON-RPC, GraphQL and Batch
+are the core and stay in `ferris-api`. A module contributes the **surface of one
+vertical**, not a second implementation of those policies.
+
+The boundary is the same as in WASM: the host defines the frame and the rules;
+the app or the module contributes its declaration. The difference is that a
+native module shares the process and the database, and a WASM app runs in the
+sandbox.

@@ -87,8 +87,20 @@ FerrisDocs/
 │   ├── pages/                # llms.txt, llms-full.txt and <slug>.md
 │   ├── styles/               # custom.css entry + tokens/base/shell/content/landing/footer
 │   └── assets/logo.svg
+├── skills/
+│   └── ferris-apps/          # SKILL.md + references/ for agents building apps
 └── public/favicon.svg
 ```
+
+### `skills/` — the operating skill
+
+`skills/ferris-apps/` is the skill an agent loads to build a Ferris app:
+`SKILL.md` (workflow, decisions, standards) plus `references/` (fieldtypes,
+naming, data/routes/lifecycle, copyable templates). It is plain Markdown, not a
+Starlight collection, so it does not enter the site build. It is part of the
+repository's content contract: it points at the current pages and at the source
+of truth, and it changes in the same commit as any public app surface it
+describes.
 
 ### Facts the shell derives, never hardcodes
 
@@ -96,8 +108,8 @@ FerrisDocs/
 
 - `__FERRIS_VERSION__` — the workspace version (also in both `Cargo.toml`, both
   `ferris.wit` copies and `CHANGELOG.md`).
-- `__FERRIS_CRATES__` — **21** (9 Core + 12 Framework).
-- `__FERRIS_TOOLCHAIN__` — Rust **1.98.1**.
+- `__FERRIS_CRATES__` — **26** (9 Core + 17 Framework).
+- `__FERRIS_TOOLCHAIN__` — Rust **1.100.0**.
 
 The release process bumps `project.json` together with the two Rust workspaces.
 Never write the number into a page or a component.
@@ -131,7 +143,7 @@ page; every internal link would 404.
   Every endpoint, config key, feature, WIT signature and CLI flag must be
   checked against the source. A limitation is written as a limitation (and,
   where the code is fail-closed, the error the user will see).
-- **Two workspaces**: Core is 9 crates, Framework is 12; `FerrisDocs` is the
+- **Two workspaces**: Core is 9 crates, Framework is 16; `FerrisDocs` is the
   third repository and is not a Rust workspace. Framework references Core by
   `../../FerrisCore/…`; the checkouts must be siblings.
 - **Frontmatter**: every page declares at least `title` and `description`.
@@ -148,6 +160,12 @@ page; every internal link would 404.
   `/<slug>.md` are generated from the collection; a new page is included
   automatically. Keep the Markdown self-contained, because that is what an agent
   reads.
+- **The app skill is part of the content contract.** `skills/ferris-apps/` is
+  not a blog post: every public app surface that changes (DocType JSON,
+  fieldtypes, naming, permissions, data API, WIT descriptor, CLI, UI extension)
+  must be reflected there in the same change. Examples must run against the
+  current version: no stale key, flag, route or fieldtype. If the skill and the
+  code disagree, the code wins and the skill is corrected immediately.
 
 ### Versioned docs
 
@@ -166,6 +184,7 @@ page; every internal link would 404.
 | Install | `npm ci` | always (or when `package-lock.json` changes) |
 | Types + content | `npm run check` | always |
 | Build | `npm run build` | always |
+| Skill accuracy | reread `skills/ferris-apps/SKILL.md` + `references/` against the changed page/source | when a public app surface changes |
 | Links | every sidebar `slug` has a file; every internal `](/…)` resolves through the base prefix | when adding, moving or renaming a page |
 | Diff review | `git diff` | always |
 
@@ -195,10 +214,15 @@ Same branch layout as FerrisCore and FerrisFramework:
   and the `Docs` CI workflow are required. The required check is `Check docs`.
 - Commit subjects: `feat(scope): …`, `fix(scope): …`, `docs(…): …`,
   `refactor(…): …`, `wip: …`.
-- **GitHub Pages deploys from `master`** (and `workflow_dispatch`) through
-  `.github/workflows/pages.yml`: `configure-pages` → `upload-pages-artifact`
-  (`dist`) → `deploy-pages`. A merge into `master` publishes the site; `develop`
-  only runs the build check in `ci.yml`.
+- **GitHub Pages deploys** through `.github/workflows/deploy-pages.yml`:
+  `configure-pages` → `upload-pages-artifact` (`dist`) → `deploy-pages`.
+  - A push to `master` publishes the site automatically.
+  - `workflow_dispatch` publishes the branch, tag or SHA entered in `ref`
+    (default `develop`). It is an operator decision for a preview or an
+    out-of-band production publish: while it lives, that build replaces what the
+    site serves until the next `master` push. Do not dispatch a ref that has not
+    passed `npm run check` and `npm run build`.
+  - `develop` itself only runs the build check in `ci.yml`.
 - Pages is configured with `build_type=workflow` in the repository settings; if
   it is ever switched back to "branch", the workflow stops being the source of
   truth.
@@ -243,6 +267,7 @@ result, and anything left unverified or knowingly skipped.
 | `AGENTS.md` | This contract. |
 | `README.md` | Public entry point for the docs repository. |
 | `project.json` | Version, crate count, toolchain and repository names. |
+| `skills/ferris-apps/` | Agent skill for building Ferris apps: DocTypes, fields, naming, data API, routes, lifecycle and UI. |
 | `astro.config.mjs` | Site/base, explicit sidebar, version injection and plugins. |
 | `../FerrisCore/AGENTS.md` | Contract for the base workspace. |
 | `../FerrisFramework/AGENTS.md` | Contract for the product workspace. |
@@ -255,8 +280,10 @@ result, and anything left unverified or knowingly skipped.
 - [ ] Page in the explicit sidebar, in the correct block.
 - [ ] Internal links absolute and with a trailing slash; no `docs-site/` path.
 - [ ] Examples copyable, with real keys and flags verified against the source.
-- [ ] Facts current: version `0.3.0`, Rust `1.98.1`, 21 crates (9 + 12), WIT
-      `ferris:framework@0.3.0` — and none of them hardcoded in a page.
+- [ ] If a public app surface changed, `skills/ferris-apps/` is updated in the
+      same change and its examples still run against this version.
+- [ ] Facts current: version `0.4.5`, Rust `1.100.0`, 26 crates (9 + 17), WIT
+      `ferris:framework@0.4.5` — and none of them hardcoded in a page.
 - [ ] `npm run check` and `npm run build` pass.
 - [ ] No `node_modules/`, `dist/` or `.astro/` staged.
 - [ ] `git diff` reread.

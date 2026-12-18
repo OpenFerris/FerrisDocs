@@ -1,34 +1,34 @@
 ---
 title: Python
-description: componentize-py desde el WIT hasta app.wasm, con bindings, un describe y un handler de ejemplo y la limitación de imports en tiempo de ejecución.
+description: componentize-py from the WIT to app.wasm, with bindings, an example describe and handler and the runtime import limitation.
 ---
 
-Python es la vía más rápida si el equipo ya escribe Python y la lógica no depende
-del rendimiento. El componente lleva dentro un intérprete de CPython, así que
-pesa más que uno de Rust; a cambio, no hay que aprender un lenguaje nuevo.
+Python is the fastest path if the team already writes Python and the logic does
+not depend on performance. The component carries a CPython interpreter inside, so
+it weighs more than a Rust one; in exchange, there is no new language to learn.
 
-## Requisitos
+## Requirements
 
-- Python 3.10 o superior, con `pip`;
+- Python 3.10 or higher, with `pip`;
 - `componentize-py`;
-- `wasm-tools` para validar (recomendado).
+- `wasm-tools` to validate (recommended).
 
 ```bash
 pip install componentize-py
 ```
 
-## Estructura
+## Structure
 
 ```text
 mi-app/
   wit/
     ferris.wit
-  mi_app.py          # tu implementación
-  app.wasm           # salida
+  mi_app.py          # your implementation
+  app.wasm           # output
 ```
 
-`-d wit` apunta al directorio que contiene `ferris.wit`; el world se selecciona
-con `-w ferris-app`.
+`-d wit` points to the directory containing `ferris.wit`; the world is selected
+with `-w ferris-app`.
 
 ## Bindings
 
@@ -36,15 +36,14 @@ con `-w ferris-app`.
 componentize-py -d wit -w ferris-app bindings mi_app_bindings
 ```
 
-Genera un paquete `wit` con los tipos del contrato y las clases de exportación
-dentro de `mi_app_bindings/`. Sirve para dos cosas: que el editor te autocomplete
-y que puedas leer los nombres exactos de los tipos.
+It generates a `wit` package with the contract's types and the export classes
+inside `mi_app_bindings/`. It serves two purposes: your editor autocompletes and
+you can read the exact type names.
 
-En el momento de `componentize`, `componentize-py` proporciona ese módulo `wit`
-al código; por eso el módulo de la app puede hacer `import wit` sin copiar nada a
-mano.
+At `componentize` time, `componentize-py` provides that `wit` module to the code;
+that is why the app module can `import wit` without copying anything by hand.
 
-## Un `describe()` y un handler
+## A `describe()` and a handler
 
 ```python
 import json
@@ -54,54 +53,63 @@ from componentize_py_types import Ok, Err
 
 @wit.guest
 class App(wit.WorldExports):
-    def describe(self):
-        # Construye el Descriptor generado. Los campos son los del WIT:
-        # capabilities, routes, auth-mode, doctypes, themes, folders,
-        # workspaces, methods y las secciones opcionales.
-        return Ok(self.descriptor())
+    async def describe(self):
+        # The descriptor is the specific capabilities, a flat list
+        # of declarations and the app's version.
+        return Ok(wit.Descriptor(
+            capabilities=[],
+            declarations=[],
+            version="0.1.0",
+        ))
 
-    def doctype_event(self, event, doctype, name, data):
+    async def doctype_event(self, event, doctype, name, data):
         if event == "validate" and doctype == "Nota":
             doc = json.loads(data)
             if not doc.get("titulo", "").strip():
                 return Err(
-                    wit.Error_ValidationFailed("el título es obligatorio")
+                    wit.Error_ValidationFailed("the title is required")
                 )
         return Ok(None)
 
-    def handle_request(self, route_id, req):
-        if route_id != "api":
+    async def handle_request(self, route_id, req):
+        if route_id != "app":
             return Err(wit.Error_NotFound(route_id))
+        # `req.body` arrives as a stream: read it before answering.
+        # `Response.body` is also a `stream<u8>`; the concrete helper is
+        # fixed by the bindings package, not by this example.
         return Ok(wit.Response(
             status=200,
             headers=[("content-type", "application/json")],
-            body=b'{"ok": true}',
+            body=wit.stream(b'{"ok": true}'),
         ))
 ```
 
-Los nombres de los constructores (`Error_ValidationFailed`, `Error_NotFound`) y
-de los records salen del módulo generado. Si tu versión de `componentize-py` los
-escribe distinto, el paquete de `bindings` es la referencia, no este ejemplo.
+The constructor names (`Error_ValidationFailed`, `Error_NotFound`) and the record
+names come from the generated module. If your `componentize-py` version writes
+them differently, the `bindings` package is the reference, not this example. The
+same holds for `wit.stream`: it illustrates the `stream<u8>` constructor your
+binding exposes.
 
-Un `result` se devuelve como `Ok(valor)` o `Err(variante)`. En `doctype_event` y
-en los exports que devuelven `result<_, error>`, el éxito es `Ok(None)`.
+A `result` is returned as `Ok(value)` or `Err(variant)`. In `doctype_event` and in
+the exports that return `result<_, error>`, success is `Ok(None)`.
 
-## El descriptor
+Since the `0.5.0` contract, the nine exports **and** the 62 imported functions are
+`async func`: declare the methods as `async def` and await every host call with
+`await`. The `request`/`response` bodies are `stream<u8>`; outbound HTTP stays as
+`list<u8>`.
 
-`describe()` devuelve el record `descriptor`. Las listas obligatorias
-(`capabilities`, `routes`, `doctypes`, `themes`, `folders`, `workspaces`,
-`methods`) deben ir siempre, aunque estén vacías; `auth-mode` también. Las
-secciones opcionales se omiten o se pasan como `None`.
+## The descriptor
 
-Un descriptor mínimo con un DocType y una ruta declara:
+`describe()` returns the `descriptor` record with three fields: `capabilities`
+(only the specific ones you need), `declarations` and `version`.
 
-- `capabilities`: solo las específicas que necesites;
-- `routes`: `id`, `method`, `path`, `kind`, `auth`, `body-limit`;
-- `doctypes`: nombre, flags, `view`, `fields`, `indexes`;
-- `plugin-version`.
+A minimal descriptor declares runtime surfaces such as `locale`, `asset` or
+`subscription`. Routes (`Route`) and methods (`Method`), like folders,
+workspaces, form views, widgets and dashboards, are **fixtures** in
+`fixtures/*.json` of their framework DocTypes. Each `declaration` variant is
+optional: if you do not use it, it does not appear.
 
-La forma completa, con todos los campos, está en
-[descriptor](/apps/descriptor/).
+The full shape, with every field, is in [descriptor](/apps/descriptor/).
 
 ## Build
 
@@ -109,63 +117,71 @@ La forma completa, con todos los campos, está en
 componentize-py -d wit -w ferris-app componentize --stub-wasi mi_app -o app.wasm
 ```
 
-| Banda | Qué hace |
+| Flag | What it does |
 |---|---|
-| `-d wit` | directorio del WIT |
-| `-w ferris-app` | world a implementar |
-| `--stub-wasi` | sustituye imports WASI no usados por stubs; evita el adaptador |
-| `mi_app` | módulo de la app (el fichero `mi_app.py`) |
-| `-o app.wasm` | componente de salida |
+| `-d wit` | WIT directory |
+| `-w ferris-app` | world to implement |
+| `--stub-wasi` | replaces unused WASI imports with stubs; avoids the adapter |
+| `mi_app` | app module (the `mi_app.py` file) |
+| `-o app.wasm` | output component |
 
-Sin `--stub-wasi`, el componente puede exigir un adaptador de WASI preview 2 en
-el host; con él, el componente se basta para las importaciones que el host no
-usa.
+Without `--stub-wasi`, the component may require a WASI preview 2 adapter on the
+host; with it, the component is self-sufficient for the imports the host does not
+use.
 
-## Validación
+## Validation
 
 ```bash
 wasm-tools validate app.wasm
 wasm-tools component wit app.wasm | head -20
 ```
 
-Deben aparecer los imports `ferris:framework/*@0.3.0` y los nueve exports.
+The `ferris:framework/*@0.5.0` imports and the nine exports must appear, declared
+`async func`.
 
-## Limitaciones
+The contract requires an asynchronous lift in the nine exports and in the 62
+imported functions. If your `componentize-py` version still emits synchronous
+signatures, the component does not link with the host: check it with
+`wasm-tools component wit` before publishing. See
+[asynchrony and threads](/apps/async-y-hilos/).
 
-- **Importaciones en tiempo de ejecución.** Los módulos deben resolverse en el
-  **nivel superior** del fichero. Una importación dentro de una función puede no
-  encontrarse:
+## Limitations
+
+- **Runtime imports.** Modules must resolve at the **top level** of the file. An
+  import inside a function may not be found:
 
   ```python
-  # Puede fallar
+  # May fail
   import paquete
   def f():
       return paquete.sub.foo()
 
-  # Mejor
+  # Better
   from paquete import sub
   def f():
       return sub.foo()
   ```
 
-- **Rendimiento.** El intérprete arranca con el componente. Para cargas altas,
-  mide antes de optimizar; si el cuello es el intérprete, considera Rust o Go.
-- **Tamaño.** El componente incluye CPython. No es un problema para el host, pero
-  sí para distribuir por red.
-- **Concurrencia.** No asumas hilos del sistema: diseña para llamadas cortas y
-  encola el trabajo largo con `platform::enqueue-job`.
+- **Performance.** The interpreter starts with the component. For heavy loads,
+  measure before optimising; if the interpreter is the bottleneck, consider Rust
+  or Go.
+- **Size.** The component includes CPython. It is not a problem for the host, but
+  it is for network distribution.
+- **Concurrency.** Do not assume system threads: they are off by default and not
+  publishable with the current toolchain. Design for short calls and enqueue long
+  work with `jobs::enqueue`.
 
-## Errores comunes
+## Common errors
 
-| Síntoma | Causa |
+| Symptom | Cause |
 |---|---|
-| `ModuleNotFoundError` al instanciar | import perezoso dentro de una función |
-| el componente no valida | se generó un módulo core, no un componente |
-| falta un export | la clase no implementa un método del world |
-| `Err` inesperado en cada llamada | el descriptor devuelve una sección obligatoria vacía o mal tipada |
-| el host responde 404 | el `.wasm` no está en `plugins/` o el nombre no coincide |
+| `ModuleNotFoundError` on instantiation | lazy import inside a function |
+| the component does not validate | a core module was generated, not a component |
+| a missing export | the class does not implement a world method |
+| unexpected `Err` on every call | a descriptor `declaration` is mistyped |
+| the host answers 404 | the `.wasm` is not in `plugins/` or the name does not match |
 
-## Siguiente paso
+## Next step
 
-- [Construir](/apps/building/) — la matriz completa de comandos.
-- [Depuración](/apps/depuracion/) — logs y checklist.
+- [Building](/apps/building/) — the full command matrix.
+- [Debugging](/apps/depuracion/) — logs and checklist.

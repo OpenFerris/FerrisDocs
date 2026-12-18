@@ -1,28 +1,28 @@
 ---
-title: Receta — temas y UI
-description: Crear un tema completo (tokens en ambos modos, servidor y cliente), retocar componentes con CSS de plugin y verificar accesibilidad y contraste.
+title: Recipe — themes and UI
+description: Create a complete theme, touch up components with app CSS and check contrast and accessibility in the Solid Desk.
 ---
 
-Un tema en Ferris no es una hoja de estilos: es un conjunto de **tokens**. Si el
-tema declara los mismos nombres que el sistema, la aplicación entera se repinta
-—componentes, chrome, carpetas, estado— sin tocar un solo `.rs`.
+A theme in Ferris is not a stylesheet: it is a set of **tokens**. If the theme
+declares the same names as the system, the whole application repaints
+—components, chrome, folders, state— without touching a single `.tsx`.
 
-## 1. Decide el alcance
+## 1. Decide the scope
 
-| Quieres | Haz esto |
+| You want | Do this |
 |---|---|
-| Otra paleta para toda la instalación | tema registrado en el servidor |
-| Retocar un componente concreto | CSS de plugin sobre `.ferris-*` |
-| Cambiar el aspecto de un dashboard | `DashboardStyle` / `StyleSpec` (no un tema) |
-| Un color nuevo de verdad | token nuevo en los cuatro sitios |
+| Another palette for the whole installation | theme registered on the server |
+| Touch up a specific component | app CSS over `.ferris-*` |
+| Change the look of a dashboard | `DashboardStyle` / `StyleSpec` (not a theme) |
+| A genuinely new colour | new token in `tokens.css` and in `app.css` |
 
-Los tres primeros no se pisan: un tema mueve tokens, un plugin gana por capa y un
-estilo de tablero es dato guardado.
+The first three do not clash: a theme moves tokens, an app's CSS wins by layer
+and a board style is stored data.
 
-## 2. Declarar el tema
+## 2. Declare the theme
 
-Un tema es un id, una etiqueta, un flag `dark` y la lista de variables. Se registra
-una vez, en el arranque del servidor (o al cargar la app):
+A theme is an id, a label, a `dark` flag and the list of variables. It is
+registered once, at server boot:
 
 ```rust
 use ferris_core::themes::{register_theme, ThemeSpec};
@@ -50,63 +50,63 @@ for aviso in registro.warnings {
 }
 ```
 
-`register_theme` devuelve un `Registration` con los ids aceptados y los avisos: un
-id vacío se descarta con un mensaje, no en silencio. Reemplaza un id existente en
-lugar de duplicarlo.
+`register_theme` returns a `Registration` with the accepted ids and the warnings:
+an empty id is discarded with a message, not silently. A repeated id replaces the
+previous one.
 
-Alternativa sin tocar Rust: declarar `"themes": [...]` en el `describe()` de una
-app. El framework los registra al cargar el plugin.
+Alternative without touching Rust: declare `"themes": [...]` in an app's
+`describe()`. The framework registers them when the plugin loads.
 
-`GET /api/themes` compone los incorporados (`light`, `dark`) con los registrados.
-El Desk los lista en el `ThemeDialog`; el elegido se guarda en
-`localStorage["ferris.theme"]`.
+`GET /api/themes` composes the built-in ones (`light`, `dark`) with the
+registered ones, and the Desk's `ThemeDialog` lists them. The chosen one is
+stored in `localStorage["ferris.theme"]` as a cache; the durable preference lives
+on `User` and is served by `/api/auth/preferences`.
 
-## 3. Cubre los dos modos
+## 3. Cover both modes
 
-Un tema `dark: true` debe declarar **todos** los tokens que declara `:root`, no
-solo los que parece que cambian. Motivos:
+A `dark: true` theme must declare **all** the tokens the system declares, not
+only the ones that seem to change. Reasons:
 
-- el selector pinta una miniatura con la paleta del propio tema, y una variable
-  ausente cae al fallback del sistema en vez del color que querías;
-- `apply_theme` escribe solo las variables que recibe; el resto se queda con el
-  valor del CSS;
-- si el tema es uno de los incorporados, el test de paridad exige además que el
-  conjunto coincida exactamente con `:root`.
+- the selector paints a thumbnail with the theme's own palette, and a missing
+  variable falls back instead of the colour you wanted;
+- `applyTheme` writes only the variables it receives; the rest keep the CSS
+  value;
+- a native control (scrollbar, date picker) follows `color-scheme`, which the
+  `dark` flag decides.
 
-La lista mínima es la del sistema: base (`--background`, `--foreground`, `--card`,
-`--popover`, `--primary`, `--secondary`, `--muted`, `--accent`, `--border`,
-`--input`, `--ring`), estado (`--destructive`, `--success`, `--warning`, `--info`
-con sus `-foreground`), superficie (`--surface`, `--overlay`) y chrome
-(`--sidebar*`, `--topbar*`).
+The minimum list is the system's: base (`--background`, `--foreground`,
+`--card`, `--popover`, `--primary`, `--secondary`, `--muted`, `--accent`,
+`--border`, `--input`, `--ring`), state (`--destructive`, `--success`,
+`--warning`, `--info` with their `-foreground`), surface (`--surface`,
+`--overlay`) and chrome (`--sidebar*`, `--topbar*`).
 
 :::tip
-Compara tu tema contra `:root` con un diff de nombres, no a ojo. Un token olvidado
-no da error: da un color raro en un solo rincón de la interfaz.
+Compare your theme against `:root` with a name diff, not by eye. A forgotten
+token gives no error: it gives an odd colour in a single corner of the interface.
 :::
 
-## 4. Reflejarlo en el cliente
+## 4. Reflect it in the client
 
-Los incorporados viven en un único sitio de Rust
-(`ferris_schema::contract::theme::builtin_themes`), y `ferris-web::theme` los usa
-como **fallback** cuando `/api/themes` no responde (invitado, SSR, mantenimiento).
-Si añades o cambias un token del sistema, actualiza:
+The built-in ones are painted by `ferris-desk-web/src/styles/tokens.css` (blocks
+`:root` and `[data-theme="dark"]`). If you add a system token, update:
 
-1. `:root` y `.dark` de `ferris-web/style/tailwind.css`;
-2. `builtin_themes()` para los dos incorporados;
-3. `@theme inline` si el token necesita clase de Tailwind.
+1. `tokens.css` in both blocks;
+2. `@theme inline` if the token needs a Tailwind class;
+3. `app.css` if Ferris Foundry must impose its own value (it is restored after
+   the imports).
 
-Los temas de app **no** se copian al cliente: llegan por `/api/themes`, y mientras
-no lleguen el Desk usa los incorporados. Eso es correcto: un tema de app nunca es
-la única forma de pintar la pantalla.
+App themes are **not** copied to the client: they arrive through `/api/themes`,
+and until they do the Desk uses the built-in ones. That is correct: an app theme
+is never the only way to paint the screen.
 
-## 5. Retocar un componente con CSS de plugin
+## 5. Touch up a component with app CSS
 
-El CSS de un plugin se inyecta **sin capa**, así que gana sobre `@layer
-components` y sobre `@layer utilities`. La forma segura es apuntar a las clases
-estables del catálogo:
+An app's CSS is injected **without a layer**, so it wins over `@layer
+components` and over the Tailwind utilities. The safe way is to target the
+catalogue's stable classes:
 
 ```css
-/* assets/theme.css de la app */
+/* the app's assets/theme.css */
 .ferris-card {
   border-radius: var(--radius-lg);
   box-shadow: 0 1px 0 var(--border);
@@ -126,65 +126,61 @@ estables del catálogo:
 }
 ```
 
-Reglas:
+Rules:
 
-- usa `var(--token)`, nunca un literal de color;
-- no dependas de clases de utilidad de Tailwind: no son contrato;
-- no estilices por estructura (`div > span`) cuando existe una clase;
-- no uses `!important` para ganar una guerra de especificidad: si hace falta, la
-  clase del catálogo no está haciendo su trabajo.
+- use `var(--token)`, never a colour literal;
+- do not rely on Tailwind utility classes: they are not contract;
+- do not style by structure (`div > span`) when a class exists;
+- do not use `!important` to win on specificity: if you need it, the catalogue
+  class is not doing its job.
 
-## 6. Regenerar el CSS
+## 6. Rebuild
 
-Si tocaste clases o `tailwind.css`, `desk.css` hay que regenerarlo y commitearlo:
+There is no separate Tailwind command: the CSS is Vite output.
 
 ```bash
-cd ferris-web
-node_modules/.bin/tailwindcss -i style/tailwind.css -o style/desk.css --minify
+cd ferris-desk-web
+bun run build      # typecheck + vite build; the CSS comes out hashed in dist/assets/
 ```
 
-Es el mismo comando de `[package.metadata.leptos] style-cmd`, y `ferris dev` lo
-reejecuta al detectar cambios. Si solo añadiste un tema en Rust o un CSS de
-plugin, `desk.css` no cambia.
+No generated CSS is committed: the stylesheet is a build artifact and the server
+serves the bundle from `dist/` (or whatever `FERRIS_DESK_DIR` says). To see the
+change live, `bun run dev`.
 
-Comprueba también que `tailwind.css` conserva
-`@source "../../ferris-web-ui/src";`. Sin ella, las clases de la biblioteca se
-purgan y los overlays quedan visibles.
+## 7. Accessibility and contrast
 
-## 7. Accesibilidad y contraste
+A pretty theme that cannot be read is a bug, not a style:
 
-Un tema bonito que no se lee es un fallo, no un estilo:
+- **contrast** — normal text ≥ 4.5:1 over its background; large text and
+  decorative borders, ≥ 3:1. `foreground` over `background`, `card-foreground`
+  over `card`, `*-foreground` over its state colour;
+- **not colour alone** — a state cannot be communicated only by hue. Pair it with
+  an icon, text or shape;
+- **visible focus** — do not remove the ring; if you recolour it, do it with
+  `--ring`;
+- **`color-scheme`** — the theme's `dark` flag decides whether the browser paints
+  scrollbars and native pickers dark;
+- **hover/disabled states** — a `hover` that drops contrast below the threshold is
+  as bad as illegible text.
 
-- **contraste** — texto normal ≥ 4.5:1 sobre su fondo; texto grande y bordes
-  decorativos, ≥ 3:1. `foreground` sobre `background`, `card-foreground` sobre
-  `card`, `*-foreground` sobre su color de estado;
-- **no solo color** — un estado no puede comunicarse únicamente por tono. Acompaña
-  con icono, texto o forma (`Badge` + texto, `Feedback` con `role`);
-- **foco visible** — no elimines el anillo; si lo recoloreas, hazlo con `--ring`;
-- **`color-scheme`** — `ThemeSpec::dark` decide si el navegador pinta scrollbars y
-  selectores nativos en oscuro. Un tema oscuro con `dark: false` deja controles
-  claros sobre fondo oscuro;
-- **estados de hover/disabled** — un `hover` que baja el contraste por debajo del
-  umbral es tan malo como un texto ilegible.
+## Manual check
 
-## Comprobación manual
-
-1. Elige el tema en el selector: se aplica sin recargar y sobrevive a un refresh.
-2. Abre `/login` sin sesión: se pinta con la paleta guardada, sin llamar a
-   `/api/themes`.
-3. Recorre formulario, lista, dashboard y un diálogo: no queda ningún elemento con
-   el color del tema anterior.
-4. Cambia de tema con un diálogo abierto y con un toast visible.
-5. Fuerza el modo claro del sistema con un tema oscuro activo: scrollbars y
-   selectores de fecha deben seguir oscuros.
-6. Pasa un verificador de contraste sobre `muted-foreground` y los badges de
-   estado.
+1. Pick the theme in the selector: it applies without reloading and survives a
+   refresh.
+2. Open `/login` without a session: it is painted with the saved palette, without
+   requesting `/api/themes`.
+3. Go through a form, a list, a dashboard and a dialog: no element is left with
+   the previous theme's colour.
+4. Switch themes with a dialog open and with a toast visible.
+5. Force the system light mode with a dark theme active: scrollbars and date
+   pickers must stay dark.
+6. Run a contrast checker over `muted-foreground` and the state badges.
 
 :::danger
-Nunca arregles un contraste con `!important` sobre una clase de utilidad. Si el
-token no da el contraste, el problema es el token: cámbialo en el tema y en
-`:root`.
+Never fix contrast with `!important` over a utility class. If the token does not
+give the contrast, the problem is the token: change it in the theme and in
+`tokens.css`.
 :::
 
-Ver [Theming](/frontend/theming/) para el sistema de tokens y
-[Biblioteca de componentes](/frontend/componentes-ui/) para el catálogo de clases.
+See [Theming](/frontend/theming/) for the token system and
+[Component library](/frontend/componentes-ui/) for the class catalogue.

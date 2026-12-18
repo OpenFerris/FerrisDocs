@@ -1,25 +1,23 @@
 ---
-title: Observabilidad
-description: Logs de tracing, registros de petición en DocTypes del sistema, endpoint de errores del cliente y diagnóstico con doctor e info.
+title: Observability
+description: Tracing logs, request records in system DocTypes, the client error endpoint and diagnostics with doctor and info.
 ---
 
-Ferris observa un proceso desde cuatro sitios: los logs de `tracing`, las filas
-que el servidor escribe en DocTypes del sistema, el endpoint que recoge errores
-del navegador y los comandos de diagnóstico del CLI. No hay un sistema de
-métricas separado.
+Ferris observes a process from four places: the `tracing` logs, the rows the server
+writes to system DocTypes, the endpoint that collects browser errors and the CLI's
+diagnostic commands. There is no separate metrics system.
 
-## Logs de tracing
+## Tracing logs
 
-El CLI instala un subscriber de `tracing_subscriber` con este filtro:
+The CLI installs a `tracing_subscriber` subscriber with this filter:
 
 ```text
-ferris=<nivel>,warn
+ferris=<level>,warn
 ```
 
-- Sin `--verbose`, `ferris=info` y el resto en `warn`.
-- Con `--verbose`, `ferris=debug`.
-- La salida va a **stdout**, con el formato de texto por defecto de
-  `tracing_subscriber`.
+- Without `--verbose`, `ferris=info` and the rest at `warn`.
+- With `--verbose`, `ferris=debug`.
+- The output goes to **stdout**, with `tracing_subscriber`'s default text format.
 
 ```bash
 ferris serve            # info
@@ -27,62 +25,69 @@ ferris --verbose serve  # debug
 ```
 
 :::note
-El filtro es fijo: `RUST_LOG` no se lee en el arranque del CLI. Tampoco se leen
-`[logging] level/format/output` ni `[telemetry]`: el modelo del núcleo los
-declara, pero `ferris serve` construye ese bloque con los valores por defecto.
-Para cambiar el nivel, usa `--verbose`; para recolectar, redirige stdout.
+The filter is fixed: `RUST_LOG` is not read when the CLI boots. Neither are
+`[logging] level/format/output` or `[telemetry]`: the core model declares them, but
+`ferris serve` builds that block with the default values. To change the level, use
+`--verbose`; to collect, redirect stdout.
 :::
 
-En un contenedor o en systemd, stdout es el destino correcto: el supervisor ya
-rota y envía. Un `[logging] file` no tendría efecto hoy.
+In a container or under systemd, stdout is the right destination: the supervisor
+already rotates and ships. A `[logging] file` would have no effect today.
 
-## Registros de petición
+## Request records
 
-Una capa externa al middleware de autenticación convierte cada petición
-terminada en filas del sistema. Se ejecuta después de la respuesta, así que ve
-el estado final, incluidos `404`, `504` y timeouts.
+A layer outside the authentication middleware turns each finished request into
+system rows. It runs after the response, so it sees the final status, including
+`404`, `504` and timeouts.
 
-| DocType | Cuándo se escribe |
+| DocType | When it is written |
 |---|---|
-| `Path Log` | Toda petición registrable: método, ruta, estado, duración, usuario e IP. |
-| `API Request Log` | Peticiones `/api/*` con procedencia externa al Desk. |
-| `Error Log` | Respuestas `5xx`. |
-| `View Log` | Apertura de un documento. |
+| `Path Log` | Every recordable request: method, path, status, duration, user and IP. |
+| `API Request Log` | `/api/*` requests originating outside the Desk. |
+| `Error Log` | `5xx` responses. |
+| `View Log` | Opening a document. |
 
-Las escrituras son *fire-and-forget*: un fallo al registrar se anota en `debug`
-y se descarta. Un log nunca debe tumbar la petición que describe.
+The writes are *fire-and-forget*: a logging failure is noted at `debug` and
+discarded. A log must never bring down the request it describes.
 
-La IP se toma del primer salto de `X-Forwarded-For`, luego de `X-Real-IP`; sin
-proxy, queda vacía. No es un dato de autorización.
+`Audit Event` is different: it records **document writes** (actor, app, DocType,
+document, action and correlation), it is written by a global host hook even for
+`silent` writes, and it is append-only. Its guarantee and its fields are in
+[security](/operaciones/seguridad/#auditoría-de-escrituras).
 
-Para apagar los registros HTTP:
+The IP is taken from the TCP connection (`ConnectInfo`). Today
+`[server] trusted_proxies` **is not wired** in the CLI (it passes an empty list), so
+`X-Forwarded-For` and `X-Real-IP` are ignored: behind a proxy, the recorded IP is
+the proxy's. It is informational data, never authorization data.
+
+To turn off the HTTP records:
 
 ```bash
 FERRIS_HTTP_LOG=0 ferris serve
 ```
 
-Los assets de plugins (`/plugins/<app>/asset/…`) y los SSE abiertos se excluyen
-para no llenar la tabla con ruido.
+Plugin assets (`/plugins/<app>/asset/…`) and open SSE streams are excluded so as not
+to fill the table with noise.
 
-## Snapshots periódicos
+## Periodic snapshots
 
-Cada 300 segundos, un productor recorre los stores y escribe el modelo de
-lectura del Desk:
+Every 300 seconds, a producer walks the stores and writes the Desk read model:
 
-- `Version`, una sola vez;
-- `System Health Report` y `Database Storage Usage by Tables`;
-- `RQ Job` / `RQ Worker` si la feature `jobs` está compilada;
-- `Scheduled Job Type` / `Scheduled Job Log` si `scheduler`;
-- `Prepared Report Analytics` si `report`.
+- `Version`, once;
+- `RQ Job` / `RQ Worker` if the `jobs` feature is compiled;
+- `Scheduled Job Type` / `Scheduled Job Log` if `scheduler`.
 
-Los stores siguen siendo la fuente de verdad; las tablas del sistema son la
-proyección que se pinta en el Desk. Un mirror que falla se registra con `warn` y
-el tick siguiente lo reintenta.
+The stores remain the source of truth; the system tables are the projection painted
+in the Desk. A mirror that fails is logged with `warn` and the next tick retries it.
 
-## Errores del cliente
+Health and disk usage are not persisted: they are computed when requested
+(`GET /api/system/health`, `GET /api/system/storage`), and prepared reports are
+listed from their real store (`GET /api/report/prepared`).
 
-El Desk no tiene una consola que el operador pueda leer. `POST /api/log/client`
-convierte un error del navegador en una línea de log del servidor.
+## Client errors
+
+The Desk has no console the operator can read. `POST /api/log/client` turns a
+browser error into a server log line.
 
 ```bash
 curl -X POST http://localhost:8000/api/log/client \
@@ -96,41 +101,47 @@ curl -X POST http://localhost:8000/api/log/client \
   }'
 ```
 
-| Límite | Valor |
+| Limit | Value |
 |---|---|
-| Nivel aceptado | `warn` o `error`; cualquier otro es validación. |
-| Mensaje | 2 KiB, una sola línea, truncado con marca. |
-| Contexto | 4 KiB, una sola línea. |
-| Autenticación | Obligatoria; un anónimo se rechaza antes de leer el cuerpo. |
-| Efecto en base de datos | Ninguno. Es un sumidero de log, no un registro duradero. |
-| Respuesta | No refleja el texto recibido. |
+| Accepted level | `warn` or `error`; anything else is a validation error. |
+| Message | 2 KiB, a single line, truncated with a marker. |
+| Context | 4 KiB, a single line. |
+| Authentication | Mandatory; an anonymous caller is rejected before reading the body. |
+| Effect on the database | None. It is a log sink, not a durable record. |
+| Response | Does not echo the received text. |
 
-La línea se emite con `target: "ferris_client"`, así que un filtro
-`target=ferris_client` aísla exactamente estos informes del resto del log.
+The line is emitted with `target: "ferris_client"`, so a `target=ferris_client`
+filter isolates exactly these reports from the rest of the log.
 
-## Diagnóstico con el CLI
+## Diagnostics with the CLI
 
 ### `ferris doctor`
 
-Ejecuta una batería de checks y falla si alguno **crítico** está en rojo:
+It runs a battery of checks and fails if any **critical** one is red:
 
 ```bash
 ferris doctor
 ```
 
-| Check | Qué mira |
+| Check | What it looks at |
 |---|---|
-| `Rust toolchain` | `rustc` disponible y versión. |
-| `Cargo` | `cargo` disponible. |
-| `Cargo.toml` | Manifiesto del proyecto. |
-| `Project structure` | `src/`, `config/`, manifiesto. |
+| `Rust toolchain` | `rustc` available and version. |
+| `Cargo` | `cargo` available. |
+| `Cargo.toml` | Project manifest. |
+| `Project structure` | `src/`, `config/`, manifest. |
 | `Config files` | `config/ferris.toml` parseable. |
-| `Feature matrix` | Lo configurado frente a lo compilado (crítico). |
-| `Database configuration` | Tipo, SSL y conectividad. |
-| `Redis` | Solo si `[realtime] enabled`; la cola cae a la base de datos. |
-| `Secret fields` | Clave AEAD y filas cifradas con una clave anterior. |
-| `Migrations` | Estado de las migraciones. |
-| `WASM target` | `wasm32-wasip2` instalado. |
+| `Logs directory` | The bench's `logs/`, if a supervisor redirects there. |
+| `WIT version` | The local copy matches the host version. |
+| `App catalogues` | `locales/*.toml` of each app in the catalogue. |
+| `Feature matrix` | What is configured against what is compiled (critical). |
+| `WASM resources` | Guest resource policy: unbounded and backtraces. |
+| `Runtime worker stack` | `[runtime] worker_stack_mb` valid and, if under 16 MiB, with a warning. |
+| `SQLite single writer` | Warning if worker+scheduler share SQLite with more connections than the driver applies; shows the server minimum clipped to the cap. |
+| `Database configuration` | Type, SSL and connectivity. |
+| `Redis` | Only if `[realtime] enabled`; the queue falls back to the database. |
+| `Secret fields` | AEAD key and rows encrypted with a previous key. |
+| `Migrations` | State of the migrations. |
+| `WASM target` | `wasm32-wasip3` installed (or `wasm32-wasip2` in a legacy installation). |
 
 ### `ferris info`
 
@@ -138,9 +149,10 @@ ferris doctor
 ferris info
 ```
 
-Imprime versión, conjunto de features compilado, conjunto configurado,
-discrepancias, toolchain, datos del proyecto y dependencias. Es la respuesta a
-"¿por qué `serve` se niega a arrancar?" sin volver a lanzarlo.
+It prints the version, the compiled and configured feature set with its
+discrepancies, the worker stack (`[runtime]`), the budgets and pool of `[wasm]`,
+toolchain, project data and dependencies. It is the answer to "why does `serve`
+refuse to boot?" without launching it again.
 
 ### `ferris config show`
 
@@ -148,8 +160,19 @@ discrepancias, toolchain, datos del proyecto y dependencias. Es la respuesta a
 ferris config show | jq .server
 ```
 
-JSON efectivo por stdout, con secretos redactados. El conjunto compilado se
-imprime por **stderr**, para que el pipe siga siendo JSON válido.
+Effective JSON on stdout, with secrets redacted. The compiled set is printed on
+**stderr**, so the pipe stays valid JSON.
+
+## Queue and retention
+
+The request logger does not write on the request path: it queues the record in a
+bounded queue (4096), and a worker writes batches of up to 64 every 50 ms. If the
+queue fills up, the record is discarded and counted; the request never waits for
+the database.
+
+A daily task deletes `Path Log` and `API Request Log` older than
+`FERRIS_LOG_RETENTION_DAYS` (30 by default; `0` disables it). `Error Log` is not
+pruned: it is the operator's evidence.
 
 ## Health
 
@@ -158,34 +181,33 @@ curl -s http://localhost:8000/health
 # {"status":"ok"}
 ```
 
-Es un liveness probe: responde si el proceso está vivo. No consulta la base de
-datos, Redis ni la cola. Para un readiness real, combina `/health` con una
-llamada autenticada a la API o con `ferris doctor` en el pipeline.
+It is a liveness probe: it responds if the process is alive. It does not query the
+database, Redis or the queue. For real readiness, combine `/health` with an
+authenticated API call or with `ferris doctor` in the pipeline.
 
-## Lo que no hay
+## What is not there
 
-- **Sin métricas Prometheus**: no existe `/metrics` ni un exporter.
-- **Sin trazas OTLP**: `[telemetry]` se declara en el modelo del núcleo, pero el
-  servidor no lo cablea.
-- **Sin logging a fichero con rotación**: stdout y el recolector del entorno.
-- **Sin alertas ni retención automática**: Ferris escribe logs y filas; la
-  alerta, la rotación y la purga son del sistema que los consume.
+- **No Prometheus metrics**: there is no `/metrics` or exporter.
+- **No OTLP traces**: `[telemetry]` is declared in the core model, but the server
+  does not wire it.
+- **No file logging with rotation**: stdout and the environment's collector.
+- **No alerts or automatic retention**: Ferris writes logs and rows; alerting,
+  rotation and purging belong to the system that consumes them.
 
-## Qué monitorizar de verdad
+## What to really monitor
 
-1. **`/health`** para liveness y reinicios.
-2. **Tasa de `5xx`** en los logs o en `Error Log`.
-3. **Latencia** en `Path Log`/`data.duration_ms`, por ruta.
-4. **Crecimiento de `Path Log`**, de la cola (`RQ Job`, DLQ) y del disco.
-5. **Scheduler**: última ejecución en `Scheduled Job Log`.
+1. **`/health`** for liveness and restarts.
+2. **`5xx` rate** in the logs or in `Error Log`.
+3. **Latency** in `Path Log`/`data.duration_ms`, per route.
+4. **Growth of `Path Log`**, of the queue (`RQ Job`, DLQ) and of the disk.
+5. **Scheduler**: last run in `Scheduled Job Log`.
 
 ```sql
--- Ejemplo sobre PostgreSQL: rutas más lentas de la última hora.
--- Los campos del documento viven en la columna JSON `data`; solo name,
--- owner, docstatus, creation y modified son columnas propias.
-SELECT data->>'path' AS ruta,
-       avg((data->>'duration_ms')::int) AS media,
-       max((data->>'duration_ms')::int) AS peor
+-- Example on PostgreSQL: slowest routes of the last hour.
+-- Each document field is a real column (there is no JSON `data` blob).
+SELECT path AS ruta,
+       avg(duration_ms) AS media,
+       max(duration_ms) AS peor
 FROM "tabPathLog"
 WHERE creation > extract(epoch FROM now()) - 3600
 GROUP BY 1
@@ -193,8 +215,8 @@ ORDER BY peor DESC
 LIMIT 20;
 ```
 
-Los nombres físicos de tabla son `tab` + el DocType sin espacios: `Path Log` →
-`"tabPathLog"`, `System Health Report` → `"tabSystemHealthReport"`. El motor
-cita el identificador, así que en PostgreSQL necesitas las comillas por la
-mayúscula; ajústalo a tu dialecto. `creation` es un entero de segundos Unix; los
-campos del documento, en cambio, viven dentro de la columna JSON `data`.
+The physical table names are `tab` + the DocType without spaces: `Path Log` →
+`"tabPathLog"`. The engine quotes the identifier, so in PostgreSQL you need the
+quotes because of the capital letter; adjust it to your dialect. `creation` is a
+Unix-seconds integer; the document fields, on the other hand, are columns with their
+fieldtype's native type.

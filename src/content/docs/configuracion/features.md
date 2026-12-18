@@ -1,12 +1,12 @@
 ---
-title: Features de compilación
-description: "Matriz de features de Cargo y de [features] en tiempo de ejecución, defaults y fallo de arranque."
+title: Compile-time features
+description: "Cargo feature matrix and runtime [features], defaults and boot failure."
 ---
 
-Ferris separa dos decisiones que se confunden con facilidad: **qué compiló el
-binario** (una feature de Cargo, decidida al construir) y **qué permite la
-instalación** (`[features]` en `ferris.toml`, decidido al arrancar). Lo segundo
-solo puede apagar lo primero.
+Ferris separates two decisions that are easily confused: **what the binary
+compiled** (a Cargo feature, decided at build time) and **what the installation
+allows** (`[features]` in `ferris.toml`, decided at boot). The latter can only
+turn off the former.
 
 ```toml
 [features]
@@ -21,45 +21,51 @@ search = true
 webhooks = true
 ```
 
-## Features de Cargo
+## Cargo features
 
-| Feature | Añade |
+| Feature | Adds |
 |---|---|
-| `api` | Base siempre presente: REST, autorización, sesiones públicas, `/health`. |
-| `web` | Desk Leptos, SSR, `/static/*`, `/pkg/*`. |
-| `realtime` | Socket.IO en `/socket.io`. |
-| `jobs` | Cola de trabajos y rol `worker`. |
-| `scheduler` | Cron; depende de `jobs`. |
-| `email` | Hub de email y worker; depende de `jobs`. |
-| `files` | Backend de ficheros, `/api/files` y descargas firmadas `/files/*`. |
-| `print` | Rutas `/api/print/*`. |
-| `report` | Rutas `/api/report*`. |
-| `integrations` | OAuth/Google/LDAP/webhooks y su runtime. |
-| `wasm` | Host wasmtime y rutas de plugins. |
-| `full` | Alias que activa todas las anteriores. |
+| `api` | Always-present base: REST, authorization, public sessions, `/health`. |
+| `web` | Desk SPA served as static files: `index.html`, `assets/` and `pkg/*.wasm`. No SSR or Leptos; implies `cms`. |
+| `cms` | Public site and CMS served by `ferris-website`, with or without the Desk. |
+| `realtime` | Socket.IO at `/socket.io`. |
+| `jobs` | Job queue and `worker` role. |
+| `scheduler` | Cron; depends on `jobs`. |
+| `email` | Email hub and worker; depends on `jobs`. |
+| `files` | File backend, `/api/files` and signed downloads `/files/*`. |
+| `print` | Routes `/api/print/*`. |
+| `report` | Routes `/api/report*`. |
+| `integrations` | OAuth/Google/LDAP/webhooks and their runtime. |
+| `wasm` | wasmtime host and plugin routes. |
+| `full` | Alias that enables all of the above. |
 
-La build por defecto de `ferris-cli` y `ferris-server` es **todos los
-verticales**: `api`, `web`, `realtime`, `jobs`, `scheduler`, `email`, `files`,
-`print`, `report`, `integrations` y `wasm`.
+The default build of `ferris-cli` and `ferris-server` is **all verticals**:
+`api`, `web`, `cms`, `realtime`, `jobs`, `scheduler`, `email`, `files`, `print`,
+`report`, `integrations` and `wasm`.
 
-### Construir
+`cms` and `web` are not the same: `--no-default-features --features api,cms`
+serves the public site without the Desk, and
+`--no-default-features --features api,web` serves the Desk SPA with its CMS. `web`
+implies `cms`; `cms` does not imply `web`.
+
+### Building
 
 ```bash
-# Build por defecto
+# Default build
 cargo build -p ferris-cli --release
 
-# Build completa
+# Full build
 cargo build -p ferris-cli --release --features full
 
-# Servidor mínimo: API y Desk, sin verticales
+# Minimal server: API and Desk, no verticals
 cargo build -p ferris-cli --release \
   --no-default-features --features api,web
 ```
 
-:::caution[El binario mínimo exige una configuración mínima]
-`--no-default-features --features api,web` no basta. El `ferris.toml` generado
-activa los verticales, y el arranque falla si pides algo que el binario no
-tiene. Acompaña la build con:
+:::caution[The minimal binary requires a minimal configuration]
+`--no-default-features --features api,web` is not enough. The generated
+`ferris.toml` enables the verticals, and the boot fails if you ask for something
+the binary does not have. Pair the build with:
 
 ```toml
 [features]
@@ -74,44 +80,43 @@ search = false
 webhooks = false
 ```
 
-No relajes la comprobación: el fallo al arrancar es la garantía de que el
-proceso no se declara sano mientras sirve menos de lo configurado.
+Do not relax the check: the boot failure is the guarantee that the process does
+not declare itself healthy while serving less than what is configured.
 :::
 
-## `[features]` en tiempo de ejecución
+## `[features]` at runtime
 
-| Flag | `false` elimina |
+| Flag | `false` removes |
 |---|---|
-| `realtime` | El rol realtime y Socket.IO. |
-| `jobs` | El rol `worker` y el consumidor de la cola. |
-| `scheduler` | El rol `scheduler` y el cron. |
-| `email` | El hub y el worker de email. |
-| `files` | `/files/*` y la superficie de ficheros. |
+| `realtime` | The realtime role and Socket.IO. |
+| `jobs` | The `worker` role and the queue consumer. |
+| `scheduler` | The `scheduler` role and the cron. |
+| `email` | The email hub and worker. |
+| `files` | `/files/*` and the files surface. |
 | `print` | `/api/print*`. |
 | `report` | `/api/report*`. |
 | `search` | `/api/search`. |
-| `webhooks` | El despacho de webhooks de integraciones. |
+| `webhooks` | Integrations webhook dispatch. |
 
-Una ruta desactivada **no existe**: responde `404`. No es una respuesta vacía ni
-un aviso en el cuerpo, porque un cliente no debe confundir "apagado" con "sin
-resultados".
+A disabled route **does not exist**: it responds `404`. It is not an empty
+response or a warning in the body, because a client must not confuse "turned off"
+with "no results".
 
-`search` y `webhooks` no tienen feature de Cargo equivalente: su código vive en
-`ferris-api` y `ferris-integrations`, que siempre se enlazan. Son solo
-interruptores de ejecución, y por eso no participan en la comprobación de
-matriz.
+`search` and `webhooks` have no equivalent Cargo feature: their code lives in
+`ferris-api` and `ferris-integrations`, which are always linked. They are runtime
+switches only, which is why they do not take part in the matrix check.
 
-## La regla de fallo al arrancar
+## The boot-failure rule
 
-`ferris serve`, `run`, `dev` y `doctor` comparan lo configurado con lo compilado
-antes de abrir un socket o un pool:
+`ferris serve`, `run`, `dev` and `doctor` compare what is configured with what
+was compiled before opening a socket or a pool:
 
-- `[features] realtime = true` en un binario sin `realtime` → error de arranque.
-- `[features] print = true` en un binario sin `print` → error de arranque, con la
-  instrucción de recompilar.
+- `[features] realtime = true` in a binary without `realtime` → boot error.
+- `[features] print = true` in a binary without `print` → boot error, with the
+  instruction to rebuild.
 
-El mensaje nombra todas las discrepancias a la vez y termina con
-`Compiled features: ...`, para arreglar una configuración en un solo reinicio.
+The message names all the discrepancies at once and ends with
+`Compiled features: ...`, so a configuration can be fixed in a single restart.
 
 ```text
 the configuration asks for subsystems this binary was not compiled with:
@@ -120,22 +125,22 @@ Either rebuild ferris with `--features <name>`, or set the matching
 `[features]` flag to false.
 ```
 
-La fuente de verdad de "qué se compiló" es `ferris_server::host_features`,
-construida con `cfg!` en el servidor. El CLI no lee sus propios `cfg!`: lee ese
-conjunto, y la WIT lo publica en `platform::features()` para que un guest sepa
-qué puede pedir.
+The source of truth for "what was compiled" is `ferris_server::host_features`,
+built with `cfg!` in the server. The CLI does not read its own `cfg!`: it reads
+that set, and the WIT publishes it in `platform::features()` so a guest knows what
+it can ask for.
 
-## Roles y features no son lo mismo
+## Roles and features are not the same
 
-`roles` elige qué arranca; `[features]` puede impedirlo. La combinación es un
-AND: con `roles = ["all"]` y `realtime = false`, `scheduler = false`, el proceso
-arranca `api`, `web` y `worker`. Los roles apagados se eliminan con un log que
-dice cuál fue el motivo; si la lista queda vacía, el arranque falla.
+`roles` chooses what starts; `[features]` can prevent it. The combination is an
+AND: with `roles = ["all"]` and `realtime = false`, `scheduler = false`, the
+process starts `api`, `web` and `worker`. Switched-off roles are removed with a
+log saying why; if the list ends up empty, the boot fails.
 
-Los roles son competencia del servidor. El CLI valida solo la matriz de features;
-una segunda política en el CLI sería una capa que puede discrepar.
+Roles are the server's business. The CLI validates only the feature matrix; a
+second policy in the CLI would be a layer that can disagree.
 
-## Comprobar qué tienes
+## Checking what you have
 
 ```bash
 ferris info
@@ -143,14 +148,14 @@ ferris doctor
 ferris config show
 ```
 
-`info` imprime el conjunto compilado y las discrepancias; `doctor` tiene un check
-**crítico** `Feature matrix`; `config show` deja el JSON por stdout y el conjunto
-compilado por stderr, para no romper `| jq`. Ninguno imprime credenciales, claves
-ni rutas de certificado: solo interruptores.
+`info` prints the compiled set and the discrepancies; `doctor` has a **critical**
+`Feature matrix` check; `config show` leaves the JSON on stdout and the compiled
+set on stderr, so as not to break `| jq`. None of them prints credentials, keys or
+certificate paths: only switches.
 
-## Ejemplos
+## Examples
 
-### Instalación completa
+### Full installation
 
 ```bash
 cargo build -p ferris-cli --release --features full
@@ -167,7 +172,7 @@ print = true
 report = true
 ```
 
-### Solo API, sin Desk ni verticales
+### API only, without Desk or verticals
 
 ```bash
 cargo build -p ferris-cli --release --no-default-features --features api
@@ -189,4 +194,4 @@ search = false
 webhooks = false
 ```
 
-`api` no tiene flag de runtime: es la base y no se puede apagar.
+`api` has no runtime flag: it is the base and cannot be turned off.

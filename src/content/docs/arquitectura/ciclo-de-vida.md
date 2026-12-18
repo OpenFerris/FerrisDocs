@@ -1,63 +1,73 @@
 ---
-title: Ciclo de vida de un documento
-description: Los 19 puntos de hook, su orden exacto en cada operación y cómo se reenvían a un plugin WASM.
+title: Document lifecycle
+description: The 20 hook points, their exact order in each operation and how they are forwarded to a WASM plugin.
 ---
 
-El motor tiene **un solo camino de escritura** para el CRUD tipado y para el
-dinámico, así que el orden de los hooks vive en
-`ferris-document/src/engine/support/hooks.rs` y no en cada llamante: dos copias
-discreparían la primera vez que alguien añadiera un punto.
+The engine has **a single write path** for typed and dynamic CRUD, so the hook
+order lives in `ferris-document/src/engine/support/hooks.rs` and not in each
+caller: two copies would disagree the first time someone added a point.
 
-## Los 19 `HookPoint`
+## The 20 `HookPoint` variants
 
-`ferris_core::hooks::HookPoint` declara 19 variantes. `as_str()` devuelve la
-grafía snake_case, exactamente la que produce serde (hay un test que las mantiene
-iguales).
+`ferris_core::hooks::HookPoint` declares 20 variants. `as_str()` returns the
+snake_case spelling, exactly the one serde produces (there is a test that keeps
+them equal).
 
-| Punto | Cuándo |
+| Point | When |
 |---|---|
-| `BeforeNaming` | Antes de que el motor acuñe el `name`; un controlador puede fijarlo. Solo insert. |
-| `BeforeValidate` | Antes de la validación de esquema; puede rellenar campos que el validador exigiría. |
-| `Validate` | Validación de negocio, después de la de esquema. |
-| `BeforeInsert` | Último punto antes de escribir la fila nueva. |
-| `AfterInsert` | Después del `INSERT`, sobre el documento ya persistido. |
-| `BeforeSave` | Antes de escribir una actualización (y antes de un amend a draft). |
-| `AfterSave` | Después de escribir la actualización. |
-| `OnUpdate` | Después de cualquier escritura de fila; se emite en insert y en update. |
-| `BeforeSubmit` | Antes de pasar a `docstatus = 1`. |
-| `OnSubmit` | Después de persistir el submit. |
-| `BeforeCancel` | Antes de pasar a `docstatus = 2`. |
-| `OnCancel` | Después de persistir el cancel. |
-| `BeforeDelete` | Antes del `DELETE`. |
-| `OnTrash` | Tras confirmar el borrado, con el documento eliminado en memoria. |
-| `BeforeUpdateAfterSubmit` | Edición de un documento ya enviado, antes de escribir. |
-| `OnUpdateAfterSubmit` | Esa misma edición, después de escribir. |
-| `OnChange` | Algún campo no interno cambió; como mucho una vez por save. |
-| `BeforeRename` | Antes de mover la clave primaria. |
-| `AfterRename` | Después de moverla. |
+| `BeforeNaming` | Before the engine mints the `name`; a controller can set it. Insert only. |
+| `BeforeValidate` | Before schema validation; can fill fields the validator would require. |
+| `Validate` | Business validation, after schema validation. |
+| `BeforeInsert` | After `BeforeValidate` and **before** schema validation; whatever it writes is what gets validated and stored. |
+| `AfterInsert` | After the `INSERT`, on the already persisted document. |
+| `BeforeSave` | Before writing an update (and before an amend to draft). |
+| `AfterSave` | After writing the update. |
+| `OnUpdate` | After any row write; it is emitted on insert, update and submit. |
+| `BeforeSubmit` | Before moving to `docstatus = 1`. |
+| `OnSubmit` | After persisting the submit. |
+| `BeforeCancel` | Before moving to `docstatus = 2`. |
+| `OnCancel` | After persisting the cancel. |
+| `BeforeDelete` | Before the `DELETE`. |
+| `OnTrash` | After the deletion is committed, with the document removed in memory. |
+| `AfterDelete` | After `OnTrash`; Frappe's `after_delete`. |
+| `BeforeUpdateAfterSubmit` | Editing an already submitted document, before writing. |
+| `OnUpdateAfterSubmit` | That same edit, after writing. |
+| `OnChange` | Some non-internal field changed; at most once per save. |
+| `BeforeRename` | Before moving the primary key. |
+| `AfterRename` | After moving it. |
 
-## Orden en insert
+## Order on insert
 
 ```text
 Create (permiso)  →  permisos de campo  →  rechazo de campos virtuales
   →  BeforeNaming  →  acuñar name  →  docstatus = draft  →  owner de sesión
-  →  BeforeValidate  →  validate(esquema)  →  Validate  →  BeforeInsert
+  →  BeforeValidate  →  BeforeInsert  →  validate(esquema)  →  Validate
   →  INSERT  →  AfterInsert  →  OnUpdate
 ```
 
-Dos detalles del orden merecen explicación. **La autorización va primero**:
-`Permission::Create` es un permiso a nivel de DocType, no necesita el body ni el
-owner, y comprobarlo antes de cualquier hook evita que un llamante sin permiso
-haga correr un `BeforeNaming` (los hooks tienen efectos) o distinga un 400 de un
-403 según la forma del payload. **La comprobación de campos va después**:
-`apply_field_permissions_write` elimina los campos que el llamante no puede
-escribir y hashea los `Password` antes de que naming, hooks o el `INSERT` los vean.
+Two details of the order deserve an explanation. **Authorization comes first**:
+`Permission::Create` is a DocType-level permission, it needs neither the body nor
+the owner, and checking it before any hook prevents a caller without permission
+from running a `BeforeNaming` (hooks have effects) or from telling a 400 from a
+403 based on the shape of the payload. **The field check comes after**:
+`apply_field_permissions_write` removes the fields the caller cannot write and
+hashes `Password` fields before naming, hooks or the `INSERT` see them.
 
-`docstatus` no es un campo de payload: un documento nuevo entra siempre como
-`draft`. Enviar `"submitted"` es un `400`; enviar `0` o `"draft"` se acepta como el
-no-op que es (lo usa la copia de amend).
+`BeforeInsert` runs before schema validation, like Frappe's `before_insert`: a
+controller can fill or fix a field that the validator would otherwise reject.
+`Validate` comes after the schema, so that a business hook cannot hide an
+undeclared or mistyped field.
 
-## Orden en update
+`docstatus` is not a payload field: a new document always enters as `draft`.
+Sending `"submitted"` is a `400`; sending `0` or `"draft"` is accepted as the
+no-op it is (the amend copy uses it).
+
+An insert **does not** emit `OnChange`: there is no previous state to compare
+against. It is a deliberate divergence from Frappe, which fires the change when
+the first value is assigned; the persisted state is the truth and the other write
+hooks do see it.
+
+## Order on update
 
 ```text
 leer fila (owner y creation del stored)  →  rechazar system fields  →  permisos de campo
@@ -68,45 +78,66 @@ leer fila (owner y creation del stored)  →  rechazar system fields  →  permi
   →  AfterSave  →  OnUpdate  →  [OnUpdateAfterSubmit]  →  [OnChange]
 ```
 
-Los corchetes son condicionales: `BeforeUpdateAfterSubmit` y
-`OnUpdateAfterSubmit` solo corren si el documento **ya estaba** enviado y algún
-campo no interno cambió de verdad; `OnChange` corre una sola vez si cambió algo,
-porque hoy no existe metadata de `on_change` por campo. El estado "ya estaba
-enviado" se lee del documento almacenado, nunca del mapa mezclado: un body no puede
-elegir si participa del ciclo post-submit. `owner`, `creation` y `docstatus` se
-rechazan si el body intenta moverlos: no se sobrescriben en silencio, porque un
-`400` explícito evita que el llamante crea que transfirió la propiedad.
+The brackets are conditional: `BeforeUpdateAfterSubmit` and
+`OnUpdateAfterSubmit` only run if the document **was already** submitted and
+some non-internal field actually changed; `OnChange` runs once if anything
+changed, because today there is no per-field `on_change` metadata. The "was
+already submitted" state is read from the stored document, never from the merged
+map: a body cannot choose whether it participates in the post-submit lifecycle.
+`owner`, `creation` and `docstatus` are rejected if the body tries to move them:
+they are not overwritten silently, because an explicit `400` prevents the caller
+from believing it transferred ownership.
 
-## Submit, cancel y amend
+## Submit, cancel and amend
 
-`set_docstatus` es una transacción única: lee la fila, comprueba la transición,
-aplica el workflow, autoriza, ejecuta el hook `Before*`, escribe con el sello de
-`modified`, registra la versión y ejecuta el hook `On*`.
+`set_docstatus` is a single transaction: it reads the row, checks the
+transition, applies the workflow, authorizes, runs the `Before*` hooks, writes
+with the `modified` stamp, records the version and runs the later hooks.
 
 ```text
 read  →  can_transition_to  →  enforce_workflow  →  Submit|Cancel|Amend (permiso)
-  →  BeforeSubmit | BeforeCancel | BeforeSave
+submit:  BeforeValidate  →  validate  →  Validate  →  BeforeSubmit
+cancel:  BeforeCancel
   →  persist + modified + versión
-  →  OnSubmit | OnCancel | AfterSave
+submit:  OnSubmit  →  OnUpdate  →  OnChange
+cancel:  OnCancel  →  OnChange
 ```
 
-El **amend** no es una transición in-place: `DocStore::amend` lee el original con
-`Permission::Amend`, borra `name` y los `SYSTEM_FIELDS`, calcula el siguiente
-nombre `NAME-1`, `NAME-2`, … y hace un `create` normal. Vuelve a pasar por todo el
-camino de insert (naming explícito, validación, hooks) y nace como draft.
+A submit is a save: it validates again before the transition, so a document a
+`save` would reject cannot be submitted either, and the `OnUpdate`/`OnChange`
+listeners see the submission in addition to the edits. A cancel changes
+`docstatus`, so it also emits `OnChange`.
+
+**Amend** is not an in-place transition: `DocStore::amend` reads the original
+with `Permission::Amend`, deletes `name` and the `SYSTEM_FIELDS`, computes the
+next name `NAME-1`, `NAME-2`, … and performs a normal `create`. It goes through
+the whole insert path again (explicit naming, validation, hooks) and is born as a
+draft.
 
 ## Delete
 
 ```text
 read  →  rechazo si docstatus == 1  →  Delete (permiso)  →  BeforeDelete
   →  DELETE + cascada (share, version, comment, like)  →  tombstone de versión
-  →  commit  →  OnTrash
+  →  commit  →  OnTrash  →  AfterDelete
 ```
 
-Un documento enviado no se borra: hay que cancelarlo primero, con el mismo mensaje
-que Frappe (*"Submitted Record cannot be deleted. You must Cancel it first."*).
-`OnTrash` corre **después** del commit, con el documento en memoria; todo lo demás
-ocurre dentro de la transacción y se deshace si algo falla.
+A submitted document is not deleted: it must be cancelled first, with the same
+message as Frappe (*"Submitted Record cannot be deleted. You must Cancel it
+first."*). `OnTrash` and `AfterDelete` run **after** the commit, with the document
+in memory; everything else happens inside the transaction and is rolled back if
+anything fails. Bulk deletion (`data::apply` / `DocumentEngine::apply`) runs
+those same two points when the batch is confirmed: there is no silent delete
+through the batch door.
+
+## Hooks that do not exist (on purpose)
+
+Frappe has `autoname`, `db_insert` and `db_update` as controller methods. Ferris
+does not declare them: naming is metadata (`NamingType`: series, field,
+expression, UUID…) and the physical `INSERT`/`UPDATE` belongs to the engine. An
+external data source hooks in through `VirtualDoctypeProvider`, whose
+`create`/`update` methods are the ones that write to its store; in that case the
+provider is the authority, not an empty engine hook.
 
 ## Rename
 
@@ -116,28 +147,28 @@ read  →  Write (permiso)  →  comprobar que el destino no existe
   →  mover tab_version y tab_share  →  AfterRename(old_name, new_name)
 ```
 
-Todo en una transacción. `tab_version` y `tab_share` se mueven con la clave;
-comentarios y likes **no** se mueven: es una limitación visible en lugar de
-dejar una referencia colgando en silencio. Los dos nombres viajan en
-`HookContext.metadata` (`old_name`, `new_name`), porque el documento solo puede
-llevar uno: `run_hooks_with_metadata` es la forma que lo permite y `run_hooks`
-sigue siendo la de siempre.
+Everything in one transaction. `tab_version` and `tab_share` move with the key;
+comments and likes do **not** move: it is a visible limitation instead of leaving
+a dangling reference silently. Both names travel in `HookContext.metadata`
+(`old_name`, `new_name`), because the document can only carry one:
+`run_hooks_with_metadata` is the form that allows it and `run_hooks` remains the
+usual one.
 
-## Registro y prioridad
+## Registry and priority
 
-`HookRegistry` mantiene un `HashMap<String, Vec<HookEntry>>` por DocType.
-`execute` corre las entradas locales; `execute_global` corre el registro procesal
-(`HookRegistry::global()`), que es el que usan el motor, la API y los plugins. El
-orden es **prioridad descendente** y, a igual prioridad, orden de inserción.
-`register_tagged`/`replace_global` sustituyen la entrada del mismo
-`(tag, doctype, point)` en vez de apilar otra copia: es lo que necesita el
-dev-server al recargar un plugin. El guard del registro se libera **antes** de
-esperar el future del hook, así que la ejecución es `Send` y no se retiene un lock
-a través de un `.await`.
+`HookRegistry` keeps a `HashMap<String, Vec<HookEntry>>` per DocType. `execute`
+runs the local entries; `execute_global` runs the process-wide registry
+(`HookRegistry::global()`), which is the one used by the engine, the API and the
+plugins. The order is **descending priority** and, at equal priority, insertion
+order. `register_tagged`/`replace_global` replace the entry for the same
+`(tag, doctype, point)` instead of stacking another copy: that is what the
+dev-server needs when reloading a plugin. The registry guard is released
+**before** awaiting the hook future, so execution is `Send` and no lock is held
+across an `.await`.
 
 ## `DocumentHook`
 
-Los hooks no reciben el `struct` tipado, sino un trait:
+Hooks do not receive the typed `struct`, but a trait:
 
 ```rust
 pub trait DocumentHook: Send + Sync {
@@ -156,36 +187,36 @@ pub trait DocumentHook: Send + Sync {
 }
 ```
 
-El motor lo implementa con `MapDocument`, un mapa de campos. Un hook puede leer y
-escribir el documento, y lo que escriba se persiste porque el motor reconstruye el
-`Value` desde ese mapa al terminar.
+The engine implements it with `MapDocument`, a map of fields. A hook can read and
+write the document, and whatever it writes is persisted because the engine
+reconstructs the `Value` from that map when it finishes.
 
-## Cómo se reenvía a WASM
+## How it is forwarded to WASM {#cómo-se-reenvía-a-wasm}
 
-`ferris-wasm/src/store/hooks.rs` registra **un hook global por `(doctype, punto)`**
-con el tag `ferris-plugin`, que traduce el punto a un evento kebab-case y llama a
-`doctype-event` del guest:
+`ferris-wasm/src/store/hooks.rs` registers **one global hook per
+`(doctype, point)`** with the tag `ferris-plugin`, which translates the point
+into a kebab-case event and calls the guest's `doctype-event`:
 
-| Operación | Eventos, en orden |
+| Operation | Events, in order |
 |---|---|
-| insert | `before-naming`, `before-validate`, `validate`, `before-insert`, `created`, `on-update` |
+| insert | `before-naming`, `before-validate`, `before-insert`, `validate`, `created`, `on-update` |
 | update | `before-validate`, `validate`, `before-save`, `before-update-after-submit`, `after-save`, `on-update`, `on-update-after-submit`, `on-change` |
-| submit | `before-submit`, `submitted` |
-| cancel | `before-cancel`, `cancelled` |
-| trash | `before-delete`, `trashed` |
+| submit | `before-validate`, `validate`, `before-submit`, `submitted`, `on-update`, `on-change` |
+| cancel | `before-cancel`, `cancelled`, `on-change` |
+| trash | `before-delete`, `trashed`, `after-delete` |
 | rename | `before-rename`, `after-rename` |
-| amend (a draft) | `before-save`, `after-save` |
+| amend (to a draft) | `before-save`, `after-save` |
 
-Los puntos **pre-escritura** (`BeforeNaming`, `BeforeValidate`, `Validate`,
+The **pre-write** points (`BeforeNaming`, `BeforeValidate`, `Validate`,
 `BeforeInsert`, `BeforeSave`, `BeforeSubmit`, `BeforeCancel`,
-`BeforeUpdateAfterSubmit`, `BeforeDelete`, `BeforeRename`) se
-entregan de forma síncrona: si el guest devuelve un `error`, la escritura se
-aborta y el error se traduce a su tipo de framework (422 validación, 403 permiso,
-409 conflicto, …). El resto solo observa; un error suyo no revierte la fila ya
-escrita y se convierte en `JobError::Failed`.
+`BeforeUpdateAfterSubmit`, `BeforeDelete`, `BeforeRename`) are delivered
+synchronously: if the guest returns an `error`, the write is aborted and the
+error is translated to its framework type (422 validation, 403 permission,
+409 conflict, …). The rest only observe; an error from them does not revert the
+already written row and becomes `JobError::Failed`.
 
-**Anti-reentrada.** `EngineContext::suppress_events` marca el contexto y el hook
-del plugin se salta el envío. Lo activa `docstore::write-no-events` en el host
-Rust y, desde el guest, la disposición explícita
-`data::write-disposition.silent` de WIT 16; los demás hooks globales (etiquetas,
-integraciones) siguen corriendo.
+**Anti-reentrancy.** `EngineContext::suppress_events` marks the context and the
+plugin hook skips the dispatch. It is enabled by `docstore::write-no-events` on
+the Rust host and, from the guest, by the explicit
+`data::write-disposition.silent` disposition in `create`, `update`, `upsert` and
+`delete` (WIT 16); the other global hooks (tags, integrations) keep running.

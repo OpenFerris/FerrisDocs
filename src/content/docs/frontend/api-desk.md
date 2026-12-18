@@ -1,147 +1,134 @@
 ---
-title: API del Desk
-description: Qué API nativa corresponde a cada superficie del Desk de Frappe (formularios, controles, listas, páginas, árboles, diálogos, gráficos, escáner, llamadas al servidor, logging y tours).
+title: Desk API
+description: The frontend's single fetch, its three entry points, CSRF, the generated types and which endpoints each Desk surface consumes.
 ---
 
-El Desk no evalúa JavaScript almacenado en la base de datos: la lógica de una
-app vive en un componente WASM (`describe`/`doctype-event`/`handle-request`) y la
-UI es un custom element que el host monta en un slot. Por eso la API de Frappe
-no se reproduce como un objeto global `frappe` que lee y escribe un DOM ajeno,
-sino como **superficies nativas** con el mismo alcance. Esta página es el mapa
-entre ambas: qué hace cada API de Frappe y dónde está la pieza equivalente en
-Ferris.
+The Desk does not talk to the server on its own.
+`ferris-desk-web/src/lib/effects.ts` is the **only** network door: it runs the
+effects the core emits, stores the result and returns it as the command the
+reducer expects. No page, component or helper calls `fetch` directly.
 
-## Resumen
+```text
+page ──► command ──► wasm (ferris-desk-core) ──► Effect[]
+                                                    │
+                                   effects.ts ──────┴──► HTTP /api/*
+                                                    │
+                                   command ─────────┘  (the response goes back to the core)
+```
 
-| API de Frappe | Equivalente en Ferris | Dónde |
+## The three entry points
+
+| Function | What for | Useful signature |
 |---|---|---|
-| `frappe.call`, `frappe.db.*` | `DocStore` / `ferris-web::api::client` / `POST /api/method` | [`DocStore`](/frontend/ssr-hidratacion/) |
-| `frappe.ui.form` | `FormService` + `render_form_field` | [`Formularios`](/frontend/formularios/) |
-| `frappe.ui.form.make_control` | `render_form_field` y los 47 fieldtypes | [`Fieldtypes`](/referencia/fieldtypes/) |
-| `frappe.ui.ListView` | `ListView` + `ListService` | [`Listas y tablas`](/frontend/listas/) |
-| `frappe.ui.Page` | `Page` DocType, páginas de app y el chrome compartido | [`El Desk`](/frontend/desk/) |
-| `frappe.ui.Tree` | `TreeView` | [`Listas y tablas`](/frontend/listas/) |
-| `frappe.utils` | `ferris-web-shared` (fechas, formato, rutas) | [`SSR e hidratación`](/frontend/ssr-hidratacion/) |
-| `frappe.ui.Dialog` y familia | `Dialog`, `AlertDialog`, `Sheet`, `Drawer`, `toast` | [`Biblioteca de componentes`](/frontend/componentes-ui/) |
-| `frappe.Chart`, `RealtimeChart` | `components/ui/charts` | [`Dashboards y widgets`](/frontend/dashboards-y-widgets/) |
-| `frappe.ui.Scanner` | `components/ui/scanner` (`Scanner`) | [`API del Desk`](/frontend/api-desk/#scanner) |
-| `frappe.call`/`xcall` | `DocStore` y `api::client::*` | esta página |
-| `frappe.logger`/`frappe.log` | `api::log_client` → `POST /api/log/client` | esta página |
-| Form Tours | `Form Tour`/`Form Tour Step` + `Tour`/`FormTourLauncher` | esta página |
+| `apiRequest(request)` | Run an `ApiRequest` that comes from `Effect::Request`. It is the normal path. | `{ method, path, body }` → `FetchOutcome` |
+| `apiGet(path)` | A one-off read outside the reducer contract (metadata, catalogues, probes). | `path` → `FetchOutcome` |
+| `rawRequest(path, init)` | Bodies JSON cannot carry: a `FormData`/`File` or a print PDF. Returns the raw `Response`. | `path`, `{ method, headers, body, accept, signal }` |
 
-## Llamadas al servidor
+Around them, the module exports `bootstrapSession` (the first read of
+`/api/auth/session`), `setUnauthorizedHandler` (the only 401 observer),
+`errorText` (a readable message for a failure), `pushToast`, and view
+persistence (`readPersisted`/`writePersisted`).
 
-La regla de la casa es una sola: una vista nunca llama a `fetch` ni a `reqwest`
-directamente. Habla con `DocStore`, que en SSR ejecuta el motor en proceso y en
-el navegador usa el cliente HTTP. Así el HTML del servidor y la hidratación
-enseñan los mismos datos.
+`FetchOutcome` distinguishes three things that must not be confused:
 
-```rust
-use crate::api::DocStore;
-
-let store = DocStore::runtime()?;
-let meta = store.meta("Task").await?;
-let page = store.list("Task", &params).await?;
-let tour = store.form_tours("Task").await?;
+```ts
+type FetchSuccess = { ok: true; status: number; body: unknown };
+type FetchOutcome =
+  | FetchSuccess
+  | { ok: false; code: "network" | "timeout"; message: string };
 ```
 
-Para un método de app, `POST /api/method/<name>` sigue siendo la superficie
-pública; el cliente la envuelve en `api_call_method`. El servidor resuelve la
-cadena de overrides (`base → apps`) y autoriza como el usuario de la sesión.
+A `500` with a JSON body is **not** a transport failure: it is a response with a
+status that the core interprets. A `network` or a `timeout` is, and the UI treats
+it as "could not reach the server", not as a validation error.
 
-## Formulario
+## CSRF and session
 
-`FormService` es el equivalente de `frappe.ui.form.on`: carga la metadata y el
-documento, construye `FormField`s, decide qué campos son editables según
-`docstatus`/`allow_on_submit` y expone las acciones del ciclo de vida. Los
-eventos de Frappe (`setup`, `onload`, `refresh`, `validate`, `before_save`, …) se
-corresponden con los `HookPoint` del motor y con `doctype-event` para una app
-WASM; no hay un intérprete de scripts de cliente.
+- The session is an `HttpOnly` cookie; JavaScript does not read it.
+- The CSRF token arrives in the `X-CSRF-Token` header of every response
+  (exposed by `ferris-auth`) and `effects.ts` stores it; any response refreshes
+  it. On the next mutating request (`POST`, `PUT`, `PATCH`, `DELETE`) it sends it
+  back in `x-csrf-token`.
+- `bootstrapSession` does the first read of `GET /api/auth/session` and captures
+  the token before the first write.
+- A `401` that is not an expected response (failed login, rejected second factor,
+  anonymous session probe) is reported to the handler the session provider
+  installs. The transport does not navigate: it has no router or context.
+- A 30 s timeout for JSON and 120 s for uploads and PDFs. A request that never
+  answers does not leave a skeleton forever.
 
-## Controles
+## The list generation
 
-`render_form_field` es el `make_control` de Ferris: recibe un `FormField` y
-devuelve el control que corresponde a su `fieldtype`. Un campo con `mask` llega
-ya enmascarado del motor salvo que el usuario tenga el permiso `mask` en su
-`permlevel`. La lista canónica vive en
-`ferris_schema::fieldtype::FIELDTYPES` y la misma lista se publica al guest por
-`data.field-types`. Un `fieldtype` fuera de ella se rechaza en las rutas
-estrictas (descriptor, customización, DocType almacenado).
+Every list load carries a **generation**. The core claims it when emitting the
+request and the executor returns it as is; if another, newer load arrived in the
+meantime, the old response is discarded instead of painting rows from a filter
+the user already changed. It is not a performance detail: it is what stops a
+table from showing two mixed sets.
 
-## Lista y árbol
+## Types: `bindings/` and OpenAPI
 
-`ListService`/`ListView` cubren filtros, orden, paginación, selección, acciones
-masivas y los modos `list`, `kanban`, `calendar`, `gantt`, `tree`, `report`.
-`TreeView` exige `is_tree` y un `tree_parent_field` que sea un `Link` al mismo
-DocType; sin esa configuración la vista lo dice, no dibuja un árbol vacío.
+DTOs are not written by hand. `ts-rs` generates `bindings/*.ts` from the Rust
+contract and `tsconfig.json` resolves them with the `@bindings/*` alias; Vite
+uses the same alias. Renaming a field in Rust breaks `tsc` instead of drifting
+silently.
 
-## Página
+| Generated type | Who produces it |
+|---|---|
+| `ApiRequest`, `ApiResponse` | The envelope of a request and its response. |
+| `Effect`, `FormCommand`, `ListCommand`, `Intent` | What the core emits and expects. |
+| `FormView`, `FormSection`, `FormActions`, `FieldState` | The projected view of the form. |
+| `ListColumn`, `ListFilter`, `ListFilterOp` | Columns and filters of the list. |
 
-Una página de Frappe (`frappe.ui.make_app_page`) se compone de título,
-indicador, acciones y un formulario de filtros. En Ferris esa carcasa es
-`PageHeader`/`SectionTitle` y el chrome del Desk; una página propia de una app se
-declara como `website` (`page` o `bare`) o como dashboard, y el host la sirve en
-su ruta. El DocType `Page` guarda la identidad de una página del Desk; no es un
-intérprete de layout.
+The server's HTTP contract comes from the OpenAPI each `Module` publishes
+(`ferris-api`); the verticals contribute the routes they mount.
 
-## Diálogos
+## Surfaces and endpoints
 
-`Dialog` es el `frappe.ui.Dialog` controlado: `open` es una señal y el cierre
-(ESC, backdrop, botón) escribe en ella. `AlertDialog` cubre `frappe.confirm` y
-`frappe.warn`; `Sheet`/`Drawer` cubren los paneles laterales; `toast` cubre
-`frappe.show_alert`. `msgprint`, `prompt` y `show_progress` se construyen con
-esos primitivos, no con un segundo sistema de overlays.
+| Surface | Endpoints | Where it is consumed |
+|---|---|---|
+| Session | `POST /api/auth/login`, `GET /api/auth/session`, `POST /api/auth/logout`, `/api/auth/preferences`, MFA and recovery | `app/session.tsx` |
+| Navigation | `GET /api/modules`, `GET/PUT /api/desk-layout` | `lib/modules.ts`, `lib/desktop.ts` |
+| Workspace pages | `GET/PUT/DELETE /api/workspace/{name}`, `POST …/reset`, `GET /api/workspaces` | `lib/workspaces.ts` |
+| Workspace dashboard | `/desk/workspace/:workspace` paints `Workspace.dashboard`; `/desk/workspace/:workspace/:doctype` (list), `/new`, `/:name` (document) and `?view=…`/`?filters=…` | `pages/WorkspacePage.tsx` |
+| Extensions | `GET /api/ui-extensions` (dashboards, widgets, pages) | `lib/ui-feed.tsx` |
+| Data | `POST /api/resource/{doctype}/list`, `/api/doctype/{doctype}` and the document routes | `effects/form.ts`, `effects/list.ts`, `lib/meta.ts` |
+| Import and bulk update | `POST /api/data/import/{doctype}`, `POST /api/data/bulk-update/{doctype}` | `components/list/DataImportDialog.tsx`, `BulkUpdateDialog.tsx` |
+| Client Script | `GET /api/scripts/client/{doctype}` | `lib/client-scripts.ts` |
+| Tours | `GET /api/doctype/form-tours/{doctype}` | `lib/form-tours.ts` |
+| Themes and language | `GET /api/themes`, `GET /api/i18n/{locale}` | `app/theme.tsx`, `lib/translate.ts` |
+| App methods | `POST /api/method/{name}` | The override chain is resolved by the server (`MethodRegistry`). |
+| Printing | `GET /api/print/formats/{doctype}`, `POST /api/print/preview/{doctype}` and the render | `lib/print.ts`, `components/form/PrintDialog.tsx` |
 
-## Gráficos
+Importing and bulk updating are **server** operations: the UI sends the batch,
+the server authorizes row by row and returns a report; the list does not write in
+a loop from the browser.
 
-`components/ui/charts` dibuja los tipos de `frappe.Chart` (línea, área, barras,
-donut) sobre SVG y tokens del tema. Un widget `kind = "chart"` los usa en un
-dashboard; un panel de una app puede montar el mismo componente. No hay un
-`RealtimeChart` con socket propio: la actualización en vivo llega por el feed de
-eventos/realtime y se escribe en la señal de datos del gráfico.
+## Client Script
 
-## Scanner
+`Client Script` is the only browser logic an administrator can write. The server
+delivers the text through `GET /api/scripts/client/{doctype}` and the Desk wraps
+it in a module (`export default async function (ferris) { … }`) that it loads
+with `import()` from a **blob**, never with `eval` or `new Function`. The CSP
+allows `blob:` precisely for this.
 
-`Scanner` abre la cámara en un diálogo, decodifica con `BarcodeDetector` y llama
-a `on_scan` por cada valor. `multiple = true` mantiene el diálogo abierto y
-aplica un debounce; al cerrar se paran todas las pistas de la cámara. Si el
-navegador no expone `BarcodeDetector`, el componente muestra un error tipado en
-lugar de fingir que no encontró nada.
+The `ferris` object the script receives is small and stable: `doc` (read-only
+snapshot), `get_value`, `set_value` (goes through the core reducer), `refresh`,
+`call(method, params)`, `notify` and `log`. A script error is logged and skipped;
+it cannot take the form down with it.
 
-```rust
-use crate::components::ui::scanner::Scanner;
+## What does not exist
 
-view! {
-    <Scanner
-        on_scan=Callback::new(move |code: String| { /* … */ })
-        multiple=false
-    />
-}
-```
+- **There is no frontend `DocStore`.** `ferris_api::DocStore` is the server's
+  repository; the browser does not have that facade and does not need it: it
+  talks through effects.
+- **There is no global object like `frappe`.** The Frappe API is not reproduced
+  as an interpreter that reads and writes someone else's DOM; each surface is a
+  component or an endpoint with its contract.
+- **No stored code is evaluated.** No `eval`, no `new Function`, no inline
+  scripts: the only path is the Client Script blob module.
+- **There is no `localStorage` as a data store.** Durable preferences live in
+  `User` and are served by `/api/auth/preferences`; `localStorage` is only an
+  instant-paint cache.
 
-## Logging
-
-`api::log_client` envía `POST /api/log/client` con `level` (`warn` o `error`),
-`message` y un `context` opcional. El endpoint no escribe en la base de datos:
-emite una línea de `tracing` bajo el target `ferris_client`, atribuida al usuario
-de la sesión, con el mensaje acotado y en una sola línea. `FormService` lo usa en
-los fallos de carga y guardado para que un error no desaparezca al cerrar la
-pestaña.
-
-## Form Tours
-
-Un tour es metadata, no código:
-
-- `Form Tour` (`title`, `reference_doctype`, `is_standard`, `save_on_completion`,
-  `show_first_document_tour`, `include_name_field`);
-- `Form Tour Step` (`fieldname`, `title`, `description`, `position`,
-  `next_condition`, `is_table_field`, `parent_field`).
-
-`GET /api/doctype/form-tours/{doctype}` devuelve los tours declarados. El
-formulario muestra un botón **Tour** cuando hay alguno; `Tour` resalta el campo
-con un anillo, hace scroll hasta él y navega con Anterior/Siguiente/Listo. Un
-selector que no case no bloquea el tour: la copy se sigue mostrando.
-`include_name_field` antepone el paso del id y `save_on_completion` guarda el
-documento al terminar. `show_first_document_tour` se conserva como declaración,
-pero el lanzador actual no navega a otro documento: el tour se ejecuta sobre el
-formulario abierto.
+Next: [Forms](/frontend/formularios/) and
+[the Desk SPA and its build](/frontend/ssr-hidratacion/).

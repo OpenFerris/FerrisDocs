@@ -1,47 +1,45 @@
 ---
-title: Backup y migraciones
-description: Copias por motor, ficheros, mundos de plugins, orden de restauración y qué no se puede deshacer con ferris migrate.
+title: Backup and migrations
+description: Per-engine copies, files, plugin worlds, restoration order and what cannot be undone with ferris migrate.
 ---
 
-Un backup de Ferris son **cuatro** cosas: base de datos, ficheros, mundos de
-apps y la clave de los campos `Secret`. Restaurar solo la primera pierde
-adjuntos, customizaciones o credenciales.
+A Ferris backup is **four** things: the database, the files, the app worlds and the
+key for the `Secret` fields. Restoring only the first loses attachments,
+customizations or credentials.
 
-## Qué copiar
+## What to copy
 
-| Pieza | Dónde vive | Cómo se copia |
+| Piece | Where it lives | How it is copied |
 |---|---|---|
-| Base de datos | PostgreSQL, MySQL o SQLite | Volcado lógico o snapshot del volumen. |
-| Ficheros | `FERRIS_FILES_DIR` o el store de objetos | Copia del prefijo/volumen o versionado del bucket. |
-| Mundos de apps | `plugins/<app>/` | Copia del directorio completo. |
-| Clave de secretos | `[secrets] key` / `FERRIS_SECRET_KEY` | Gestor de secretos, **fuera** del backup de la base. |
-| Configuración | `config/ferris.toml` | Junto al despliegue, sin credenciales si se versiona. |
+| Database | PostgreSQL, MySQL or SQLite | Logical dump or volume snapshot. |
+| Files | `FERRIS_FILES_DIR` or the object store | Prefix/volume copy or bucket versioning. |
+| App worlds | `<wasm_dir>/<app>/` (`apps/<app>/` in a bench, `sites/<site>/plugins/<app>/` in a site) | Copy of the whole directory. |
+| Secrets key | `[secrets] key` / `FERRIS_SECRET_KEY` | Secrets manager, **outside** the database backup. |
+| Configuration | `config/ferris.toml` | With the deployment, without credentials if versioned. |
 
 :::danger
-Sin la clave de `[secrets]`, los campos `Secret` son indescifrables. No la
-guardes en el mismo backup que la base de datos: una filtración se convierte en
-un descifrado completo.
+Without the `[secrets]` key, the `Secret` fields are undecryptable. Do not store it
+in the same backup as the database: a leak becomes a full decryption.
 :::
 
-## Backup por motor
+## Backup per engine
 
 ### PostgreSQL
 
 ```bash
-# Formato custom: comprimido y restaurable con pg_restore
+# Custom format: compressed and restorable with pg_restore
 pg_dump --format=custom --no-owner --no-acl \
   --file=/backup/erp-$(date +%F).dump \
   "postgres://ferris@db.internal:5432/erp"
 
-# Restaurar en una base vacía
+# Restore into an empty database
 createdb -h db.internal -U ferris erp_restore
 pg_restore --no-owner --no-acl --dbname=erp_restore \
   /backup/erp-2026-11-20.dump
 ```
 
-Un `pg_dump` es consistente por sí mismo y no bloquea las escrituras normales.
-Para bases grandes, combínalo con la retención de WAL si necesitas
-point-in-time recovery.
+A `pg_dump` is consistent by itself and does not block normal writes. For large
+databases, combine it with WAL retention if you need point-in-time recovery.
 
 ### MySQL / MariaDB
 
@@ -52,24 +50,48 @@ mysqldump --single-transaction --routines --triggers --events \
 mysql -h db.internal -u ferris -p erp_restore < /backup/erp-2026-11-20.sql
 ```
 
-`--single-transaction` da una foto consistente en InnoDB sin bloquear la tabla.
+`--single-transaction` gives a consistent snapshot in InnoDB without locking the
+table.
 
 ### SQLite
 
 ```bash
-# Copia consistente con la base abierta
+# Consistent copy with the database open
 sqlite3 /srv/ferris/mi-app.db ".backup '/backup/mi-app-$(date +%F).db'"
 
-# Alternativa: escribe un fichero nuevo y compacto
+# Alternative: write a new, compact file
 sqlite3 /srv/ferris/mi-app.db "VACUUM INTO '/backup/mi-app-$(date +%F).db'"
 ```
 
-Copiar el `.db` con `cp` mientras el proceso escribe puede producir un fichero
-inconsistente. Usa `.backup`, `VACUUM INTO` o detén el proceso.
+Copying the `.db` with `cp` while the process is writing can produce an
+inconsistent file. Use `.backup`, `VACUUM INTO` or stop the process.
 
-## Ficheros y objetos
+### Built-in backup (SQLite only)
 
-Con store local:
+`ferris backup` takes a consistent snapshot with `VACUUM INTO`, copies the files
+and the config, and writes checksums into `manifest.json`:
+
+```bash
+ferris backup                    # backups/<YYYYMMDDTHHMMSSZ>/
+ferris backup --out /srv/backups
+ferris backup --verify /srv/backups/20260101T000000Z
+ferris restore --from /srv/backups/20260101T000000Z --yes
+```
+
+The directory is the same one the server publishes at
+`GET /backups/<backup>/<artifact>`. Only `manifest.json` and `database.sqlite` are
+downloadable, only for `System Manager`/`Administrator`, and the route does not
+accept `..`, names outside the date pattern or arbitrary files. The server reads
+`FERRIS_BACKUPS_DIR` (`./backups` by default, relative to the project directory);
+it does not create or modify backups.
+
+There is no need to expose `backups/` through the proxy: the server route already
+applies authorization and `Cache-Control: private, no-store`. `config/ferris.toml`
+stays out of the allow-list because it may contain credentials.
+
+## Files and objects
+
+With a local store:
 
 ```bash
 FERRIS_FILES_DIR=/srv/ferris/files
@@ -77,22 +99,22 @@ tar -C "$(dirname "$FERRIS_FILES_DIR")" \
   -czf /backup/files-$(date +%F).tar.gz "$(basename "$FERRIS_FILES_DIR")"
 ```
 
-Si el deploy usa `FileStore::open_shared()`, la raíz efectiva es
-`FERRIS_FILES_DIR` o el directorio temporal del sistema. Confirma cuál es antes
-de dar el backup por bueno: un store en `/tmp` no sobrevive a un reinicio.
+If the deploy uses `FileStore::open_shared()`, the effective root is
+`FERRIS_FILES_DIR` or the system temporary directory. Confirm which one it is
+before calling the backup good: a store in `/tmp` does not survive a restart.
 
-Con S3, Azure o GCS, activa versionado y replicación en el bucket: un backup
-lógico de la base no incluye los objetos.
+With S3, Azure or GCS, enable versioning and replication on the bucket: a logical
+backup of the database does not include the objects.
 
-## Mundos de plugins
+## Plugin worlds
 
 ```bash
 tar -czf /backup/plugins-$(date +%F).tar.gz plugins/
 ```
 
-Cada mundo contiene `customizations/` (metadatos exportados que aplica
-`ferris migrate`), `data/`, `files/` y `secrets/`. Antes de una migración,
-exporta las customizaciones que solo existen en el Desk:
+Each world contains `customizations/` (exported metadata that `ferris migrate`
+applies), `data/`, `files/` and `secrets/`. Before a migration, export the
+customizations that only exist in the Desk:
 
 ```bash
 curl -X POST http://localhost:8000/api/customization/Invoice/export \
@@ -101,26 +123,27 @@ curl -X POST http://localhost:8000/api/customization/Invoice/export \
   -d '{"app": "facturacion"}'
 ```
 
-Sin ese export, una customización hecha en el Desk y no guardada en el mundo no
-está en el backup de `plugins/` y no se recreará en una base nueva.
+Without that export, a customization made in the Desk and not saved to the world is
+not in the `plugins/` backup and will not be recreated on a new database.
 
-## Orden de restauración
+## Restoration order
 
-1. **Infraestructura**: base de datos vacía, Redis (opcional), volumen de
-   ficheros y directorio de `plugins/`.
-2. **Base de datos**: restaura el volcado en la base destino.
-3. **Ficheros**: extrae el store en la ruta que diga `FERRIS_FILES_DIR`.
-4. **Mundos**: extrae `plugins/` en el proyecto.
-5. **Clave de secretos**: instala `[secrets] key` y, si hace falta,
-   `previous_keys`, antes de arrancar.
-6. **Configuración**: coloca `config/ferris.toml` con el entorno correcto.
-7. **Migraciones**: `ferris migrate --dry-run` y luego `ferris migrate`.
-8. **Verificación**: `ferris doctor`, `/health`, abrir un documento con adjunto y
-   un campo `Secret`.
+1. **Infrastructure**: empty database, Redis (optional), file volume and `plugins/`
+   directory.
+2. **Database**: restore the dump into the destination database.
+3. **Files**: extract the store at the path `FERRIS_FILES_DIR` says.
+4. **Worlds**: extract `plugins/` into the project.
+5. **Secrets key**: install `[secrets] key` and, if needed, `previous_keys`, before
+   booting.
+6. **Configuration**: place `config/ferris.toml` with the correct environment.
+7. **Migrations**: `ferris migrate --dry-run` and then `ferris migrate`.
+8. **Verification**: `ferris doctor`, `/health`, open a document with an attachment
+   and a `Secret` field.
 
-El paso 7 es el que aplica `plugins/<app>/customizations/*.json` sobre la base
-restaurada. En una base nueva, es lo que devuelve los Custom Fields y Property
-Setters al estado que la app declara.
+Step 7 is the one that applies `<wasm_dir>/<app>/customizations/*.json` onto the
+restored database. On a new database, it is what returns the Custom Fields and
+Property Setters to the state the app declares. In a deployment with sites, use
+`ferris site migrate --site <site>` for each one.
 
 ```bash
 ferris migrate --dry-run
@@ -128,71 +151,70 @@ ferris migrate
 ferris doctor
 ```
 
-## Migraciones
+## Migrations
 
 ```bash
-ferris migrate --dry-run     # solo lista
-ferris migrate               # aplica
-ferris migrate --target 42   # se detiene en una versión
-ferris migrate --force       # checksum distinto -> aviso, no error
+ferris migrate --dry-run     # only lists
+ferris migrate               # applies
+ferris migrate --target 42   # stops at a version
+ferris migrate --force       # different checksum -> warning, not error
 ```
 
-El runner registra cada versión aplicada y su checksum. Un checksum distinto
-significa que una migración ya aplicada cambió: por defecto es un error, porque
-aplicarla de nuevo no es lo mismo que haberla aplicado bien. `--force` lo
-degrada a aviso y debe ser una decisión consciente.
+The runner records each applied version and its checksum. A different checksum
+means an already applied migration changed: by default it is an error, because
+applying it again is not the same as having applied it well. `--force` downgrades
+it to a warning and should be a conscious decision.
 
-Cada DocType registrado genera una migración `create_table_<doctype>` con versión
-derivada de su nombre. Dos DocTypes que colisionen en versión detienen la
-migración en vez de perder una tabla.
+Each registered DocType generates a `create_table_<doctype>` migration with a
+version derived from its name. Two DocTypes that collide on version stop the
+migration instead of losing a table.
 
 ### Rollback
 
-**No hay rollback automático.** Las migraciones generadas llevan `down_sql`
-(`DROP TABLE IF EXISTS ...`), pero `ferris migrate` no lo ejecuta y no existe un
+**There is no automatic rollback.** The generated migrations carry `down_sql`
+(`DROP TABLE IF EXISTS ...`), but `ferris migrate` does not run it and there is no
 `ferris migrate --down`.
 
-Para revertir: restaura el backup anterior, escribe una migración nueva que
-deshaga el cambio o elimina manualmente lo añadido, siempre con una copia a mano.
+To revert: restore the previous backup, write a new migration that undoes the
+change or manually remove what was added, always with a copy at hand.
 
 :::caution
-Un `--target` menor no deshace migraciones: solo evita aplicar las que están por
-encima. La base no vuelve a un esquema anterior por pedirlo.
+A lower `--target` does not undo migrations: it only prevents applying the ones
+above it. The database does not go back to a previous schema just because you ask.
 :::
 
-## Qué no se puede deshacer
+## What cannot be undone
 
-- **Borrar un DocType, una tabla o una fila de `Custom Field`/`Property Setter`**:
-  no hay historial de DDL, y `ferris migrate` solo reaplica lo que diga el mundo.
-  Un `Secret` borrado sin la clave tampoco se recupera.
-- **Mensajes descartados de la DLQ** sin consumirla antes.
-- **Logs y filas de `Path Log`/`Error Log`** purgados: no son un registro
-  inmutable.
-- **Rotar una clave de secretos** sin conservar la anterior mientras queden
-  filas: esas filas pasan a `UnknownKeyId`.
+- **Deleting a DocType, a table or a `Custom Field`/`Property Setter` row**: there
+  is no DDL history, and `ferris migrate` only reapplies what the world says. A
+  `Secret` deleted without the key cannot be recovered either.
+- **Messages discarded from the DLQ** without consuming it first.
+- **Logs and `Path Log`/`Error Log` rows** purged: they are not an immutable record.
+- **Rotating a secrets key** without keeping the previous one while rows remain:
+  those rows become `UnknownKeyId`.
 
-## Probar la restauración
+## Testing the restoration
 
-Un backup no está probado hasta que se restaura. Hazlo en una base y un
-directorio distintos:
+A backup is not tested until it is restored. Do it on a different database and
+directory:
 
 ```bash
 createdb -h db.internal -U ferris erp_drill
 pg_restore --no-owner --no-acl --dbname=erp_drill /backup/erp-2026-11-20.dump
 
-export FERRIS_JWT_SECRET=...       # uno de pruebas, no el de producción
-export FERRIS_SECRET_KEY=...       # el real, o los Secret no se leen
+export FERRIS_SECRET_KEY=...       # the real one, or the Secret fields cannot be read
 ferris --config /srv/drill/config/ferris.toml migrate --dry-run
 ferris --config /srv/drill/config/ferris.toml doctor
 ```
 
-Comprueba tres cosas concretas: un documento con adjunto se descarga, un campo
-`Secret` se revela con la clave correcta y una customización exportada sigue
-aplicándose.
+Check three specific things: a document with an attachment downloads, a `Secret`
+field is revealed with the correct key and an exported customization is still
+applied.
 
-## Retención
+## Retention
 
-No hay retención automática. Define una política para los volcados de base de
-datos, el store de ficheros y el versionado del bucket, `plugins/` antes de cada
-despliegue, las claves de secretos anteriores (hasta reescribir todas las filas)
-y `Path Log`/`Error Log`, que crecen sin límite.
+There is no automatic retention. Define a policy for the database dumps, the file
+store and bucket versioning, the app worlds (`apps/<app>/` in a bench,
+`sites/<site>/plugins/<app>/` in a site) before each deployment, the previous
+secrets keys (until every row is rewritten) and `Path Log`/`Error Log`, which grow
+without limit.

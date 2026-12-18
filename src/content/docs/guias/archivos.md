@@ -1,25 +1,26 @@
 ---
-title: Archivos
-description: El servicio de ficheros del Desk, los backends soportados, las subidas por bytes y la diferencia con el mundo de una app.
+title: Files
+description: The Desk's file service, the supported backends, byte uploads and how it differs from an app's world.
 ---
 
-Ferris tiene **dos** almacenes de ficheros, y confundirlos es el error más común:
+Ferris has **two** file stores, and confusing them is the most common mistake:
 
-| Almacén | Dueño | Para qué |
+| Store | Owner | What for |
 |---|---|---|
-| servicio de ficheros | el framework | adjuntos, imágenes de campo, el selector del Desk |
-| mundo de la app | la app | todo lo que la app produce y necesita leer |
+| file service | the framework | attachments, field images, the Desk picker |
+| app world | the app | everything the app produces and needs to read |
 
-El servicio de ficheros tiene API HTTP, ACL por fichero y URLs firmadas. El mundo
-es un directorio (`plugins/<app>/`) que solo ve su app, montado en `/world`.
+The file service has an HTTP API, per-file ACLs and signed URLs. The world is a
+directory (`<wasm_dir>/<app>/`; in a bench, `apps/<app>/`) that only its app can
+see, mounted at `/world`.
 
-:::caution[La app escribe en su mundo, no en el host]
-La app no pide al host que guarde un blob: escribe en `/world/files/`. Si necesita
-que un humano lo descargue desde el Desk, o lo adjunta a un documento, o lo sube
-al servicio de ficheros. Son caminos distintos.
+:::caution[The app writes to its world, not to the host]
+The app does not ask the host to store a blob: it writes to `/world/files/`. If it
+needs a human to download it from the Desk, it either attaches it to a document or
+uploads it to the file service. They are different paths.
 :::
 
-## Configuración
+## Configuration
 
 ```toml
 [features]
@@ -35,28 +36,28 @@ image_optimization = true
 image_quality = 85
 ```
 
-| Backend | Cuándo |
+| Backend | When |
 |---|---|
-| `local` | un volumen del host; el más simple |
-| `s3` | S3 o compatible (MinIO, R2) |
+| `local` | a host volume; the simplest |
+| `s3` | S3 or compatible (MinIO, R2) |
 | `azure` | Azure Blob Storage |
 | `gcs` | Google Cloud Storage |
-| `memory` | tests; no persiste |
+| `memory` | tests; does not persist |
 
-`allowed_extensions` vacío significa **todas**. El store vuelve a validar el
-tamaño real y, en imágenes declaradas, los **magic bytes**: no se fía del
-`content-type` ni de la extensión que envía el cliente.
+An empty `allowed_extensions` means **all**. The store revalidates the real size
+and, on declared images, the **magic bytes**: it does not trust the
+`content-type` or the extension the client sends.
 
-:::danger[Sin `files`, no hay rutas]
-Un binario sin el vertical `files` no monta `/api/files`, y el Desk muestra el
-selector como disponible en lugar de fallar en silencio. El flag de runtime
-`[features] files = false` desmonta además la ruta de descargas firmadas `/files`.
+:::danger[Without `files`, there are no routes]
+A binary without the `files` vertical does not mount `/api/files`, and the Desk
+shows the picker as available instead of failing silently. The runtime flag
+`[features] files = false` also unmounts the signed download route `/files`.
 :::
 
-## Subir
+## Uploading
 
-`POST /api/files` recibe los **bytes crudos**, no multipart: el navegador manda un
-`Blob`/`ArrayBuffer` y el servidor se ahorra un parser que confiar.
+`POST /api/files` receives the **raw bytes**, not multipart: the browser sends a
+`Blob`/`ArrayBuffer` and the server saves itself a parser it would have to trust.
 
 ```bash
 curl -X POST localhost:8000/api/files \
@@ -66,16 +67,16 @@ curl -X POST localhost:8000/api/files \
   --data-binary @informe.pdf
 ```
 
-| Cabecera | Uso |
+| Header | Use |
 |---|---|
-| `x-file-name` | nombre visible (se percent-decode) |
-| `content-type` | tipo declarado; el store lo revalida |
+| `x-file-name` | visible name (percent-decoded) |
+| `content-type` | declared type; the store revalidates it |
 
-La subida exige sesión. El `AccessContext` del store registra el propietario y
-aplica después la ACL por fichero: tener sesión no implica poder leer cualquier
-fichero.
+The upload requires a session. The store's `AccessContext` records the owner and
+then applies the per-file ACL: having a session does not imply being able to read
+any file.
 
-## Listar y descargar
+## Listing and downloading
 
 ```http
 GET /api/files?search=informe&limit=100
@@ -83,86 +84,125 @@ GET /api/files/{id}
 DELETE /api/files/{id}
 ```
 
-`GET /api/files` es un **adaptador fino** sobre el método `files.list` de la
-cadena de métodos. Por eso una app que sobrescribe `files.list` cambia lo que el
-selector del Desk muestra —por ejemplo, un Drive propio— sin tocar el frontend:
+`GET /api/files` is a **thin adapter** over the `files.list` method of the method
+chain. That is why an app that overrides `files.list` changes what the Desk picker
+shows —for example, its own Drive— without touching the frontend:
 
-```rust
-methods: vec![descriptor::Method {
-    name: "files.list".to_string(),
-    params: vec![("search".to_string(), "string".to_string())],
-    returns: "array".to_string(),
-    description: "Drive de la app".to_string(),
+```wit
+// inside descriptor.declarations
+method({
+    name: "files.list",
+    params: [("search", "string")],
+    returns: "array",
+    description: "Drive de la app",
     overrides: true,
-}],
+}),
 ```
 
-Necesita la capacidad `overrides`. Ver
-[mundo, rutas y métodos](/apps/mundo-y-rutas/).
+It needs the `overrides` capability. See
+[world, routes and methods](/apps/mundo-y-rutas/).
 
-## URLs firmadas
+## Signed URLs
 
-Para servir un fichero sin sesión (un `<img>` en un correo, un enlace temporal),
-el servicio emite URLs firmadas bajo `/files`:
+To serve a file without a session (an `<img>` in an email, a temporary link), the
+service issues signed URLs under `/files`:
 
 ```text
 /files/<id>?expires=<unix-seconds>&signature=<base64url-hmac-sha256>
 ```
 
-La firma cubre `<id>:<expires>`, así que no se puede cambiar ni el fichero ni el
-plazo. Se activa con `FERRIS_FILES_SIGNING_SECRET`; sin secreto, la firma está
-desactivada y esas rutas no se emiten. El plazo se controla por entorno. Una URL
-firmada caduca: no es un permiso permanente.
+The signature covers `<id>:<expires>`, so neither the file nor the deadline can be
+changed. It is enabled with `FERRIS_FILES_SIGNING_SECRET`; without a secret,
+signing is disabled and those routes are not issued. The deadline is controlled
+by environment. A signed URL expires: it is not a permanent permission.
 
-## Permisos
+## Private download: `/private/files/<path>`
 
-| Acción | Quién |
+Besides `GET /api/files/{id}`, the server exposes the Frappe route for a
+**private** file:
+
+```http
+GET /private/files/<path>
+```
+
+`<path>` is resolved against the metadata table (`file_refs.path`, for example
+`uploads/<id>.pdf`) or, if it does not match, against the file's visible name. It
+is not a filesystem path: `..`, absolute paths and backslashes are rejected
+before querying. The route requires a session and applies the same
+`AccessContext` as `/api/files/{id}`:
+
+| Case | Response |
 |---|---|
-| subir | cualquier usuario con sesión |
-| listar | el adaptador de `files.list`, según la implementación |
-| descargar/borrar | la ACL del fichero (`AccessContext`) |
-| servir por URL firmada | cualquiera con la firma válida y vigente |
+| no session | `401` |
+| another user without ACL | `403` |
+| owner or administrator | `200` |
+| unsafe path, missing file or **public** | `404` |
 
-Una app que implemente su propio `files.list` **hereda** la responsabilidad de
-filtrar por usuario. El motor no la aplica por ti: el método sustituye al base.
+A public file is not served through `/private/files`; its URL is the usual one
+(`/api/files/{id}` or a signed `/files/{id}`). The response is `private, no-store`
+with `X-Content-Type-Options: nosniff`, same as the Desk download.
 
-## Límites
+## Backups
 
-| Límite | Valor por defecto |
+`ferris backup` writes a `backups/<YYYYMMDDTHHMMSSZ>/` directory with
+`manifest.json`, `database.sqlite`, `files/` and `config/`. The server exposes only
+the two restorable artifacts to `System Manager`/`Administrator` at
+`GET /backups/<backup>/<artifact>`; the rest of the tree, including
+`config/ferris.toml`, is not downloadable. See
+[Backup and migrations](/operaciones/backup-y-migraciones/).
+
+## Permissions
+
+| Action | Who |
 |---|---|
-| tamaño por fichero | 50 MB (`max_file_size_mb`) |
-| extensiones | todas si la lista está vacía |
-| optimización de imagen | activa, calidad 85 |
-| subida | bytes crudos, sin multipart |
-| chunks temporales | `ferris-files/tus_uploads/`, no se versiona |
+| upload | any user with a session |
+| list | the `files.list` adapter, depending on the implementation |
+| download/delete | the file's ACL (`AccessContext`) |
+| `/private/files/<path>` | session + ACL; private files only |
+| serve by signed URL | anyone with a valid, current signature |
+| `/backups/<backup>/<artifact>` | `System Manager` or `Administrator` |
 
-Subir un fichero mayor que el límite es un `validation-failed` (422), no un
-corte de conexión silencioso.
+An app that implements its own `files.list` **inherits** the responsibility of
+filtering by user. The engine does not apply it for you: the method replaces the
+base one.
 
-## Mundo de la app: lo que no es el servicio
+## Limits
+
+| Limit | Default value |
+|---|---|
+| size per file | 50 MB (`max_file_size_mb`) |
+| extensions | all if the list is empty |
+| image optimization | **not applied**: the Desk uploads with `optimize: false`; `[files] image_optimization` is read but not used |
+| upload | raw bytes, no multipart |
+| resumable upload | **not implemented**: no code writes tus. In a checkout, `.part` leftovers may remain in `ferris-files/tus_uploads/` from a retired implementation; they are not an active route |
+
+Uploading a file larger than the limit is a `validation-failed` (422), not a
+silent connection cut.
+
+## App world: what is not the service
 
 ```rust
-// El estado privado de la app. Nadie más lo ve, no hay ACL que aplicar.
+// The app's private state. Nobody else sees it, there is no ACL to apply.
 std::fs::write("/world/files/export.csv", csv.as_bytes())?;
 ```
 
-Ventajas: cero latencia de red, sin permisos que modelar, el fichero viaja con el
-mundo. Límites: no se sirve por HTTP y no lo ve el Desk. Si necesitas ambas cosas,
-escribe en `/world` y adjunta el resultado a un documento (o súbelo al servicio
-con la sesión del usuario).
+Advantages: zero network latency, no permissions to model, the file travels with
+the world. Limits: it is not served over HTTP and the Desk does not see it. If you
+need both, write to `/world` and attach the result to a document (or upload it to
+the service with the user's session).
 
-:::tip[Regla práctica]
-Si el fichero lo va a abrir una persona desde el Desk, es del servicio. Si es
-entrada/salida interna de la app (caché, exportaciones, material TLS), es del
-mundo.
+:::tip[Rule of thumb]
+If a person is going to open the file from the Desk, it belongs to the service. If
+it is the app's internal input/output (cache, exports, TLS material), it belongs
+to the world.
 :::
 
 ## Checklist
 
-- [ ] `files` está compilado y `[features] files = true`.
-- [ ] `[files] backend` apunta a un destino que existe y es escribible.
-- [ ] `max_file_size_mb` y `allowed_extensions` son los que quieres, no los de
-      ejemplo.
-- [ ] Si hay CDN, `cdn_url` es alcanzable desde el navegador.
-- [ ] Si usas URLs firmadas, `FERRIS_FILES_SIGNING_SECRET` está definido.
-- [ ] Un override de `files.list` filtra por usuario.
+- [ ] `files` is compiled and `[features] files = true`.
+- [ ] `[files] backend` points to a destination that exists and is writable.
+- [ ] `max_file_size_mb` and `allowed_extensions` are the ones you want, not the
+      example ones.
+- [ ] If there is a CDN, `cdn_url` is reachable from the browser.
+- [ ] If you use signed URLs, `FERRIS_FILES_SIGNING_SECRET` is defined.
+- [ ] An override of `files.list` filters by user.

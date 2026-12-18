@@ -1,97 +1,118 @@
 ---
 title: Fieldtypes
-description: Los 47 fieldtypes canónicos de Ferris, su valor de wire y los extras que no están en Frappe.
+description: The 47 canonical Ferris fieldtypes, their wire value and the extras that are not in Frappe.
 ---
 
-La lista canónica vive en `ferris_schema::fieldtype::FIELDTYPES`. El **nombre de wire** es el de Frappe, con espacios y mayúsculas exactas
-(`Small Text`, no `SmallText`); no hay alias camelCase. `fieldtype::canonical(name)` resuelve el nombre y devuelve `None`
-para cualquier otro; la ruta de escritura de personalización, el registro de
-plugins y la carga de DocTypes almacenados **rechazan** un `None`.
+The canonical list lives in `ferris_schema::fieldtype::FIELDTYPES`. The **wire name** is Frappe's, with the exact spaces and capitalization
+(`Small Text`, not `SmallText`); there is no camelCase alias. `fieldtype::canonical(name)` resolves the name and returns `None`
+for any other; the customization write path, the plugin
+registry and the loading of stored DocTypes **reject** a `None`.
 
-Un `fieldtype` no es una columna SQL: el motor guarda el documento como JSON y
-valida/renderiza según el tipo. Siete tipos llevan lógica propia en Ferris.
+The `fieldtype` **does** decide the SQL column: every declared field has a real
+column except the ones in `NON_STORED_FIELDTYPES` (the three breaks,
+`Table` —which lives in its child table—, `HTML`, `Button`, `Image`, `Fold` and
+`Heading`). The document is reconstructed from those columns, not from a JSON blob;
+only a field declared `JSON` stores JSON as a value. Besides
+storage, the type fixes the validation and the Desk control.
 
-## Catálogo
+About twenty types carry their own rule: `Link`, `Select`, `Email`, `Phone`,
+`URL`, `Currency`/`Float`, `Int`, `Percent`, `Rating`, `Duration`,
+`Geolocation`, `Signature`, `Attach`, `Date`/`Datetime`/`Time`, `Check` and `JSON`,
+plus `Password`/`Secret` on write. The rest only apply `reqd`,
+`max_length` and the declared limits.
 
-| Fieldtype | Grupo | Notas |
+## Catalogue
+
+| Fieldtype | Group | Notes |
 |---|---|---|
-| `Data` | texto | Cadena corta; el tipo por defecto |
-| `Text` | texto | Texto de varias líneas |
-| `Small Text` | texto | Texto medio |
-| `Long Text` | texto | Texto largo |
-| `Text Editor` | texto | Editor enriquecido (HTML saneado) |
-| `Markdown Editor` | texto | Markdown; el Desk lo previsualiza |
-| `Code` | texto | `options` declara el lenguaje |
-| `HTML` | texto | Bloque HTML de solo lectura |
-| `HTML Editor` | texto | HTML editable — **extra de Ferris** |
-| `JSON` | texto | Objeto o array serializado; se valida al escribir |
-| `Password` | secreto | Se hashea; al leer llega una máscara, no el valor |
-| `Secret` | secreto | Cifrado AES-256-GCM, recuperable por contexto confiable — **extra** |
-| `Phone` | texto | Valida formato telefónico — **extra** |
-| `Email` | texto | Valida dirección de correo — **extra** |
-| `URL` | texto | Valida URL — **extra** |
-| `Color` | texto | Color con selector; cadena de color — **extra tipado** |
-| `Select` | elección | `options` separadas por `\n` |
-| `Link` | relación | `options` es el DocType destino; el motor comprueba que no esté vacío |
-| `Dynamic Link` | relación | El destino lo nombra otro campo (`options`) |
-| `Table` | tabla | Tabla hija; `options` es el DocType hijo |
-| `Table MultiSelect` | tabla | Varias filas de un DocType hijo enlazado |
-| `Check` | booleano | `0`/`1` |
-| `Int` | número | Entero |
-| `Float` | número | Decimal; `precision` |
-| `Currency` | número | Importe con moneda |
-| `Percent` | número | Porcentaje; `min_value`/`max_value` |
-| `Rating` | número | Valoración |
-| `Duration` | número | Duración como número |
-| `Date` | fecha | Fecha ISO (`YYYY-MM-DD`) |
-| `Datetime` | fecha | Fecha y hora |
-| `Time` | fecha | Hora |
-| `Week` | fecha | Semana ISO — **extra de Ferris** |
-| `Image` | medio | Imagen con vista previa |
-| `File` | medio | Fichero — **extra** (Frappe usa `Attach`) |
-| `Attach` | medio | Adjunto (`File`) |
-| `Attach Image` | medio | Adjunto restringido a imagen |
-| `Attachment Gallery` | medio | Galería de imágenes |
-| `Signature` | medio | Firma dibujada |
-| `Barcode` | medio | Código de barras |
-| `Geolocation` | medio | Coordenadas |
-| `Read Only` | presentación | Muestra un valor calculado |
-| `Button` | presentación | Acción, no dato |
-| `Heading` | presentación | Solo rótulo de sección — **extra** |
-| `Tab Break` | layout | Abre una pestaña; no lleva valor |
-| `Section Break` | layout | Abre una sección; no lleva valor |
-| `Column Break` | layout | Abre una columna; no lleva valor |
-| `Widget` | widget | Widget del Desk renderizado en el formulario; `options` es `<app>/<widget>` y no lleva valor — **extra** |
+| `Data` | text | Short string; the default type |
+| `Text` | text | Multi-line text |
+| `Small Text` | text | Medium text |
+| `Long Text` | text | Long text |
+| `Text Editor` | text | Rich editor (sanitized HTML) |
+| `Markdown Editor` | text | Markdown; the Desk previews it |
+| `Code` | text | `options` declares the language |
+| `HTML` | text | Read-only HTML block |
+| `HTML Editor` | text | Editable HTML — **Ferris extra** |
+| `JSON` | text | Serialized object or array; validated on write |
+| `Password` | secret | Hashed; reading returns a mask, not the value |
+| `Secret` | secret | AES-256-GCM encryption, recoverable by a trusted context — **extra** |
+| `Phone` | text | Validates phone format — **extra** |
+| `Email` | text | Validates an email address — **extra** |
+| `URL` | text | Validates a URL — **extra** |
+| `Color` | text | Color with a picker; color string — **typed extra** |
+| `Select` | choice | `options` separated by `\n` |
+| `Link` | relation | `options` is the target DocType; the engine checks that the row exists on write (a broken reference is `422`, `LinkNotFound`; a virtual target is decided by its provider). The picker searches with `link_filters` if the field declares it |
+| `Dynamic Link` | relation | The target is named by another field (`options`) |
+| `Table` | table | Real child table; `options` is the child DocType |
+| `Table MultiSelect` | multiple relation | Comma-separated list of names in a `VARCHAR` column; `options` is the linked DocType. It is not a child table |
+| `Check` | boolean | `0`/`1` |
+| `Int` | number | Integer |
+| `Float` | number | Decimal; `precision` |
+| `Currency` | number | Exact amount (`NUMERIC(21,9)`/`DECIMAL(21,9)`; `TEXT` in SQLite). Travels as a canonical decimal string, never as `f64`; `precision` is the scale and is validated, not rounded |
+| `Percent` | number | Exact percentage, same path as `Currency`; `min_value`/`max_value` |
+| `Rating` | number | Rating |
+| `Duration` | number | Duration edited as `HH:MM:SS`; stored in seconds |
+| `Date` | date | ISO date (`YYYY-MM-DD`) |
+| `Datetime` | date | Date and time |
+| `Time` | date | Time |
+| `Week` | date | ISO week — **Ferris extra** |
+| `Image` | media | Image of the field indicated by `options` (read-only) |
+| `File` | media | File — **extra** (Frappe uses `Attach`) |
+| `Attach` | media | Attachment (`File`) |
+| `Attach Image` | media | Attachment restricted to an image |
+| `Attachment Gallery` | media | Image gallery |
+| `Signature` | media | Drawn signature |
+| `Barcode` | media | Barcode |
+| `Geolocation` | media | Coordinates |
+| `Read Only` | presentation | Shows a computed value |
+| `Button` | presentation | Opens the `DocType Action` of its `options`; stores no data |
+| `Heading` | presentation | Section label only — **extra** |
+| `Tab Break` | layout | Opens a tab; carries no value |
+| `Section Break` | layout | Opens a section; carries no value |
+| `Column Break` | layout | Opens a column; carries no value |
+| `Widget` | widget | Desk widget rendered in the form; `options` is `<app>/<widget>` and it carries no value — **extra** |
 
-`is_layout(name)` reconoce los tres breaks en ambas grafías. Ni los breaks ni
-`Widget` almacenan valor en el documento.
+`is_layout(name)` recognizes the three breaks in both spellings. The breaks,
+`Widget`, `HTML`, `Button`, `Image` and `Heading` do not store a value in the
+document; `Table` has no column of its own because its rows live in the child
+table.
 
-## Los extras de Ferris
+## The Ferris extras
 
-Frappe documenta 38 fieldtypes (los cubre un test de cobertura). Ferris añade
-nueve:
+Frappe documents 38 fieldtypes (a coverage test covers them). Ferris adds
+nine:
 
-| Extra | Por qué existe |
+| Extra | Why it exists |
 |---|---|
-| `Week` | Semana ISO como tipo propio |
-| `File` | Un fichero del store, no solo un adjunto |
-| `Heading` | Elemento de formulario solo con rótulo |
-| `Secret` | Credencial **recuperable** (OAuth client secret, clave de webhook), cifrada, no un hash irreversible como `Password` |
-| `HTML Editor` | HTML editable |
-| `Phone` | Valida formato en vez de dejarlo a `Data` + `options` |
-| `Email` | Ídem para correo |
-| `URL` | Ídem para URL |
-| `Widget` | Un widget del Desk renderizado en el formulario; `options` nombra `<app>/<widget>` y no viaja en el payload |
+| `Week` | ISO week as its own type |
+| `File` | A file from the store, not just an attachment |
+| `Heading` | Form element with only a label |
+| `Secret` | **Recoverable** credential (OAuth client secret, webhook key), encrypted, not an irreversible hash like `Password` |
+| `HTML Editor` | Editable HTML |
+| `Phone` | Validates the format instead of leaving it to `Data` + `options` |
+| `Email` | Same for email |
+| `URL` | Same for URL |
+| `Widget` | A Desk widget rendered in the form; `options` names `<app>/<widget>` and it does not travel in the payload |
 
-`Secret` es el caso que más importa: declarar una credencial recuperable como`Password` la guarda como hash y la devuelve enmascarada para siempre. `Secret`
-la cifra y permite `read_secret` a un contexto de confianza.
+`Secret` is the case that matters most: declaring a recoverable credential as `Password` stores it as a hash and returns it masked forever. `Secret`
+encrypts it and allows `read_secret` to a trusted context.
 
-## Dónde se usa el nombre
+## Exact decimals
 
-| Consumidor | Qué hace |
+`Currency` and `Percent` do not use `f64`. The value lives in `Value::Decimal` and is
+serialized as a canonical string (`"0.1"`, `"100"`), the column is `NUMERIC(21,9)`
+in PostgreSQL, `DECIMAL(21,9)` in MySQL and `TEXT` in SQLite, and the aggregates are
+computed in decimal. A value with more decimals than `precision` is rejected. The
+detail is in [documents](/apps/data/#decimales-exactos).
+
+## Where the name is used
+
+| Consumer | What it does |
 |---|---|
-| Macro `#[field(type = "…")]` | Valida en compilación; emite el nombre canónico |
-| Builders (`FieldMeta::data`, `::link`, …) | Emiten el canónico |
-| `describe()` de un plugin | El host valida con `canonical` antes de registrar |
-| `POST /api/customization/{doctype}/fields` | Rechaza un tipo desconocido |
-| Desk | Elige el widget de edición por `fieldtype` |
+| `#[field(type = "…")]` macro | Validates at compile time; emits the canonical name |
+| Builders (`FieldMeta::data`, `::link`, …) | Emit the canonical one |
+| A plugin's `describe()` | Does not declare fields: the host validates `doctypes/*.json` with `canonical` when loading the bundle |
+| Loading of `doctypes/*.json` | Rejects an unknown `fieldtype` before registering the DocType |
+| `POST /api/customization/{doctype}/fields` | Rejects an unknown type |
+| Desk | Chooses the edit widget by `fieldtype` |

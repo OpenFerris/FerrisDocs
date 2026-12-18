@@ -1,131 +1,161 @@
 ---
-title: Receta — dashboards
-description: Declarar un dashboard como documento o desde una app, sembrar sus widgets, darle estilo, editarlo y comprobarlo.
+title: Recipe — dashboards
+description: Declare a dashboard as a document or from an app, seed its widgets, style it, edit it and check it.
 ---
 
-Un dashboard es una ruta y una lista ordenada de instancias de widget. Se puede
-declarar de dos formas y el Desk las trata igual: documento `Dashboard` o
-`describe().dashboards` de una app.
+A dashboard is a route and an ordered list of widget instances. It can be
+declared in two ways and the Desk treats them the same: a `Dashboard` document
+or a `Dashboard` fixture in the app's `fixtures/*.json` (the fixture owns the
+app's desktop and mobile lists).
 
-## Opción A: documento `Dashboard`
+## Option A: `Dashboard` document
 
-La vía sin recompilar. El `name` del documento **es** el id del dashboard.
+The path without recompiling. The document's `name` **is** the dashboard id.
 
-| Campo | Para qué |
+| Field | What it is for |
 |---|---|
-| `label` | título de la cabecera (si falta, se usa el id) |
-| `route` | URL del Desk, p. ej. `/proyectos` |
-| `is_default` | mostrarlo en `/` (el primero gana) |
-| `style` | objeto `DashboardStyle` (`background`, `gap_px`, `padding_px`, `border_radius`, `title_full_screen`) |
-| `widgets` | tabla hija `Dashboard Widget` con las colocaciones |
+| `label` | header title (if missing, the id is used) |
+| `route` | Desk URL, e.g. `/proyectos` |
+| `is_default` | show it on `/` (the first one wins) |
+| `style` | `DashboardStyle` object (`background`, `background_custom`, `gap_px`, `columns`, `row_height_px`, `max_rows`, `title_full_screen`, `expandable`) |
+| `widgets` / `mobile_widgets` | child `Dashboard Widget` tables with the desktop (64 × 36) and mobile (36 × 64) placements |
 
-Cada fila de `Dashboard Widget` es un `WidgetInstance`:
+Each `Dashboard Widget` row is a `WidgetInstance`:
 
-| Campo | Significado |
+| Field | Meaning |
 |---|---|
-| `widget_id` | id único dentro del dashboard (si falta, `row-{idx}`) |
-| `widget` | referencia `owner.name`, p. ej. `host.stat` |
-| `label` | título propio de esta instancia |
-| `params` | valores como `[[nombre, valor], …]` |
-| `style` | `StyleSpec` de la instancia |
-| `span`, `col`, `row`, `rows` | caja en la rejilla de 12 |
+| `widget_id` | unique id inside the dashboard (if missing, `row-{idx}`) |
+| `parent_widget` | container id for flattened `host.container` children |
+| `widget` | `owner.name` reference, e.g. `host.stat` |
+| `label` | this instance's own title |
+| `params` | values as `[[name, value], …]` |
+| `style` | the instance's `StyleSpec` |
+| `span`, `col`, `row`, `rows` | exact box in the list's stage cells: desktop 64 × 36, mobile 36 × 64 |
 
-## Opción B: desde la app
+## Option B: from the app (fixture)
+
+The app ships `fixtures/dashboards.json` with a `Dashboard` row. `widgets` uses
+desktop 64 × 36 cells and `mobile_widgets` independent 36 × 64 cells:
 
 ```json
-// describe() de la app
 {
-  "dashboards": [{
-    "id": "ops-overview",
-    "label": "Operaciones",
+  "doctype": "Dashboard",
+  "records": [{
+    "name": "ops-overview",
+    "label": "Operations",
     "route": "/ops-overview",
-    "default": false,
-    "style": { "gap_px": 16, "padding_px": 24 },
+    "is_default": false,
+    "style": { "gap_px": 16, "expandable": true },
     "widgets": [
-      { "id": "borradores", "widget": "host.stat",
-        "params": [["doctype", "Task"], ["docstatus", "0"], ["title", "Borradores"]],
-        "span": 3, "rows": 2 },
-      { "id": "tendencia", "widget": "host.trend",
-        "params": [["doctype", "Task"], ["days", "30"]], "span": 6, "rows": 4 }
+      { "widget_id": "borradores", "widget": "host.stat",
+        "params": [["doctype", "Task"], ["docstatus", "draft"], ["title", "Drafts"]],
+        "span": 21, "rows": 9 },
+      { "widget_id": "recientes", "widget": "host.table",
+        "params": [["doctype", "Work Part"], ["filters", "[[\"workflow_state\",\"equals\",\"Submitted\"]]"],
+                   ["columns", "[{\"field\":\"name\"},{\"field\":\"date\",\"label\":\"Fecha\"}]"]],
+        "span": 64, "rows": 6 }
+    ],
+    "mobile_widgets": [
+      { "widget_id": "borradores", "widget": "host.stat",
+        "params": [["doctype", "Task"], ["docstatus", "draft"], ["title", "Drafts"]],
+        "span": 36, "rows": 9 },
+      { "widget_id": "recientes", "widget": "host.table",
+        "params": [["doctype", "Work Part"], ["filters", "[[\"workflow_state\",\"equals\",\"Submitted\"]]"],
+                   ["columns", "[{\"field\":\"name\"},{\"field\":\"date\",\"label\":\"Fecha\"}]"]],
+        "span": 36, "rows": 11 }
     ]
   }]
 }
 ```
 
-La app declara; el Desk **siembra**. Sobre esa semilla se guarda el override
-compartido, y desde ese momento la fila guardada manda.
+The app declares; the Desk **seeds**. The shared override is saved on top of
+that seed, and from then on the saved row wins.
 
-## Reglas de la ruta
+## Route rules
 
-- La ruta es obligatoria y la valida el servidor contra los prefijos reservados
-  del Desk. Una ruta inutilizable **descarta** el dashboard del feed y deja un
-  aviso en el log; no se pinta a medias.
-- Las rutas son únicas entre dashboards. Un duplicado se descarta igual.
-- Como mucho **uno** es `default`: el primero registrado gana y el resto se
-  rechaza con un aviso.
-- El catch-all de la tabla de rutas (`/*rest`) resuelve la ruta declarada en el
-  cliente; el servidor registra solo las rutas que existen de verdad, así que una
-  URL desconocida da 404 en una carga directa.
+- The route is mandatory and the server validates it against the Desk's reserved
+  prefixes. An unusable route **discards** the dashboard from the feed and leaves
+  a warning in the log; it is not half-rendered.
+- Routes are unique across dashboards. A duplicate is discarded the same way.
+- At most **one** is `default`: the first registered wins and the rest are
+  rejected with a warning.
+- The catch-all of the route table (`/*rest`) resolves the declared route on the
+  client; the server registers only the routes that really exist, so an unknown
+  URL gives a 404 on a direct load.
 
-## Geometría y estilo
+## Geometry and style
 
-- `span` va de 1 a 12; `rows` de 1 a 64; cada fila mide 72 px.
-- Un `size`/`min` declarado en la definición del widget fija el tamaño de partida
-  y el mínimo al que el builder deja encoger.
-- Un widget sin celdas (`col`/`row` ausentes) se coloca en el primer hueco libre
-  al normalizar. Por eso una semilla escrita a mano no necesita coordenadas.
-- El estilo se resuelve en tres niveles: global del Desk → declarado → override
-  guardado. El de la instancia solo compite con el de su definición.
+- `span` and `rows` are exact cells of the list's stage (desktop 64 × 36, mobile
+  36 × 64); nothing is scaled.
+- A `Widget` definition's `span`/`rows`/`min_span`/`min_rows` set the desktop
+  starting size and minimum; `mobile_span`/`mobile_rows`/`mobile_min_span`/
+  `mobile_min_rows` set the mobile ones.
+- A widget without cells (missing `col`/`row`) is placed in the first free slot
+  when normalizing. That is why a hand-written seed needs no coordinates.
+- Style is resolved in three levels: Desk global → declared → saved override. The
+  instance's own only competes with its definition's.
 
 :::tip
-Si dos widgets se solapan, no edites el JSON a mano: el servidor normaliza al
-guardar y devuelve la lista ya colocada. Esa respuesta es lo que hay que mirar.
+If two widgets overlap, do not edit the JSON by hand: the server normalizes when
+saving and returns the list already placed. That response is what you should
+look at.
 :::
 
-## Editarlo
+## Editing it
 
-Quien tenga el derecho de edición entra en modo edición desde la top bar:
+Anyone with the edit right enters edit mode from the top bar:
 
-1. arrastra para mover y usa la esquina para redimensionar (se confirma al soltar);
-2. abre la paleta y añade widgets del catálogo, agrupados por `category`;
-3. ajusta título, subtítulo, tamaño y parámetros en el panel de propiedades;
-4. guarda: se envía la lista completa y la configuración del tablero.
+1. drag to move and use the corner to resize (confirmed on release);
+2. open the palette and add widgets from the catalogue, grouped by `category`;
+3. select a `host.container` tile to make the palette add widgets **inside**
+   its mini grid, where each child is a normal widget with its own drag, resize,
+   parameters and style; the container itself has independent style properties
+   (background, border, padding, radius, shadow) in **Customization**;
+4. adjust title, subtitle, size and parameters in the properties panel;
+5. save: the full list and the dashboard configuration are sent.
 
-"Cancelar" restaura la instantánea de la entrada al modo edición, no la semilla
-original.
+"Cancel" restores the snapshot from when edit mode was entered, not the original
+seed.
 
-## Permisos
+A widget definition can be hidden from the visual palette by turning off
+`visible_in_editor` on its `Widget` DocType row (or setting it in a
+`fixtures/*.json` row). It stays resolvable for explicit dashboard documents,
+seeds, fixtures and saved layouts, so private widgets are added by configuration
+rather than offered globally in the editor.
 
-Editar un dashboard significa escribir la fila compartida `Dashboard Layout`
-(`{owner}:{dashboard}`). El derecho que lo gobierna es el `create` de ese DocType,
-que por defecto tiene el rol administrador; conceder ese permiso a otro rol abre la
-edición de dashboards a ese rol. `delete` se controla igual y hace volver a la
-semilla.
+## Permissions
 
-En un dashboard que **es** un documento (`document` binding), el gate es `Write`
-sobre ese documento: no hay override por usuario, lo que guarda uno lo ve todo el
-mundo.
+Editing a dashboard means writing the shared `Dashboard Layout` row
+(`{owner}:{dashboard}`). The right that governs it is the `create` of that
+DocType, which by default belongs to the administrator role; granting that
+permission to another role opens dashboard editing to that role. `delete` is
+controlled the same way and makes it fall back to the seed.
 
-Un widget puede además declarar `requires`; si la capacidad no está disponible, el
-cuerpo no se monta y el resto del tablero sigue.
+On a dashboard that **is** a document (`document` binding), the gate is `Write`
+on that document: there is no per-user override, what one person saves everyone
+sees.
 
-## Comprobación manual
+A widget can also declare `requires`; if the capability is not available, the
+body is not mounted and the rest of the board carries on.
 
-1. Crea el `Dashboard` con dos widgets y abre su `route`: aparece la rejilla.
-2. Recarga: el orden y las celdas son los mismos (normalización estable).
-3. Mueve un widget, guarda y abre la URL en otro navegador: el cambio es
-   compartido, porque el override es uno solo.
-4. Quita el `route` o duplícalo: el dashboard desaparece del feed y el log dice
-   por qué.
-5. Entra con un usuario sin el derecho de edición: no hay paleta ni asas, y la
-   rejilla se ve igual.
-6. Marca `is_default` en dos documentos: solo uno responde en `/`.
+## Manual check
+
+1. Create the `Dashboard` with two widgets and open its `route`: the grid
+   appears.
+2. Reload: the order and the cells are the same (stable normalization).
+3. Move a widget, save and open the URL in another browser: the change is
+   shared, because there is a single override.
+4. Remove the `route` or duplicate it: the dashboard disappears from the feed and
+   the log says why.
+5. Sign in with a user without the edit right: there is no palette or handles,
+   and the grid looks the same.
+6. Set `is_default` on two documents: only one answers on `/`.
 
 :::caution
-Un dashboard declarado en una app y otro en un documento con la misma ruta no se
-fusionan: uno de los dos se descarta. Comprueba las rutas antes de duplicar un
-tablero para "probar".
+A dashboard declared in an app and another one in a document with the same route
+are not merged: one of the two is discarded. Check the routes before duplicating
+a board "to try things out".
 :::
 
-Ver [Dashboards y widgets](/frontend/dashboards-y-widgets/) para el modelo interno
-y [Widgets](/guias/widgets/) para el cuerpo de cada tarjeta.
+See [Dashboards and widgets](/frontend/dashboards-y-widgets/) for the internal
+model and [Widgets](/guias/widgets/) for the body of each card.

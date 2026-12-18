@@ -1,39 +1,40 @@
 ---
-title: Producción
-description: Build, base de datos, Redis, JWT, TLS, CORS, workers, migraciones y actualización de una instalación Ferris.
+title: Production
+description: Build, database, Redis, sessions, TLS, CORS, workers, migrations and upgrading of a Ferris installation.
 ---
 
-Esta página es la lista de decisiones que separan una instalación de desarrollo
-de una que atiende tráfico real. No hay un modo "producción" mágico: Ferris
-aplica lo que diga `ferris.toml` y falla cuando la configuración no se puede
-cumplir.
+This page is the list of decisions that separate a development installation from
+one that serves real traffic. There is no magic "production" mode: Ferris applies
+what `ferris.toml` says and fails when the configuration cannot be met.
 
 ## Build
 
 ```bash
-# Todo
+# Everything
 cargo build -p ferris-cli --release --features full
 
-# Mínimo coherente: API + Desk
+# Coherent minimum: API + Desk
 cargo build -p ferris-cli --release --no-default-features --features api,web
 ```
 
-Una build mínima obliga a apagar en `[features]` todo lo que no se compiló:
-`realtime`, `jobs`, `scheduler`, `email`, `files`, `print`, `report`, `search` y
-`webhooks` a `false`. El binario no adivina: si pides `print = true` sin
-la feature, `serve` no arranca.
+A minimal build forces you to turn off in `[features]` everything that was not
+compiled: `realtime`, `jobs`, `scheduler`, `email`, `files`, `print`, `report`,
+`search` and `webhooks` to `false`. The binary does not guess: if you ask for
+`print = true` without the feature, `serve` does not boot.
 
-No compiles `full` "por si acaso": cada vertical añade dependencias, tiempo de
-build y superficie de ataque. Elige las que uses y apaga el resto en las dos
-capas.
+Do not compile `full` "just in case": each vertical adds dependencies, build time
+and attack surface. Choose the ones you use and turn off the rest in both layers.
 
-## Base de datos
+## Database
 
-- **PostgreSQL o MySQL** para varias réplicas, backups en caliente y
-  concurrencia real; **SQLite** para una instancia única, en un volumen
-  persistente.
-- `ssl_mode = "verify-full"` si la base cruza una red, y `max_connections` por
-  debajo del límite del motor sumando réplicas y workers.
+- **PostgreSQL or MySQL** for several replicas, hot backups and real concurrency;
+  **SQLite** for a single instance, on a persistent volume.
+- SQLite is a **single-writer** engine: the pool is capped at one connection and
+  the process's API, worker and scheduler share that session. Keep them in the same
+  `ferris serve` and do not point a second process at the same file; to split
+  roles use PostgreSQL or MySQL.
+- `ssl_mode = "verify-full"` if the database crosses a network, and
+  `max_connections` below the engine's limit, adding up replicas and workers.
 
 ```toml
 [database]
@@ -47,14 +48,14 @@ max_connections = 30
 ssl_mode = "verify-full"
 ```
 
-El pool se crea una vez por proceso. Un `worker` y un `api` separados abren cada
-uno el suyo: cuenta ambos.
+The pool is created once per process. A separate `worker` and `api` each open their
+own: count both.
 
 ## Redis
 
-Redis es opcional. Si está, la cola lo usa; si no, cae a la base de datos con un
-aviso en el log. Para producción con varios workers, Redis evita que todos
-compitan por las mismas filas.
+Redis is optional. If it is there, the queue uses it; if not, it falls back to the
+database with a warning in the log. For production with several workers, Redis
+keeps them all from competing for the same rows.
 
 ```toml
 [redis]
@@ -62,29 +63,30 @@ url = "redis://:clave@redis.internal:6379"
 max_connections = 20
 ```
 
-La contraseña embebida se redacta en los informes, pero sigue estando en el
-fichero: inyéctala por `REDIS_URL` si el fichero se versiona.
+The embedded password is redacted in reports, but it is still in the file: inject
+it through `REDIS_URL` if the file is versioned.
 
-## JWT y secretos
+## Sessions and secrets
 
 ```bash
-export FERRIS_JWT_SECRET="$(openssl rand -hex 32)"
 export FERRIS_SECRET_KEY="$(openssl rand -hex 32)"
 ```
 
-- Sin secreto JWT, con menos de 32 caracteres o con `change-me-in-production`,
-  el arranque falla.
-- Sin `[secrets] key`, el proceso arranca pero escribir o revelar un campo
-  `Secret` falla; si el catálogo declara alguno, el arranque lo avisa.
+- There is no JWT signing secret. The session is a `ferris_session` cookie (or
+  `__Host-ferris_session` with TLS or an HTTPS `external_url`) backed by
+  `tab_session_store`; `serve`, `run` and `dev` boot without any authentication
+  variable.
+- Without `[secrets] key`, the process boots but writing or revealing a `Secret`
+  field fails; if the catalogue declares one, boot warns.
 
-La clave de `[secrets]` no se deriva del JWT: rotar la firma de tokens no debe
-dejar ilegibles los secretos guardados.
+The `[secrets]` key is independent of any session credential: rotating it does not
+close sessions, and closing sessions does not leave the stored secrets unreadable.
 
 ## TLS
 
-Dos opciones válidas, nunca las dos a medias:
+Two valid options, never both half-done:
 
-### TLS en el proceso
+### TLS in the process
 
 ```toml
 [server]
@@ -96,24 +98,24 @@ key_path = "/etc/ferris/tls/privkey.pem"
 min_version = "1.3"
 ```
 
-Ventaja: las cookies de sesión se marcan `Secure` y el proceso conoce el
-esquema. Coste: el certificado y su rotación son responsabilidad del proceso.
+Advantage: the session cookies are marked `Secure` and the process knows the
+scheme. Cost: the certificate and its rotation are the process's responsibility.
 
-### TLS en el proxy
+### TLS at the proxy
 
-El proceso habla HTTP plano en la red interna; `external_url` sigue siendo
-obligatorio para OAuth y para cualquier URL absoluta.
+The process speaks plain HTTP on the internal network; `external_url` is still
+mandatory for OAuth and for any absolute URL.
 
 :::danger
-Con TLS terminado en el proxy, `[server.tls]` no existe y las cookies **no** se
-marcan `Secure`. Si eso no es aceptable, termina TLS en Ferris o añade la marca
-en el proxy con una regla explícita.
+With TLS terminated at the proxy, `[server.tls]` does not exist and the cookies are
+**not** marked `Secure`. If that is not acceptable, terminate TLS at Ferris or add
+the marker at the proxy with an explicit rule.
 :::
 
 ## CORS
 
-Déjalo apagado si el Desk y la API se sirven desde el mismo origen, que es el
-caso normal.
+Leave it off if the Desk and the API are served from the same origin, which is the
+normal case.
 
 ```toml
 [server]
@@ -121,11 +123,11 @@ enable_cors = true
 cors_origins = ["https://app.example.com"]
 ```
 
-No hay comodín. Un `"*"` se rechaza con un aviso y la lista queda inerte. La capa
-permite credenciales, así que un origen comodín sería un agujero, no una
-comodidad.
+There is no wildcard. A `"*"` is rejected with a warning and the list stays inert.
+The layer allows credentials, so a wildcard origin would be a hole, not a
+convenience.
 
-## Límites
+## Limits
 
 ```toml
 [server]
@@ -133,65 +135,97 @@ request_timeout_secs = 30
 body_limit_mb = 25
 ```
 
-- `request_timeout_secs` cubre la petición completa; al vencer responde `504`.
-- `body_limit_mb` se aplica en el router. Alinéalo con el proxy.
+- `request_timeout_secs` covers the whole request; on expiry it responds `504`.
+- `body_limit_mb` is applied in the router. Align it with the proxy.
 
-Un timeout bajo corta informes legítimos; uno alto mantiene ocupados los workers
-con clientes lentos.
+A low timeout cuts legitimate reports; a high one keeps the workers busy with slow
+clients.
 
-## Workers y scheduler
+## Worker stack {#stack-de-los-workers}
 
-Un proceso `--all` sirve todo, incluido el cron. Con varias réplicas eso ejecuta
-el scheduler varias veces. Separa roles:
+Each thread of the process's runtime gets a sizeable stack. The default is
+**16 MiB**, the size at which a `data.apply` write and its post-commit hooks do not
+overflow tokio's 2 MiB stack:
+
+```toml
+[runtime]
+worker_stack_mb = 16
+```
+
+`FERRIS_WORKER_STACK_MB` overrides the value from the file. Below 2 MiB the value
+is rejected and the runtime is not built; below 16 MiB it is accepted but
+`ferris doctor`/`ferris info` flag it. `RUST_MIN_STACK` is no longer the way: the
+explicit `thread_stack_size` replaces it. Raising it is safe; lowering it does not
+fix an overflow.
+
+## Process memory
+
+The CLI limits the **glibc arenas** to two (`mallopt(M_ARENA_MAX, 2)`) on the first
+line of `main`, before creating the runtime. Without that limit, a server with 12+
+tokio threads and transient JSON/`Value` buffers lets glibc create up to
+`8 × cores` 64 MiB arenas; freed memory stays in them, and a `ferris dev` in debug
+with one app reached ~1 GiB while the guest used 3.3 MiB. With the limit, the same
+process stays at ~50 MiB. An explicit `MALLOC_ARENA_MAX` still wins if the operator
+wants more allocation parallelism.
+
+Guest memory is independent and **has no framework ceiling**: the runtime does not
+install `StoreLimits`, so an app can grow as far as the machine goes. The process is
+the unit of failure: if the guest exhausts RAM, the cgroup/systemd kills and
+restarts the whole server. In debug, compiling or reloading a large wasm component
+can spike Cranelift; wasmtime's compilation cache avoids repeating it on the next
+boot.
+
+## Workers and scheduler
+
+An `--all` process serves everything, including cron. With several replicas that
+runs the scheduler several times. Split roles:
 
 ```bash
-# Réplicas de borde
+# Edge replicas
 ferris serve --api --web --realtime
 
-# Una sola réplica de fondo
+# A single background replica
 ferris serve --worker --scheduler
 ```
 
-El scheduler, además, respeta `System Settings.enable_scheduler`: si está a `0`,
-el rol arranca pero no ejecuta cron y lo dice en el log.
+The scheduler also respects `System Settings.enable_scheduler`: if it is `0`, the
+role starts but does not run cron and says so in the log.
 
-## Migraciones
+## Migrations
 
 ```bash
 ferris migrate --dry-run
 ferris migrate
 ```
 
-En un pipeline, el Job de migración corre contra producción y solo si termina
-bien se arrancan o actualizan las réplicas; si falla, no sirvas la versión nueva.
-No hay rollback automático: una migración aplicada se revierte restaurando una
-copia o escribiendo otra migración; el `down_sql` generado no se ejecuta desde
-el CLI. Antes de migrar, haz y prueba un backup
-(ver [Backup y migraciones](/operaciones/backup-y-migraciones/)).
+In a pipeline, the migration job runs against production and only if it finishes
+well are the replicas started or updated; if it fails, do not serve the new
+version. There is no automatic rollback: an applied migration is reverted by
+restoring a copy or writing another migration; the generated `down_sql` is not run
+from the CLI. Before migrating, make and test a backup
+(see [Backup and migrations](/operaciones/backup-y-migraciones/)).
 
-## Actualización sin downtime
+## Upgrading without downtime
 
-Ferris no coordina versiones entre réplicas. Lo que sí puedes hacer: migraciones
-compatibles hacia atrás (añadir antes, retirar después), migrar antes de cambiar
-el tráfico, desplegar por oleadas comprobando `/health` y los logs, y mantener
-un solo scheduler durante la transición. Lo que no puedes hacer es arrancar dos
-versiones con esquemas incompatibles y esperar que la migración las reconcilie.
+Ferris does not coordinate versions between replicas. What you can do:
+backwards-compatible migrations (add first, remove later), migrate before shifting
+traffic, deploy in waves checking `/health` and the logs, and keep a single
+scheduler during the transition. What you cannot do is boot two versions with
+incompatible schemas and expect the migration to reconcile them.
 
-## Errores de arranque esperables
+## Expected boot errors
 
-| Mensaje | Causa | Solución |
+| Message | Cause | Solution |
 |---|---|---|
-| `FERRIS_JWT_SECRET is not configured` | Falta el secreto | Definir la variable o `[auth] jwt_secret`. |
-| `JWT secret must be at least 32 characters` | Secreto corto | Generar 32+ caracteres. |
-| `the configuration asks for subsystems this binary was not compiled with` | Matriz de features | Recompilar o apagar el flag. |
-| `every requested role was disabled...` | `[features]` vació los roles | Habilitar un rol o recompilar. |
-| `tls.require_client_cert is set but tls.client_ca_path is missing` | mTLS incompleto | Añadir la CA o quitar la exigencia. |
-| `invalid secret-field key material` | Clave AEAD malformada | 32 bytes en hex o base64. |
-| `failed to bind host:port` | Puerto ocupado o host inválido | Cambiar `port`/`host`. |
+| `the configuration asks for subsystems this binary was not compiled with` | Feature matrix | Rebuild or turn the flag off. |
+| `every requested role was disabled...` | `[features]` emptied the roles | Enable a role or rebuild. |
+| `tls.require_client_cert is set but tls.client_ca_path is missing` | Incomplete mTLS | Add the CA or drop the requirement. |
+| `invalid secret-field key material` | Malformed AEAD key | 32 bytes in hex or base64. |
+| `failed to bind host:port` | Port in use or invalid host | Change `port`/`host`. |
 
-## Después de arrancar
+## After booting
 
-Ejecuta `ferris doctor` y `curl -s https://erp.example.com/health`, y revisa los
-logs del primer minuto: roles activos, features apagadas, avisos de CORS, clave
-de secretos y store de ficheros. Casi todos los problemas de una instalación
-nueva se ven ahí antes que en una petición.
+Run `ferris doctor` and `curl -s https://erp.example.com/health`, and review the
+first minute of logs: active roles, disabled features, CORS warnings, secrets key
+and file store. Almost every problem of a new installation shows up there before
+it shows up in a request.

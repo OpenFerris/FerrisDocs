@@ -1,24 +1,24 @@
 ---
 title: ferris role-permissions
-description: Lee y escribe las filas DocPerm en la base configurada, con sus derechos, permlevel y alcance, y por qué un cambio por CLI no se aplica hasta reiniciar.
+description: Reads and writes the DocPerm rows in the configured database, with their rights, permlevel and scope, and why a CLI change is not applied until a restart.
 ---
 
-`ferris role-permissions` gestiona las filas de permisos por rol y DocType que
-el motor de autorización fusiona en cada arranque. Es el equivalente en CLI del
-*Role Permissions Builder* del Desk.
+`ferris role-permissions` manages the per-role, per-DocType permission rows that
+the authorization engine merges on every boot. It is the CLI equivalent of the
+Desk's *Role Permissions Builder*.
 
 ```bash
 ferris role-permissions <list|set|delete>
 ```
 
-Requiere un proyecto (`Cargo.toml`) y una base alcanzable: abre el pool con la
-configuración del proyecto, igual que `migrate`.
+It requires a project (`Cargo.toml`) and a reachable database: it opens the pool
+with the project configuration, just like `migrate`.
 
 ## `list [doctype]`
 
-Sin argumentos lista todas las filas; con un DocType, solo las suyas. La salida
-es un array JSON con la fila completa (todos los derechos, `permlevel`,
-`if_owner` y `apply_to_all_doctypes`).
+With no arguments it lists all rows; with a DocType, only its own. The output is
+a JSON array with the full row (all rights, `permlevel`, `if_owner` and
+`apply_to_all_doctypes`).
 
 ```bash
 ferris role-permissions list
@@ -27,105 +27,105 @@ ferris role-permissions list Invoice
 
 ## `set <doctype> <role>`
 
-Crea o reemplaza **la fila entera** para la clave natural
+Creates or replaces **the whole row** for the natural key
 `(doctype, role, permlevel)`.
 
 ```bash
 ferris role-permissions set <doctype> <role> [flags]
 ```
 
-| Flag | Efecto |
+| Flag | Effect |
 |---|---|
-| `--permlevel <N>` | Nivel de permiso; por defecto `0`. |
-| `--read` | Lectura. |
-| `--write` | Escritura. |
-| `--create` | Creación. |
-| `--delete` | Borrado. |
-| `--submit` | Envío (documentos sometibles). |
-| `--cancel` | Cancelación. |
-| `--amend` | Enmienda. |
-| `--print` | Impresión. |
-| `--email` | Envío por email. |
-| `--share` | Compartición. |
-| `--report` | Informes. |
-| `--import` | Importación. |
-| `--export` | Exportación. |
-| `--if-owner` | El derecho solo alcanza a documentos cuyo `owner` es el usuario. |
-| `--all-doctypes` | Aplica la regla a todos los DocTypes, no solo al indicado. |
+| `--permlevel <N>` | Permission level; `0` by default. |
+| `--read` | Read. |
+| `--write` | Write. |
+| `--create` | Create. |
+| `--delete` | Delete. |
+| `--submit` | Submit (submittable documents). |
+| `--cancel` | Cancel. |
+| `--amend` | Amend. |
+| `--print` | Print. |
+| `--email` | Email. |
+| `--share` | Share. |
+| `--report` | Reports. |
+| `--import` | Import. |
+| `--export` | Export. |
+| `--if-owner` | The right only reaches documents whose `owner` is the user. |
+| `--all-doctypes` | Applies the rule to all DocTypes, not only the given one. |
 
-Los flags son **el estado completo** de la fila, no incrementos: un `set` sin
-`--read` escribe `read = false`. Para añadir un derecho, repite los que quieras
-conservar.
+The flags are **the complete state** of the row, not increments: a `set` without
+`--read` writes `read = false`. To add a right, repeat the ones you want to keep.
 
 ```bash
-# un rol de lectura y escritura, sin borrado
+# a read and write role, without delete
 ferris role-permissions set Invoice "Billing User" --read --write --create
 
-# solo sobre sus propios documentos
+# only over its own documents
 ferris role-permissions set Invoice "Billing User" --read --if-owner
 
-# un rol que vale para cualquier DocType
+# a role that applies to any DocType
 ferris role-permissions set Invoice "Auditor" --read --report --all-doctypes
 ```
 
-`--permlevel` mayor que 0 se **almacena** pero el motor no lo traduce: los
-controles a nivel de campo no existen todavía, y el comando lo avisa. Un
-`permlevel 0` es el que participa en las sentencias de autorización.
+`--permlevel 0` takes part in the document authorization statements. A
+`--permlevel` greater than 0 is a **field** rule: the engine merges it into
+`effective_meta` and restricts read/write of the fields declared at that level.
+The `--set-user-permissions` flag delegates management of `User Permission`
+without granting the role matrix.
 
 ## `delete <doctype> <role>`
 
-Elimina **todas** las filas de ese par, en todos los niveles de permiso:
+Deletes **all** rows for that pair, at every permission level:
 
 ```bash
 ferris role-permissions delete Invoice "Billing User"
 ```
 
-No hay `--force` ni confirmación: el comando borra y termina.
+There is no `--force` or confirmation: the command deletes and exits.
 
-## Dónde se guarda y cuándo se aplica
+## Where it is stored and when it is applied
 
-Las filas son documentos `DocPerm` escritos por el motor de documentos, así que
-una fila creada por CLI y una creada por REST son la misma fila y pasan por la
-misma validación y los mismos hooks. La clave natural
-`(doctype, role, permlevel)` hace que un `set` repetido sobrescriba en vez de
-duplicar.
+The rows are `DocPerm` documents written by the document engine, so a row created
+by CLI and one created by REST are the same row and go through the same
+validation and the same hooks. The natural key `(doctype, role, permlevel)` makes
+a repeated `set` overwrite instead of duplicate.
 
-La diferencia importante es **cuándo surte efecto**:
+The important difference is **when it takes effect**:
 
-| Vía | Efecto |
+| Path | Effect |
 |---|---|
-| `ferris role-permissions set` / `delete` | Escribe en la base. Un servidor en marcha lo lee en su **próximo reinicio**. |
-| `POST /api/authz/role-permissions` (Desk) | Escribe y **recarga en caliente** la política del servidor que atiende la petición. |
+| `ferris role-permissions set` / `delete` | Writes to the database. A running server reads it on its **next restart**. |
+| `POST /api/authz/role-permissions` (Desk) | Writes and **hot-reloads** the policy of the server handling the request. |
 
-:::caution Un cambio por CLI no es un cambio en vivo
-Si editas permisos mientras el servidor corre, la API seguirá aplicando la
-política anterior hasta que reinicies. El propio comando lo recuerda al escribir;
-para un cambio inmediato usa el endpoint del Desk.
+:::caution A CLI change is not a live change
+If you edit permissions while the server is running, the API will keep applying
+the previous policy until you restart. The command itself reminds you when it
+writes; for an immediate change use the Desk endpoint.
 :::
 
-## Ejemplos completos
+## Complete examples
 
 ```bash
-# ver qué hay hoy
+# see what is there today
 ferris role-permissions list
 
-# dar lectura/escritura/creación a un rol de módulo
+# give read/write/create to a module role
 ferris role-permissions set "Sales Order" "Sales User" --read --write --create
 
-# permitir envío solo a un manager
+# allow submission only to a manager
 ferris role-permissions set "Sales Order" "Sales Manager" \
   --read --write --create --submit --cancel --amend
 
-# quitar el acceso de un rol
+# remove a role's access
 ferris role-permissions delete "Sales Order" "Sales User"
 
-# mismo cambio en otro proyecto
+# same change in another project
 ferris --dir /srv/billing role-permissions list Invoice
 ```
 
-:::note Coherencia con la política declarada
-El motor instala las reglas declaradas en el código y las de esta tabla en el
-mismo arranque, con una sola traducción. Una fila que contradiga una regla
-declarada no se “arregla” sola: ambas se combinan según la política del motor, y
-por eso conviene revisar `list` antes de asumir qué está permitido.
+:::note Consistency with the declared policy
+The engine installs the rules declared in code and those of this table on the
+same boot, with a single translation. A row that contradicts a declared rule is
+not "fixed" by itself: both are combined according to the engine's policy, which
+is why it is worth reviewing `list` before assuming what is allowed.
 :::

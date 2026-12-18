@@ -1,14 +1,14 @@
 ---
-title: ferris shell y ferris benchmark
-description: El REPL que reejecuta la CLI, el passthrough sin -- y los cinco benchmarks reales con sus límites de seguridad al escribir en Redis.
+title: ferris shell and ferris benchmark
+description: The REPL that re-runs the CLI, passthrough without -- and the five real benchmarks with their safety limits when writing to Redis.
 ---
 
-Dos comandos de uso interno: uno para encadenar la CLI sin salir del terminal y
-otro para medir los caminos que el framework usa de verdad.
+Two commands for internal use: one to chain the CLI without leaving the terminal
+and another to measure the paths the framework really uses.
 
 ## `ferris shell`
 
-Sin argumentos abre un REPL sobre la propia CLI:
+With no arguments it opens a REPL over the CLI itself:
 
 ```bash
 ferris shell
@@ -21,34 +21,34 @@ ferris> !ls plugins
 ferris> exit
 ```
 
-Qué hace cada línea:
+What each line does:
 
-| Línea | Efecto |
+| Line | Effect |
 |---|---|
-| Vacía | No hace nada y vuelve a preguntar. |
-| `exit` o `quit` | Cierra el REPL. `Ctrl-D` también. |
-| `!<comando>` | Lo ejecuta con `sh -c`; un fallo no cierra el shell ni cambia su estado. |
-| Cualquier otra | Se parte por espacios y se ejecuta como subcomando de `ferris`. |
+| Empty | Does nothing and prompts again. |
+| `exit` or `quit` | Closes the REPL. `Ctrl-D` too. |
+| `!<command>` | Runs it with `sh -c`; a failure neither closes the shell nor changes its state. |
+| Anything else | It is split on spaces and run as a `ferris` subcommand. |
 
-Cada subcomando se lanza como **proceso nuevo** con el mismo ejecutable
-(`current_exe`), no como una llamada en memoria. Si termina con código distinto
-de 0, el REPL lo imprime pero sigue vivo.
+Each subcommand is launched as a **new process** with the same executable
+(`current_exe`), not as an in-memory call. If it exits with a code other than 0,
+the REPL prints it but stays alive.
 
-Con argumentos, el comando es un passthrough y termina:
+With arguments, the command is a passthrough and exits:
 
 ```bash
 ferris shell doctor
 ferris shell config get server.port
 ```
 
-No hace falta `--` entre `shell` y el comando: `ferris shell info` es válido
-porque `shell` no define otros flags. Si el subcomando falla, la CLI devuelve su
-propio error con código 1 y el mensaje `` `ferris <cmd>` exited with N ``; no
-propaga el código del hijo.
+No `--` is needed between `shell` and the command: `ferris shell info` is valid
+because `shell` defines no other flags. If the subcommand fails, the CLI returns
+its own error with code 1 and the message `` `ferris <cmd>` exited with N ``; it
+does not propagate the child's code.
 
-:::note Requiere un proyecto
-Tanto el REPL como el passthrough comprueban que hay `Cargo.toml`. `ferris shell
-info` fuera de un proyecto falla antes de ejecutar nada.
+:::note It requires a project
+Both the REPL and the passthrough check that there is a `Cargo.toml`.
+`ferris shell info` outside a project fails before running anything.
 :::
 
 ## `ferris benchmark`
@@ -57,39 +57,39 @@ info` fuera de un proyecto falla antes de ejecutar nada.
 ferris benchmark [-w WHAT] [-i N] [-n WORKERS] [--allow-remote-write]
 ```
 
-| Flag | Por defecto | Efecto |
+| Flag | Default | Effect |
 |---|---|---|
-| `-w`, `--what` | `all` | `api`, `database`, `realtime`, `jobs` o `print`. |
-| `-i`, `--iterations` | `1000` | Operaciones por benchmark (mínimo 1). |
-| `-n`, `--concurrency` | `8` | Workers y conexiones de base de datos. Techo 256; `0` se trata como 1. |
-| `--allow-remote-write` | desactivado | Permite que `realtime` y `jobs` escriban en un Redis que no es esta máquina. |
+| `-w`, `--what` | `all` | `api`, `database`, `realtime`, `jobs` or `print`. |
+| `-i`, `--iterations` | `1000` | Operations per benchmark (minimum 1). |
+| `-n`, `--concurrency` | `8` | Workers and database connections. Ceiling 256; `0` is treated as 1. |
+| `--allow-remote-write` | off | Lets `realtime` and `jobs` write to a Redis that is not this machine. |
 
-`all` ejecuta los cinco en orden: API, base de datos, realtime, jobs y print.
+`all` runs the five in order: API, database, realtime, jobs and print.
 
-### Qué mide cada uno
+### What each one measures
 
-- **`api`** — peticiones HTTP a `/api/health` del servidor configurado
-  (`http://<server.host>:<server.port>/api/health`) o a `FERRIS_BENCH_URL`. Antes
-  de medir exige una respuesta 2xx: un 404 significa que el servidor está vivo
-  pero no sirve ese endpoint, y eso no es una medición.
-- **`database`** — `SELECT 1` (`health_check`) a través del pool, con
-  `--concurrency` tareas. Ajusta `max_connections` al menos al número de workers.
-- **`realtime`** — `PUBLISH` a un canal propio de la ejecución
-  (`ferris:bench-<pid>-<nanos>`), así que no alcanza a los suscriptores de la
-  app. No hay tráfico real y nada se guarda en disco.
-- **`jobs`** — encola trabajos durables en una cola propia
-  (`bench-<pid>-<nanos>`) y la borra al terminar (`DEL queue:<nombre>`).
-- **`print`** — renderiza un PDF Typst con la primera plantilla incluida
-  (`Invoice`) e informa del tamaño medio y máximo.
+- **`api`** — HTTP requests to `/api/health` of the configured server
+  (`http://<server.host>:<server.port>/api/health`) or to `FERRIS_BENCH_URL`.
+  Before measuring it requires a 2xx response: a 404 means the server is alive
+  but does not serve that endpoint, and that is not a measurement.
+- **`database`** — `SELECT 1` (`health_check`) through the pool, with
+  `--concurrency` tasks. Set `max_connections` to at least the number of workers.
+- **`realtime`** — `PUBLISH` to a channel of the run itself
+  (`ferris:bench-<pid>-<nanos>`), so it does not reach the app's subscribers.
+  There is no real traffic and nothing is stored on disk.
+- **`jobs`** — enqueues durable jobs in a queue of its own
+  (`bench-<pid>-<nanos>`) and deletes it on exit (`DEL queue:<name>`).
+- **`print`** — renders a Typst PDF with the first bundled template (`Invoice`)
+  and reports the average and maximum size.
 
-### Informe
+### Report
 
-Cada benchmark imprime `ops`, `throughput`, `min`, `mean`, `p50`, `p95`, `p99` y
-`max`, más el número de errores y el primero de ellos si los hubo. Solo las
-operaciones correctas cuentan como muestras: un fallo no aporta latencia.
+Each benchmark prints `ops`, `throughput`, `min`, `mean`, `p50`, `p95`, `p99` and
+`max`, plus the number of errors and the first one if there were any. Only
+successful operations count as samples: a failure contributes no latency.
 
-Si no hubo **ninguna** operación correcta, el comando falla; no presenta una
-tabla de ceros como resultado.
+If there were **no** successful operations, the command fails; it does not
+present a table of zeros as a result.
 
 ```text
 == Database (SELECT 1) ==
@@ -99,12 +99,12 @@ tabla de ceros como resultado.
   p95:           0.28ms
 ```
 
-### Seguridad de escritura remota
+### Remote write safety
 
-`realtime` y `jobs` **escriben** en el Redis configurado. El comando solo lo
-considera local si el host es `localhost`, `127.0.0.1`, `::1`, `0.0.0.0` o el
-hostname de esta máquina, y siempre que la URL sea TCP (un socket Unix no cuenta
-como local). En cualquier otro caso se niega:
+`realtime` and `jobs` **write** to the configured Redis. The command only
+considers it local if the host is `localhost`, `127.0.0.1`, `::1`, `0.0.0.0` or
+this machine's hostname, and only if the URL is TCP (a Unix socket does not count
+as local). In any other case it refuses:
 
 ```text
 the jobs benchmark enqueues 1000 durable jobs at redis://cache.internal:6379,
@@ -112,29 +112,29 @@ which is not this machine. Point redis.url at a local instance, or pass
 --allow-remote-write if that is really where you meant to measure.
 ```
 
-Publicar en el Redis real de otro equipo dispara sus handlers de realtime; por
-eso la excepción es un flag explícito y no un valor por defecto.
+Publishing to another machine's real Redis triggers its realtime handlers; that
+is why the exception is an explicit flag and not a default.
 
-## Ejemplos
+## Examples
 
 ```bash
-# todos los benchmarks, con el servidor ya arrancado
+# all benchmarks, with the server already started
 ferris serve --api &
 ferris benchmark
 
-# solo base de datos, 5000 operaciones y 16 workers
+# database only, 5000 operations and 16 workers
 ferris benchmark --what database --iterations 5000 --concurrency 16
 
-# medir otro despliegue
+# measure another deployment
 FERRIS_BENCH_URL=https://erp.example.com/api/health \
   ferris benchmark --what api
 
-# escribir en un Redis compartido, a sabiendas
+# write to a shared Redis, knowingly
 ferris benchmark --what jobs --allow-remote-write
 ```
 
-:::caution `api` no arranca el servidor
-El benchmark de API solo mide: necesita un `ferris serve --api` (o un despliegue
-equivalente) escuchando y un `/api/health` que responda 2xx. El de base de datos
-sí abre su propio pool, y falla si la base configurada no es alcanzable.
+:::caution `api` does not start the server
+The API benchmark only measures: it needs a `ferris serve --api` (or an equivalent
+deployment) listening and an `/api/health` that returns 2xx. The database one does
+open its own pool and fails if the configured database is unreachable.
 :::

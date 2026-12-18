@@ -1,14 +1,15 @@
 ---
-title: Autenticación (API)
-description: Login por sesión, cookie y CSRF, MFA con TOTP y códigos de respaldo, OAuth2/PKCE y qué pasa con JWT.
+title: Authentication (API)
+description: Session-based login, cookie and CSRF, MFA with TOTP and backup codes, recovery, invitations, API keys and OAuth2 + userinfo.
 ---
 
-Ferris autentica con **sesiones en cookie**. El login valida la contraseña
-(Argon2id), crea una sesión en la tabla `Session`, escribe la cookie y devuelve el
-token CSRF en una cabecera para que el cliente pueda mutar.
+Ferris authenticates with **cookie sessions**. The login validates the password
+(Argon2id), creates a session in `tab_session_store` through `tower-sessions` +
+`axum-login`, writes the cookie and returns the CSRF token in a header so the
+client can mutate.
 
-Las rutas de sesión se montan **fuera** del middleware `require_auth`: son la
-forma de entrar. `logout`, en cambio, lleva el gate CSRF.
+The session routes are mounted **outside** the `require_auth` middleware: they are
+the way in. `logout`, on the other hand, carries the CSRF gate.
 
 ## Login
 
@@ -21,8 +22,8 @@ Content-Type: application/json
 { "username": "admin@local", "password": "ferrisAdmin123" }
 ```
 
-`username` acepta tanto el `email` como el `username` del usuario; la búsqueda
-prueba `email` primero y `username` después.
+`username` accepts both the user's `email` and `username`; the lookup tries
+`email` first and `username` afterwards.
 
 ```bash
 curl -s -i -c cookies.txt -X POST http://localhost:8000/api/auth/login \
@@ -30,7 +31,7 @@ curl -s -i -c cookies.txt -X POST http://localhost:8000/api/auth/login \
   -d '{"username":"admin@local","password":"ferrisAdmin123"}'
 ```
 
-Respuesta correcta: `200` con la identidad pública y dos artefactos.
+Successful response: `200` with the public identity and two artifacts.
 
 ```http
 Set-Cookie: ferris_session=…; HttpOnly; SameSite=Lax; Path=/
@@ -43,26 +44,39 @@ X-CSRF-Token: 9f2c…
   "user_type": "SystemUser" }
 ```
 
-Fallos posibles:
+The cookie is called `__Host-ferris_session` and carries `Secure` when TLS is
+configured **or** `[server] external_url` is `https://`; in development over
+plain HTTP it is called `ferris_session` and does not carry `Secure`. `logout` and
+expired sessions clear the cookie with the same name, `Path`, `Secure` and
+`Domain`.
 
-| Estado | `error` | Cuándo |
+Possible failures:
+
+| Status | `error` | When |
 |---|---|---|
-| `401` | `unauthorized` | Credenciales vacías, usuario/contraseña inválidos, cuenta deshabilitada |
-| `429` | `rate_limited` | Se agotaron los intentos (`max_login_attempts`, 5 por defecto) |
-| `500` | `internal` | Fallo de almacenamiento; el mensaje no describe la causa |
+| `401` | `unauthorized` | Empty credentials, invalid user/password, disabled account |
+| `429` | `rate_limited` | Attempts exhausted (`max_login_attempts`, 5 by default) |
+| `500` | `internal` | Storage failure; the message does not describe the cause |
 
-El bloqueo cuenta **solo fallos**, por IP y por cuenta, y un login correcto limpia
-ambos contadores. La IP sale de `X-Forwarded-For` o `X-Real-IP`.
+The account lockout is persisted in `User.failed_login_attempts` and
+`User.locked_until`, so every replica sees it; the per-IP counter is
+local to the process. A successful login clears both. The IP is the TCP peer of
+the connection: `X-Forwarded-For` and `X-Real-IP` are **not** consulted, because they are
+controlled by the client.
+
+Every rejected attempt writes a `login_failed` row in `Activity Log`; a
+successful login writes `login` and a session close writes `logout`.
 
 ## MFA
 
-Si la cuenta tiene MFA activo, el login **no** abre sesión: responde `200` con
+If the account has MFA enabled, the login does **not** open a session: it responds `200` with
 
 ```json
 { "mfa_required": true, "challenge": "8b1d4a3e-…" }
 ```
 
-El reto dura 5 minutos, es de un solo uso y vive en memoria del proceso:
+The challenge lasts 5 minutes, is single-use and lives in **the session itself**, not in
+a process map. That is why `verify` can land on another replica:
 
 ```bash
 curl -s -c cookies.txt -D headers.txt -X POST \
@@ -71,24 +85,20 @@ curl -s -c cookies.txt -D headers.txt -X POST \
   -d '{"challenge":"8b1d4a3e-…","code":"123456"}'
 ```
 
-`code` es un TOTP (ventana de ±1 periodo) **o** un código de respaldo de un solo
-uso. El éxito devuelve la respuesta de un login normal, con cookie y CSRF.
+`code` is a TOTP (±1 period window) **or** a single-use backup code. Success
+returns the response of a normal login, with cookie and CSRF.
 
-:::caution[Un proceso, un reto]
-El mapa de retos pendientes es local al proceso. Con varias instancias, el
-`verify` debe llegar a la que emitió el `challenge`, o el reto hay que
-externalizarlo.
-:::
+### MFA self-service
 
-### Autoservicio de MFA
-
-Las tres rutas van dentro de `require_auth` y del gate CSRF.
+The three routes sit inside `require_auth` and the CSRF gate. They also require the
+**account password** in the body: a live session is not enough
+to enroll another authenticator or to turn off the second factor.
 
 ```bash
-# 1. Generar secreto y códigos de respaldo (no activa todavía)
+# 1. Generate the secret and backup codes (does not activate yet)
 curl -s -b cookies.txt -X POST http://localhost:8000/api/auth/mfa/enable \
   -H "Content-Type: application/json" -H "X-CSRF-Token: $CSRF" \
-  -d '{"account_name":"admin@local"}'
+  -d '{"account_name":"admin@local","password":"ferrisAdmin123"}'
 ```
 
 ```json
@@ -99,39 +109,61 @@ curl -s -b cookies.txt -X POST http://localhost:8000/api/auth/mfa/enable \
 }
 ```
 
-Los códigos de respaldo se devuelven **solo** ahí; el servidor guarda sus hashes.
+The backup codes are returned **only** there; the server stores Argon2
+hashes. The TOTP secret is stored as a `Secret` field (AES-256-GCM): without a
+`[secrets]` key installed, `enable` fails closed with `KeyMissing` instead of
+writing the secret in the clear.
 
 ```bash
-# 2. Verificar el primer código TOTP; solo entonces se activa
+# 2. Verify the first TOTP code; only then is it activated
 curl -s -b cookies.txt -X POST http://localhost:8000/api/auth/mfa/activate \
   -H "Content-Type: application/json" -H "X-CSRF-Token: $CSRF" \
-  -d '{"code":"123456"}'
+  -d '{"code":"123456","password":"ferrisAdmin123"}'
 # {"status":"enabled","id":"admin@local"}
 
-# 3. Desactivar probando un TOTP o gastando un código de respaldo
+# 3. Disable by proving a TOTP or spending a backup code
 curl -s -b cookies.txt -X POST http://localhost:8000/api/auth/mfa/disable \
   -H "Content-Type: application/json" -H "X-CSRF-Token: $CSRF" \
-  -d '{"code":"123456"}'
+  -d '{"code":"123456","password":"ferrisAdmin123"}'
 # {"status":"disabled","id":"admin@local"}
 ```
 
-`enable` sobre una cuenta ya activa, o `activate` sin secreto pendiente,
-responden `400`. El emisor, dígitos y periodo salen de `[auth]` (`mfa_issuer`,
-`mfa_enabled`), no de la petición.
+A missing or incorrect password is a `400` and changes nothing. `enable` on
+an already active account, or `activate` with no pending secret, respond `400`. The issuer is `Ferris`; the digits, the period and the number of backup codes
+come from `AuthConfig`, not from the request.
 
-## Sesión actual
+A TOTP cannot be reused: the last spent step is persisted in
+`User.mfa_last_step` with an atomic conditional update, shared by
+every replica.
+
+## Password policy (read-only)
+
+`GET /api/auth/password-policy` returns the active strength threshold. It requires a
+session; there is no write verb because the value is deployment configuration
+(`[auth] password_min_score`), not a Desk setting.
+
+```json
+{ "min_score": 3, "max_score": 4 }
+```
+
+Settings → Security shows these numbers and the heuristic that produces them. A
+process with no policy installed responds `0` (composition only).
+
+## Current session
 
 ```bash
 curl -s -b cookies.txt -D headers.txt http://localhost:8000/api/auth/session
 ```
 
-Devuelve la identidad pública y vuelve a poner `X-CSRF-Token` en la respuesta.
-Es la forma de recuperar el token tras recargar la página. Sin cookie o con una
-sesión caducada responde `401` (`not signed in` / `session expired`).
+Returns the public identity and puts `X-CSRF-Token` back in the response.
+It is the way to recover the token after reloading the page. Without a cookie or with an
+expired session it responds `401` (`not signed in` / `session expired`).
 
-La sesión caduca por tiempo absoluto (`session_timeout_minutes`, 60) o por
-inactividad (`idle_timeout_minutes`). Al superar `max_sessions_per_user` (5), el
-login responde `429` en vez de expulsar otra pestaña.
+The session expires by absolute time (`session_timeout_minutes`, 60) or by
+inactivity (`session_idle_timeout_minutes`, 30). The sliding window is
+renewed on every request; the absolute ceiling is not. A session with no absolute date
+—an inherited row— is not considered live. When `max_sessions_per_user` (5) is exceeded,
+the login responds `429` instead of evicting another tab.
 
 ## Logout
 
@@ -141,29 +173,108 @@ curl -s -o /dev/null -w '%{http_code}\n' -b cookies.txt -X POST \
   -H "X-CSRF-Token: $CSRF"
 ```
 
-Responde `204`, borra la sesión del almacén y manda la cookie con `Max-Age=0`.
-Lleva CSRF a propósito: un formulario de otro sitio no debe poder cerrar tu
-sesión.
+It responds `204`, removes the session from the store and sends the cookie with `Max-Age=0`,
+reusing the name, `Path`, `Secure` and `Domain`. It carries CSRF on purpose: a
+form from another site must not be able to close your session.
 
-## JWT y claves de API
+## Password recovery and email verification
 
-El middleware acepta dos credenciales sin cookie:
+Both flows issue a 32-byte token, store only its SHA-256 digest in the
+user row and send the link through the host's `MailerPort`. The token is not
+logged or returned in the response.
 
-- `Authorization: Bearer <jwt>` — HS256 con `FERRIS_JWT_SECRET` (o
-  `JWT_SECRET`), mínimo 32 caracteres; access 24 h, refresh 30 días en `[auth]`.
-- `Authorization: token <key>:<secret>` — API key de Frappe (tabla `API Key`).
+| Route | Session | Response |
+|---|---|---|
+| `POST /api/auth/password-reset/request` | no | Always `204`; the body is `{"email":"…"}`. |
+| `POST /api/auth/password-reset/confirm` | no | `204`, or `400` if the token is unusable. |
+| `POST /api/auth/email/verify/request` | yes + CSRF | `204`. |
+| `POST /api/auth/email/verify/confirm` | no | `204`, or `400` if the token is unusable. |
 
-:::danger[No hay endpoint que emita JWT]
-`ferris-auth` genera y refresca tokens (`generate_tokens`,
-`refresh_access_token`), pero la superficie HTTP **no expone**
-`/api/auth/token` ni `/api/auth/refresh`. Un cliente externo debe obtener el
-Bearer por otra vía. Para llamadas normales, usa cookie de sesión.
-:::
+```bash
+# Request the link: the response does not distinguish an existing account
+curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+  http://localhost:8000/api/auth/password-reset/request \
+  -H 'Content-Type: application/json' -d '{"email":"ada@example.com"}'
 
-Un Bearer válido queda **exento** de CSRF: un atacante cross-site no puede
-adjuntar esa cabecera sin robar el token.
+# Spend the token and set the new password
+curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+  http://localhost:8000/api/auth/password-reset/confirm \
+  -H 'Content-Type: application/json' \
+  -d '{"token":"…","new_password":"una-clave-larga"}'
+```
 
-## OAuth2 / PKCE
+`password-reset/request` responds `204` for an unknown address, a
+disabled account or a storage failure: there is no user
+enumeration. The reset link is valid for **1 hour**; the verification one,
+**48 hours**. Both are single-use.
+
+Verification is requested from a session (`POST /api/auth/email/verify/request`,
+with no body) and confirmed on the public route with `{"token":"…"}`. Without a mailer
+configured the flow does not fail: a warning is logged and the request is still
+`204`.
+
+## Invitations
+
+| Route | Role | Response |
+|---|---|---|
+| `POST /api/auth/invitations` | `System Manager` | `201` with the invitation, no token. |
+| `GET /api/auth/invitations` | `System Manager` | List of invitations, no token. |
+| `DELETE /api/auth/invitations/{id}` | `System Manager` | `204`. |
+| `POST /api/auth/invitations/accept` | public | `204`, or a generic `400`. |
+
+```bash
+# Issue: default expiry 48 h; maximum 30 days
+curl -s -b cookies.txt -X POST http://localhost:8000/api/auth/invitations \
+  -H "Content-Type: application/json" -H "X-CSRF-Token: $CSRF" \
+  -d '{"email":"ada@example.com","full_name":"Ada","roles":["System User"]}'
+
+# Accept: creates the account and the token is spent
+curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+  http://localhost:8000/api/auth/invitations/accept \
+  -H 'Content-Type: application/json' \
+  -d '{"token":"…","full_name":"Ada Lovelace","password":"una-clave-larga"}'
+```
+
+`ttl_seconds` bounds the validity (from 1 second to 30 days). The invitation is
+single-use and the token travels only in the email; `User Invitation.token_hash` stores
+its digest. An invalid, expired or already accepted token is a `400` that does not distinguish
+the reason.
+
+## API keys
+
+The middleware accepts a credential without a cookie:
+
+- `Authorization: token <key>:<secret>` — key from the `API Key` table.
+
+There is no JWT and no endpoint that issues bearer tokens. A machine client uses its API
+key; the Desk and the browser use the session cookie. A valid key is
+**exempt** from CSRF: a cross-site attacker cannot attach that header without
+knowing the secret.
+
+Each account manages its own keys; the `secret` is returned **once** when
+created and stored as a `sha256:<64 hex>` digest, never in the clear or in a
+later listing.
+
+```bash
+# Issue: 201 with the secret, which cannot be read again
+curl -s -b cookies.txt -X POST http://localhost:8000/api/auth/api-keys \
+  -H "Content-Type: application/json" -H "X-CSRF-Token: $CSRF" \
+  -d '{"description":"CI"}'
+# {"id":"…","key":"…","secret":"…","expires_at":null}
+
+# List (without hash) and revoke
+curl -s -b cookies.txt http://localhost:8000/api/auth/api-keys
+curl -s -o /dev/null -w '%{http_code}\n' -b cookies.txt -X DELETE \
+  http://localhost:8000/api/auth/api-keys/… -H "X-CSRF-Token: $CSRF"
+```
+
+A disabled or expired key is rejected on every request. Old rows
+with an `$argon2...` hash are accepted and rewritten with the SHA-256 digest
+on the first successful use. Another account's key responds `404`, just like a
+nonexistent identifier. Per-key quotas are **not** enforced by Ferris: if you
+need them, configure them in the gateway or the proxy.
+
+## OAuth2 + userinfo
 
 ```text
 GET /api/oauth/providers
@@ -171,30 +282,45 @@ GET /api/oauth/{provider}/login?next=/desk
 GET /api/oauth/{provider}/callback?code=…&state=…
 ```
 
-- `login` genera un `state` de un solo uso, lo ata a **este navegador** con una
-  cookie `HttpOnly`, `SameSite=Lax` y ámbito `/api/oauth`, y redirige (302).
-- `callback` verifica la cookie, canjea el código con PKCE, resuelve la cuenta
-  por email y abre una **sesión** (cookie + `X-CSRF-Token`), redirigiendo con 303
-  a `next` (por defecto `/desk`). Los tokens del proveedor nunca llegan al
-  navegador.
-- La cuenta debe existir y estar habilitada: no hay auto-provisioning, y una
-  cuenta con MFA activo se rechaza (el proveedor no puede dar el segundo factor).
+- `login` generates a single-use `state`, persists it in `tab_oauth_state`
+  (TTL 600 s) and binds it to this browser with an `HttpOnly` cookie,
+  `SameSite=Lax` and `/api/oauth` scope; then it redirects (302).
+- `callback` verifies the cookie, consumes the `state` in the database —so another
+  replica can complete the flow—, exchanges the code with PKCE, resolves the
+  account and opens a **session** (cookie + `X-CSRF-Token`), redirecting with 303 to
+  `next` (`/desk` by default). The provider tokens never reach the
+  browser.
+- The account must exist and be enabled: there is no auto-provisioning, and an
+  account with MFA enabled is rejected (the provider cannot supply the second factor).
 
-`next` solo acepta rutas internas; cualquier otra cosa cae en `/desk`.
+It is **OAuth2 + userinfo**, not OpenID Connect. An `id_token` is **not validated**: there is
+no JWKS signature and no `iss`/`aud`/`nonce`/`exp` check, and a provider with
+`oidc = true` is rejected while building the manager instead of ignoring the token.
 
-## Configuración relevante
+`require_verified_email` is `true` by default: if the userinfo does not bring
+`email_verified: true`, the login is rejected. The `email` alone is not enough
+to link an account: the provider's stable `sub` is bound to
+`User.oauth_subject` on the first login and a different `sub` is rejected.
+
+`next` only accepts internal paths; anything else falls back to `/desk`.
+
+## Relevant configuration
 
 ```toml
 [auth]
-max_login_attempts = 5
-lockout_duration_minutes = 15
-mfa_enabled = false
-session_timeout_minutes = 60
-max_sessions_per_user = 5
+password_min_length = 12
+password_require_uppercase = true
+password_require_lowercase = true
+password_require_numbers = true
+password_require_symbols = false
+session_idle_timeout_minutes = 30
 ```
 
-`password_require_uppercase/lowercase/numbers/symbols` también existen; por
-defecto los tres primeros están activos y el de símbolos no.
+The absolute lifetime is `session_timeout_minutes` (60 by default). The five
+password policy values are enforced when creating, changing and
+resetting a key.
 
-La cookie se llama `ferris_session`, es `HttpOnly` y `SameSite=Lax`, y lleva
-`Secure` automáticamente cuando hay TLS (`[server] tls`).
+The cookie is called `__Host-ferris_session` when there is TLS in `[server.tls]` or
+`external_url` is `https://`; it then carries `Secure`, `Path=/` and no
+`Domain`. In plain development HTTP it is called `ferris_session` and does not carry
+`Secure`.

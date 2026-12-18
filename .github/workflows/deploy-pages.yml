@@ -1,11 +1,23 @@
 name: Deploy docs
 
-# The published site is production: it only moves when `master` moves (or when
-# a maintainer runs the workflow by hand). `develop` is checked by ci.yml.
+# The published site is production: it moves automatically when `master` moves.
+# `develop` only runs the build check in ci.yml.
+#
+# Manual dispatch publishes the ref you enter (default: `develop`) to the same
+# GitHub Pages site. It is a deliberate operator decision: while it is live it
+# replaces what production serves, until the next `master` push deploys again.
+# Use it to preview `develop` ahead of a release; the push trigger stays
+# `master` only.
 on:
   push:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or SHA to publish (default: develop)"
+        required: false
+        default: develop
+        type: string
 
 permissions:
   contents: read
@@ -23,6 +35,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Push to master uses its commit; manual runs deploy the chosen ref.
+          ref: ${{ github.event.inputs.ref || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24

@@ -1,24 +1,24 @@
 ---
 title: Multi-tenant
-description: El registro de tenants, cómo se aprovisiona cada uno, qué aísla de verdad y cómo migrarlo.
+description: The tenant registry, how each one is provisioned, what it really isolates and how to migrate it.
 ---
 
-Un **tenant** es una instalación con su propia base de datos, su propio directorio
-de ficheros, su propio Redis y su propio admin. `ferris tenant` administra el
-registro; no convierte un proceso en servidor virtual multinquilino.
+A **tenant** is an installation with its own database, its own file directory, its
+own Redis and its own admin. `ferris tenant` administers the registry; it does not
+turn one process into a multi-tenant virtual server.
 
-:::caution[Qué hace y qué no hace la 0.3.0]
-`ferris tenant` crea y mantiene la **configuración** de cada tenant y aprovisiona
-su base de datos y su directorio. El servidor arranca con **una** configuración
-(`[database]`, `[files]`), así que servir varios tenants significa ejecutar una
-instancia por tenant (con su propio `ferris.toml`) detrás de un proxy que enrute
-por `Host`. El registro expone `resolve_host`, pero el servidor HTTP de esta
-versión no lo consulta por petición.
+:::caution[What 0.5.0 does and does not do]
+`ferris tenant` creates and maintains each tenant's **configuration** and
+provisions its database and its directory. The server boots with **one**
+configuration (`[database]`, `[files]`), so serving several tenants means running
+one instance per tenant (with its own `ferris.toml`) behind a proxy that routes by
+`Host`. The registry exposes `resolve_host`, but the HTTP server in this version
+does not consult it per request.
 :::
 
-## El registro
+## The registry
 
-Cada tenant es un fichero, `<root>/<id>.json`:
+Each tenant is a file, `<root>/<id>.json`:
 
 ```text
 tenants/
@@ -26,10 +26,10 @@ tenants/
   0199c401-…json
 ```
 
-`<root>` es `tenants/` dentro del proyecto (`--dir`); `FERRIS_TENANTS_DIR` lo
-sobreescribe. El registro es un fichero y no una tabla de control para no
-necesitar una base de datos que guarde la configuración de las bases de datos, que
-sería un segundo problema de arranque.
+`<root>` is `tenants/` inside the project (`--dir`); `FERRIS_TENANTS_DIR`
+overrides it. The registry is a file and not a control table so as not to need a
+database that stores the configuration of the databases, which would be a second
+boot problem.
 
 ```json
 {
@@ -49,15 +49,15 @@ sería un segundo problema de arranque.
 }
 ```
 
-| Campo | Aísla |
+| Field | Isolates |
 |---|---|
-| `database` | filas, migraciones y esquema |
-| `files_path` | adjuntos y blobs |
-| `redis_url` | colas, schedules y pubsub |
-| `enabled_apps` | qué apps publica esa instalación |
-| `host` | clave de resolución |
+| `database` | rows, migrations and schema |
+| `files_path` | attachments and blobs |
+| `redis_url` | queues, schedules and pubsub |
+| `enabled_apps` | which apps that installation publishes |
+| `host` | resolution key |
 
-## Crear
+## Creating
 
 ```bash
 ferris tenant create acme \
@@ -65,20 +65,20 @@ ferris tenant create acme \
   --admin-email admin@acme.example.com
 ```
 
-Sin `--admin-password`, la contraseña se lee de `FERRIS_ADMIN_PASSWORD` o se
-pregunta por terminal con la entrada enmascarada. `--admin-password` existe y
-funciona, pero queda visible en `ps` y en el historial del shell.
+Without `--admin-password`, the password is read from `FERRIS_ADMIN_PASSWORD` or
+prompted for in the terminal with masked input. `--admin-password` exists and
+works, but it is visible in `ps` and in the shell history.
 
-`create` hace tres cosas, en este orden:
+`create` does three things, in this order:
 
-1. deriva el nombre de la base (`--db-name` o un slug del nombre);
-2. crea el directorio de ficheros y abre un pool para la base;
-3. escribe el fichero del tenant con el hash de la contraseña.
+1. derives the database name (`--db-name` or a slug of the name);
+2. creates the file directory and opens a pool for the database;
+3. writes the tenant file with the password hash.
 
-En SQLite el fichero se crea; en Postgres/MySQL **la base debe existir**: el pool
-falla si no.
+In SQLite the file is created; in Postgres/MySQL **the database must exist**: the
+pool fails if it does not.
 
-## Listar, inspeccionar, habilitar
+## Listing, inspecting, enabling
 
 ```bash
 ferris tenant list
@@ -87,76 +87,76 @@ ferris tenant disable 0199c3f2-…
 ferris tenant enable  0199c3f2-…
 ```
 
-`list` carga el registro completo y **reporta** los ficheros que no parsean en
-lugar de hacerlos desaparecer: un tenant corrupto es un incidente, no un hueco.
+`list` loads the whole registry and **reports** the files that do not parse instead
+of making them disappear: a corrupt tenant is an incident, not a gap.
 
-`disable` no borra nada: deja de resolver por host y conserva configuración y
-datos. Es la forma de aparcar un sitio.
+`disable` deletes nothing: it stops resolving by host and keeps configuration and
+data. It is the way to park a site.
 
-## Migrar
+## Migrating
 
 ```bash
 ferris tenant migrate 0199c3f2-…
 ferris tenant migrate 0199c3f2-… --target 12
 ```
 
-Abre el pool del tenant y corre **sus** migraciones con el mismo runner que
-`ferris migrate`. Si alguna falla, el comando sale con código distinto de cero:
-un esquema roto no puede parecer un despliegue correcto.
+It opens the tenant's pool and runs **its** migrations with the same runner as
+`ferris migrate`. If any fails, the command exits with a non-zero code: a broken
+schema cannot look like a successful deployment.
 
-En SQLite cada tenant es un fichero, así que migrar uno no toca a los demás. En
-Postgres/MySQL el aislamiento es por base, no por esquema compartido.
+In SQLite each tenant is a file, so migrating one does not touch the others. In
+Postgres/MySQL isolation is per database, not per shared schema.
 
-:::note[Los tenants no heredan docTypes de otro]
-Cada base arranca vacía y recibe las migraciones del framework más los DocTypes
-de las apps que publique. Un `ferris tenant migrate` sobre una base nueva crea el
-esquema; no copia datos de otro tenant.
+:::note[Tenants do not inherit DocTypes from each other]
+Each database starts empty and receives the framework migrations plus the DocTypes
+of the apps it publishes. A `ferris tenant migrate` on a new database creates the
+schema; it does not copy data from another tenant.
 :::
 
-## Borrar
+## Deleting
 
 ```bash
 ferris tenant delete 0199c3f2-…
 ferris tenant delete 0199c3f2-… --force
 ```
 
-Borra la **configuración**, no los datos. El mensaje de confirmación lo dice. Un
-borrado accidental de configuración se reconstruye; uno de base de datos, no.
+It deletes the **configuration**, not the data. The confirmation message says so.
+An accidental deletion of configuration can be rebuilt; one of a database cannot.
 
-## Aislamiento real
+## Real isolation
 
-| Recurso | Aislado | Cómo |
+| Resource | Isolated | How |
 |---|---|---|
-| datos | sí | base de datos propia |
-| ficheros | sí | `files_path` propio |
-| colas/schedules | sí | `redis_url` propio (o prefijo de cola) |
-| apps | sí | `enabled_apps` |
-| secretos de apps | sí | mundo `plugins/<app>/` por instalación |
-| sesiones | sí | `[auth] jwt_secret` por instalación |
-| código | no | el mismo binario para todos |
+| data | yes | its own database |
+| files | yes | its own `files_path` |
+| queues/schedules | yes | its own `redis_url` (or queue prefix) |
+| apps | yes | `enabled_apps` |
+| app secrets | yes | `plugins/<app>/` world per installation |
+| sessions | yes | `tab_session_store` in the installation's own database |
+| code | no | the same binary for all |
 
-Dos tenants en el **mismo** Redis comparten espacio de claves: usa bases de Redis
-distintas (`redis://host/1`, `/2`, …) o instancias separadas, o un tenant podrá
-ver las claves de otro.
+Two tenants on the **same** Redis share a keyspace: use different Redis databases
+(`redis://host/1`, `/2`, …) or separate instances, or one tenant will be able to
+see another's keys.
 
-## Buenas prácticas
+## Good practices
 
-- Un `jwt_secret` distinto por tenant. Compartirlo permite que una sesión de un
-  sitio valga en otro.
-- Un directorio de ficheros por tenant, nunca uno compartido con prefijos: un
-  fallo de validación de ruta se convierte en fuga entre clientes.
-- Migra **antes** de arrancar la instancia nueva; el arranque no migra.
-- Versiona el `ferris.toml` de cada tenant junto a su `[apps]`, no el registro
-  `tenants/*.json` (contiene hashes y rutas locales).
-- Si necesitas borrar un tenant de verdad, borra base y ficheros con tus propias
-  herramientas y verifica la copia de seguridad antes.
+- One database per tenant. The session lives in its `tab_session_store`; sharing a
+  database would let a cookie from one site be valid on another.
+- One file directory per tenant, never a shared one with prefixes: a path
+  validation bug becomes a leak between customers.
+- Migrate **before** booting the new instance; boot does not migrate.
+- Version each tenant's `ferris.toml` next to its `[apps]`, not the
+  `tenants/*.json` registry (it contains hashes and local paths).
+- If you really need to delete a tenant, delete database and files with your own
+  tools and verify the backup first.
 
 ## Checklist
 
-- [ ] `--host` es el nombre real por el que llega el tráfico (y el proxy lo
-      preserva).
-- [ ] La base existe antes de `create` (Postgres/MySQL).
-- [ ] `files_path` es escribible por el usuario del proceso.
-- [ ] El tenant tiene su propio `jwt_secret` y su propio espacio de Redis.
-- [ ] `ferris tenant migrate` termina con código 0.
-- [ ] `enabled_apps` nombra apps que existen en el `wasm_dir` de esa instancia.
+- [ ] `--host` is the real name the traffic arrives on (and the proxy preserves
+      it).
+- [ ] The database exists before `create` (Postgres/MySQL).
+- [ ] `files_path` is writable by the process user.
+- [ ] The tenant has its own database and its own Redis space.
+- [ ] `ferris tenant migrate` exits with code 0.
+- [ ] `enabled_apps` names apps that exist in that instance's `wasm_dir`.

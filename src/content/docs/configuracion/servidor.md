@@ -1,11 +1,11 @@
 ---
-title: Servidor
-description: "Referencia de [server] en ferris.toml: listener, roles, límites, CORS, TLS, mTLS, PKI y URL pública."
+title: Server
+description: "Reference for [server] in ferris.toml: listener, roles, limits, CORS, TLS, mTLS, PKI and public URL."
 ---
 
-La sección `[server]` decide en qué dirección escucha Ferris, qué roles sirve,
-cuánto acepta por petición y cómo se presenta ante un proxy o un proveedor
-OAuth.
+The `[server]` section decides which address Ferris listens on, which roles it
+serves, how much it accepts per request and how it presents itself to a proxy or
+an OAuth provider.
 
 ```toml
 [server]
@@ -20,44 +20,46 @@ cors_origins = []
 external_url = "https://erp.example.com"
 ```
 
-## Campos
+## Fields
 
-| Clave | Tipo | Por defecto | Qué hace |
+| Key | Type | Default | What it does |
 |---|---|---|---|
-| `host` | string | `"0.0.0.0"` | Dirección de bind del listener HTTP/HTTPS. |
-| `port` | u16 | `8000` | Puerto del listener. |
-| `workers` | usize | núcleos disponibles | Se acepta en la configuración; hoy no fija los hilos de Tokio. |
-| `request_timeout_secs` | u64 | `60` | Timeout global de petición; al vencer responde `504`. |
-| `body_limit_mb` | usize | `50` | Tamaño máximo del cuerpo, en MiB. |
-| `roles` | array | `["all"]` | Roles que arranca el proceso. |
-| `enable_cors` | bool | `false` | Activa la capa CORS. |
-| `cors_origins` | array | `[]` | Lista blanca explícita de orígenes. |
-| `external_url` | string | sin definir | Origen público para URLs absolutas. |
-| `[server.tls]` | tabla | sin definir | TLS/mTLS terminado en el proceso. |
-| `[server.pki]` | tabla | sin definir | CA interna que firma CSRs de dispositivos. |
+| `host` | string | `"0.0.0.0"` | Bind address of the HTTP/HTTPS listener. |
+| `port` | u16 | `8000` | Listener port. |
+| `workers` | usize | available cores | Worker threads of the server's Tokio runtime. `ferris serve` builds the runtime with this value. |
+| `request_timeout_secs` | u64 | `0` | Global request timeout, in seconds. `0` disables the layer; a positive value answers `504` on expiry. |
+| `body_limit_mb` | usize | `0` | Maximum request body, in MiB. `0` leaves the framework's own per-route ceiling in place. |
+| `roles` | array | `["all"]` | Roles the process starts. |
+| `enable_cors` | bool | `false` | Enables the CORS layer. |
+| `cors_origins` | array | `[]` | Explicit origin allowlist. |
+| `external_url` | string | undefined | Public origin for absolute URLs. |
+| `[server.tls]` | table | undefined | TLS/mTLS terminated in the process. |
+| `[server.pki]` | table | undefined | Internal CA that signs device CSRs. |
 
 :::note
-`workers` se acepta en la configuración, pero `ferris serve` crea el runtime de
-Tokio con `new_multi_thread()` sin `worker_threads`: el número de hilos lo decide
-Tokio, no este campo.
+`request_timeout_secs` and `body_limit_mb` are only wired when they are greater
+than zero (`ferris-server/src/router/build.rs`); the default `0` means "no global
+timeout" and "no extra body cap", not "zero seconds" or "zero bytes". `workers`
+is applied: `ferris serve` passes it to the runtime builder.
 :::
 
 ## Roles
 
-Los valores válidos son `api`, `web`, `realtime`, `worker`, `scheduler` y `all`. Un nombre desconocido es un error de arranque, incluso si también está
-`all`, para que una errata no quede enmascarada.
+The valid values are `api`, `web`, `realtime`, `worker`, `scheduler` and `all`. An
+unknown name is a boot error, even if `all` is also present, so that a typo is not
+masked.
 
-| Rol | Qué monta |
+| Role | What it mounts |
 |---|---|
-| `api` | `/api/*`, sesiones públicas, OAuth, `/health`. Es la base de toda build. |
-| `web` | `/static/*`, `/pkg/*` y el árbol SSR del Desk. |
-| `realtime` | Socket.IO en `/socket.io` sobre el mismo listener. |
-| `worker` | Consumidor de la cola de trabajos (`jobs`). |
-| `scheduler` | Cron y trabajos programados. |
+| `api` | `/api/*`, public sessions, OAuth, `/health`. It is the base of every build. |
+| `web` | The Desk's Solid SPA: `index.html`, `/assets/*` and `/pkg/*`. There is no `/static/*`; `/assets/` and `/pkg/` are served with caching and the rest of the bundle path is not cacheable. It also serves the CMS. |
+| `realtime` | Socket.IO at `/socket.io` on the same listener. |
+| `worker` | Consumer of the job queue (`jobs`). |
+| `scheduler` | Cron and scheduled jobs. |
 
-`--all` y `roles = ["all"]` piden todos, pero `[features]` y las features de
-Cargo siguen mandando: un rol desactivado no arranca, y el log dice si fue por
-un flag de configuración o por una feature no compilada.
+`--all` and `roles = ["all"]` ask for all of them, but `[features]` and the Cargo
+features still rule: a disabled role does not start, and the log says whether it
+was a configuration flag or a feature that was not compiled.
 
 ```bash
 ferris serve --all
@@ -66,8 +68,8 @@ ferris serve --api --web
 
 ## CORS
 
-CORS está apagado por defecto. Al activarlo, **solo** se aceptan los orígenes
-de `cors_origins`; no existe modo comodín.
+CORS is off by default. When enabled, **only** the origins in `cors_origins` are
+accepted; there is no wildcard mode.
 
 ```toml
 [server]
@@ -75,19 +77,19 @@ enable_cors = true
 cors_origins = ["https://app.example.com", "https://admin.example.com"]
 ```
 
-Una entrada `"*"` se rechaza con un aviso y no se aplica. La capa permite
-credenciales (la sesión viaja en cookie), y por eso la lista explícita es
-obligatoria. También expone `X-CSRF-Token`, que el Desk devuelve en cada
-mutación autenticada por cookie.
+A `"*"` entry is rejected with a warning and not applied. The layer allows
+credentials (the session travels in a cookie), which is why the explicit list is
+mandatory. It also exposes `X-CSRF-Token`, which the Desk returns on every
+cookie-authenticated mutation.
 
 ```bash
 ferris serve --cors-origin https://app.example.com
 ```
 
-## TLS y mTLS
+## TLS and mTLS
 
-Con `[server.tls]`, Ferris termina TLS en el proceso. Sin esa tabla sirve HTTP
-plano, que es el modo de desarrollo.
+With `[server.tls]`, Ferris terminates TLS in the process. Without that table it
+serves plain HTTP, which is the development mode.
 
 ```toml
 [server.tls]
@@ -96,67 +98,69 @@ key_path = "/etc/ferris/tls/privkey.pem"
 min_version = "1.2"
 ```
 
-| Clave | Significado |
+| Key | Meaning |
 |---|---|
-| `cert_path` | Cadena PEM del servidor, hoja primero. |
-| `key_path` | Clave PEM (PKCS#8, PKCS#1 o SEC1). |
-| `min_version` | `"1.2"` (por defecto) o `"1.3"`. Cualquier otro valor falla. |
-| `client_ca_path` | CA(s) que firman certificados de cliente; habilita mTLS. |
-| `require_client_cert` | Exige un certificado de cliente verificado. |
+| `cert_path` | Server PEM chain, leaf first. |
+| `key_path` | PEM key (PKCS#8, PKCS#1 or SEC1). |
+| `min_version` | `"1.2"` (default) or `"1.3"`. Any other value fails. |
+| `client_ca_path` | CA(s) that sign client certificates; enables mTLS. |
+| `require_client_cert` | Requires a verified client certificate. |
 
-`require_client_cert = true` sin `client_ca_path` es un error de arranque: un
-servidor que dice exigir identidad y no tiene contra qué verificarla no debe
-levantarse. Con `client_ca_path` y sin exigencia, el certificado se solicita y,
-si es válido, se adjunta a la petición; sin él, el cliente sigue siendo anónimo.
+`require_client_cert = true` without `client_ca_path` is a boot error: a server
+that claims to require identity and has nothing to verify it against must not come
+up. With `client_ca_path` and no requirement, the certificate is requested and, if
+valid, attached to the request; without it, the client stays anonymous.
 
-Los certificados de cliente se aceptan como credencial para `/api/method/*`;
-no sustituyen a un rol de sesión en `/api/resource/*`.
+Client certificates are accepted as a credential for `/api/method/*`; they do not
+replace a session role on `/api/resource/*`.
 
-### Variables planas
+### Flat variables
 
-En contenedores suele ser más cómodo inyectar rutas que tablas:
+In containers it is often more convenient to inject paths than tables:
 `FERRIS_TLS_CERT`, `FERRIS_TLS_KEY`, `FERRIS_MTLS_CLIENT_CA`,
-`FERRIS_MTLS_REQUIRE` y `FERRIS_TLS_MIN_VERSION`. Definir solo una de las dos
-rutas de certificado no desactiva TLS: el arranque falla porque el fichero que
-falta no se puede leer.
+`FERRIS_MTLS_REQUIRE` and `FERRIS_TLS_MIN_VERSION`. Defining only one of the two
+certificate paths does not disable TLS: the boot fails because the missing file
+cannot be read.
 
-## PKI interna
+## Internal PKI
 
-`[server.pki]` habilita la CA que firma certificados de dispositivo y, a la vez,
-la lista de revocación consultada durante el handshake mTLS.
+`[server.pki]` enables the CA that signs device certificates and, at the same
+time, the revocation list consulted during the mTLS handshake.
 
 ```toml
 [server.pki]
 ca_cert_path = "/etc/ferris/pki/ca.pem"
 ca_key_path = "/etc/ferris/pki/ca-key.pem"
-default_ttl_seconds = 7776000   # 90 días
+default_ttl_seconds = 7776000   # 90 days
 ```
 
-La clave debe ser ECDSA P-256/P-384 o Ed25519: el backend `ring` no firma con
-RSA, y una CA RSA se rechaza al cargar en vez de emitir certificados inútiles.
-La CA nunca se entrega a un plugin; solo el material emitido. Por entorno:
-`FERRIS_CA_CERT`, `FERRIS_CA_KEY` y `FERRIS_CA_TTL_SECONDS`.
+The key must be ECDSA P-256/P-384 or Ed25519: the `ring` backend does not sign
+with RSA, and an RSA CA is rejected on load instead of issuing useless
+certificates. The CA is never handed to a plugin; only the issued material is. Via
+the environment: `FERRIS_CA_CERT`, `FERRIS_CA_KEY` and `FERRIS_CA_TTL_SECONDS`.
 
-## URL pública
+## Public URL
 
-`external_url` es el origen con el que se construyen URLs absolutas que salen
-del proceso, hoy las de OAuth: `${external_url}/api/oauth/{provider}/callback`.
-Se escribe como `external_url = "https://erp.example.com"` en `[server]`.
+`external_url` is the origin used to build absolute URLs that leave the process
+(today the OAuth ones: `${external_url}/api/oauth/{provider}/callback`) and the
+signal to mark the session cookie as `Secure`. It is written as
+`external_url = "https://erp.example.com"` in `[server]`.
 
-Sin `external_url`, Ferris usa el `host:port` de bind y el esquema que implica
-TLS. Eso solo es correcto en local: detrás de un proxy, o con bind `0.0.0.0`,
-el proveedor rechaza el callback. El arranque avisa cuando detecta ese caso.
+Without `external_url`, Ferris uses the bind `host:port` and the scheme implied by
+TLS. That is only correct locally: behind a proxy, or with a `0.0.0.0` bind, the
+provider rejects the callback. The boot warns when it detects that case.
 
 :::danger
-Si publicas Ferris detrás de un proxy y el navegador llega por HTTPS, configura
-`external_url`. Además, las cookies de sesión solo se marcan `Secure` cuando
-`[server.tls]` existe; con TLS terminado fuera del proceso, esa marca no se
-activa.
+If you publish Ferris behind a proxy and the browser arrives over HTTPS, set
+`external_url` to the `https://` origin. That value is enough for the cookie to be
+`__Host-ferris_session` with `Secure`; the process does not need to terminate TLS.
+Without it, the cookie is issued as `ferris_session` without `Secure` and would
+travel over an insecure transport.
 :::
 
-## Ejemplos
+## Examples
 
-### Desarrollo
+### Development
 
 ```toml
 [server]
@@ -166,10 +170,10 @@ roles = ["api", "web", "realtime"]
 enable_cors = false
 ```
 
-Con este perfil, `ferris dev` arranca: toma `[auth] jwt_secret` o
-`FERRIS_JWT_SECRET` si están definidos y, si no, genera uno efímero en memoria.
+With this profile, `ferris dev` starts without any session secret: the cookie is
+`ferris_session` (no `Secure`) and the record lives in `tab_session_store`.
 
-### Producción con TLS en el proceso
+### Production with TLS in the process
 
 ```toml
 [server]
@@ -191,9 +195,9 @@ ca_cert_path = "/etc/ferris/pki/ca.pem"
 ca_key_path = "/etc/ferris/pki/ca-key.pem"
 ```
 
-## Comprobaciones de arranque
+## Boot checks
 
-Un `serve` falla, con mensaje, cuando la matriz `[features]` pide algo
-que el binario no compiló, `[features]` deja la lista de roles vacía,
-`tls.require_client_cert` no tiene `client_ca_path`, falta el secreto JWT o
-`[server.pki]` apunta a una clave que `ring` no puede usar.
+A `serve` fails, with a message, when the `[features]` matrix asks for something
+the binary did not compile, `[features]` leaves the role list empty,
+`tls.require_client_cert` has no `client_ca_path` or `[server.pki]` points to a key
+`ring` cannot use.

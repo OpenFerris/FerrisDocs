@@ -1,168 +1,200 @@
 ---
-title: Depuración
-description: Hot reload, logs útiles, los fallos que verás al cargar un componente y una checklist para aislar el problema sin adivinar.
+title: Debugging
+description: Hot reload, useful logs, the failures you will see when loading a component and a checklist to isolate the problem without guessing.
 ---
 
-## `ferris dev` y la recarga
+## `ferris dev` and reload
 
 ```bash
-ferris dev                      # recarga de la app (por defecto)
-ferris dev --hot-reload app     # recompila y sustituye el componente
-ferris dev --hot-reload front   # solo el Desk
-ferris dev --hot-reload both    # las dos cosas
+ferris dev --app my-app   # from the bench root: builds this app and reloads it
+ferris dev --no-desk      # API + realtime only; no Desk build
 ```
 
-El modo `app` está pensado para el scaffold de Ferris: recompila el componente y
-**sustituye** la instancia cargada, volviendo a llamar a `describe()`. Si tu app
-es de otro lenguaje, ejecuta tu propio build y reinicia el host (`ferris
-serve`): el resultado es el mismo.
+`ferris dev` always watches the app it serves: it recompiles the component and
+**replaces** the loaded instance, calling `describe()` again. There is no
+`--hot-reload` flag — the watcher is the command's behaviour, and
+`--no-desk` (alias `api-only`) is the only mode switch. The Desk SPA is a Solid
+app served by Vite: for its own hot reload run `bun run dev` inside
+`ferris-desk-web` and point it at a server started with `ferris dev --no-desk`.
+If your app is written in another language, run your own build and restart the
+host (`ferris serve`): the result is the same.
 
-Lo que una recarga **no** hace:
+What a reload does **not** do:
 
-| Cambio | ¿Necesita reiniciar? |
+| Change | Does it need a restart? |
 |---|---|
-| cuerpo de `handle-request`, `doctype-event` o `handle-job` | no |
-| DocTypes, eventos, métodos, temas, workspaces | no |
-| capacidades declaradas | no |
-| una **ruta nueva** en `routes` | **sí** |
-| la configuración del host (`[apps]`, features) | sí |
+| the body of `handle-request`, `doctype-event` or `handle-job` | no |
+| `doctypes/`, `fixtures/` (including `Workflow` rows), `hooks.json`, reports and scripts of the world | not in `dev`; in `serve`, startup or `ferris migrate` |
+| methods, themes, workspaces, widgets | no |
+| declared capabilities | no (but a specific one needs `grants.toml`) |
+| a **new route** in `routes` | **yes** |
+| the host configuration (`[apps]`, features) | yes |
 
-Una ruta nueva responde el 404 de siempre hasta reiniciar: montar patrones en
-caliente obligaría a validar colisiones contra la tabla viva, y un fallo ahí es
-irrecuperable.
+A new route answers the usual 404 until a restart: mounting patterns live would
+force validating collisions against the live table, and a failure there is
+unrecoverable.
 
 ## Logs
 
-El host escribe logs a stderr. Sube el nivel solo cuando lo necesites:
+The host writes logs to stderr. Raise the level only when you need it:
 
 ```bash
 RUST_LOG=info  ferris dev
 RUST_LOG=debug ferris dev
 ```
 
-Al arrancar se registran, entre otras:
+At startup it logs, among others:
 
-- cada ruta **rechazada**, con app, id y motivo
+- every **rejected** route, with app, id and reason
   (`declared route not mounted (fail-closed)`);
-- un namespace de página que no se pudo montar
-  (`app page namespace not mounted`);
-- un método que sustituye a otro (`app method overrides an existing API`);
-- un `overrides` sin base
+- the mounting of the app's spaces
+  (`app namespaces mounted at /api/plugins/ and /desk/<app>/`);
+- a method that replaces another (`app method overrides an existing API`);
+- an `overrides` with no base
   (`declared an overrides method with nothing below it; not registered`);
-- el aviso de que los assets se sirven en el mismo origen;
-- una capacidad declarada que el host no puede satisfacer (la app sigue cargando).
+- the warning that assets are served on the same origin;
+- a declared capability the host cannot satisfy (the app keeps loading).
 
-Los traps del guest se registran con la app y la llamada (`handle-request`,
-`doctype-event`, …) pero sin mensaje del guest: un trap no tiene mensaje. Si ves
-un trap, busca la excepción no capturada en tu código.
+Guest traps are logged with the app and the call (`handle-request`,
+`doctype-event`, …) but with no guest message: a trap has no message. If you see a
+trap, look for the uncaught exception in your code.
 
-## Los fallos de carga
+## Load failures
 
-### 1. El componente no instancia
+### 1. The component does not instantiate
 
-El host no puede compilar o instanciar el componente. Los mensajes suelen
-distinguir tres casos: el `.wasm` no es un componente, falta un export del world
-o el componente importa una instancia que el host no ofrece. Las causas típicas:
+The host cannot compile or instantiate the component. The messages usually
+distinguish three cases: the `.wasm` is not a component, a world export is
+missing, or the component imports an instance the host does not offer. The usual
+causes:
 
-- compilaste un **módulo core** en vez de un componente;
-- el `wit/ferris.wit` del proyecto no es el contrato (o lo editaste);
-- falta un export del world;
-- el componente importa una superficie que el host no ofrece.
+- you compiled a **core module** instead of a component;
+- the project's `wit/ferris.wit` is not the contract (or you edited it);
+- a world export is missing;
+- the component imports a surface the host does not offer.
 
 ```bash
 wasm-tools validate mi-app.wasm
 wasm-tools component wit mi-app.wasm | head -20
 ```
 
-### 2. `permission-denied("…")`
+### 2. The metadata bundle does not validate
 
-El texto **es** el nombre de la capacidad que falta. No es un error del usuario:
-es la app llamando fuera de su concesión. Declara la capacidad específica en
-`describe().capabilities` y recarga. Las primordiales no se declaran porque ya
-están.
+The component instantiates, but the host rejects the world tree. The error names
+the file and the field: an invalid JSON, a duplicate or reserved DocType, a
+nonexistent `server_script:` or a `hooks.json` handler the app does not publish.
+`ferris migrate --verbose` or the startup log point to the file. A failure leaves
+the app **unpublished** (or the migrate applying nothing), never half-applied
+metadata.
 
-Si la capacidad está declarada y sigue fallando, comprueba que el binario la
-publica:
+### 3. `permission-denied("…")`
+
+The text **is** the name of the missing capability. It is not a user error: it is
+the app calling outside its grant. For a specific capability, declaring it in
+`describe().capabilities` is not enough: the operator has to approve it in
+`grants.toml` (`ferris app install --grant <capability>` or `--yes`). The
+primordial ones are not declared because they are already there.
+
+If the capability is declared and still fails, check the declaration and the
+approval:
 
 ```bash
 curl -s localhost:8000/plugins/mi-app | jq '.capabilities'
+ferris app list
 ```
 
-### 3. La ruta no existe
+### 4. The route does not exist
 
-El host no la montó. Busca en el log `declared route not mounted` y comprueba:
+The host did not mount it. Look for `declared route not mounted` in the log and
+check:
 
-- que el primer segmento no sea `api`, `desk`, `plugins`, `static`, `files`,
+- that the first segment is not `api`, `desk`, `plugins`, `static`, `files`,
   `events`, `socket.io`, `pkg`, `health`, `login`, `logout`, `assets`,
   `favicon.ico`;
-- que no sea `path = "/"` (reclama todo);
-- que no colisione con otra ruta de la misma app u otra;
-- que hayas **reiniciado** si la ruta es nueva;
-- que el `route-id` que esperas sea el que declaraste (o `plugins`, `api`,
-  `page`, `method:<name>` para los espacios del host).
+- that it is not `path = "/"` (claims everything);
+- that it does not collide with another route of the same app or another;
+- that you **restarted** if the route is new;
+- that the `route-id` you expect is the one you declared (or `plugins`, `api`,
+  `method:<name>` for the host's spaces).
 
-### 4. El método no responde
+If the route answers `404` only in `serve` and not in `dev`, it is not the route:
+it is the `/plugins/<app>/*` forward, which **only exists in development**. In
+production, use the declared route (for example `/apps/<app>`) or
+`/api/plugins/<app>/*`.
+
+### 5. The method does not answer
 
 ```text
 declared an `overrides` method with nothing below it; not registered
 ```
 
-Un `overrides = true` sin base debajo no publica nada, a propósito. Si el método
-es nuevo, pon `overrides: false`. Si de verdad sustituyes, declara la capacidad
-`overrides` y verifica el nombre exacto.
+An `overrides = true` with no base below publishes nothing, on purpose. If the
+method is new, set `overrides: false`. If you are really replacing one, declare
+the `overrides` capability and verify the exact name.
 
-### 5. El evento no llega
+### 6. The event does not arrive
 
-- ¿El DocType es exactamente el que declaraste?
-- ¿El punto es uno de los 19 de [ciclo de vida](/apps/ciclo-de-vida/)?
-- ¿El `event` llega en kebab-case (`before-save`, no `before_save`)?
-- Si el handler anterior abortó, los posteriores no se ejecutan.
+- Is the DocType exactly the one you declared in `doctypes/*.json`?
+- Is the point one of the 20 in [lifecycle](/apps/ciclo-de-vida/)?
+- Does the `event` arrive in kebab-case (`before-save`, not `before_save`)?
+- If the previous handler aborted, the later ones do not run.
+- If the event comes from `hooks.json`, is the handler a method published by the
+  app (or a `server_script:<name>` that exists)? A name that does not resolve
+  aborts the component's load.
+- An `after-*` is durable: if the guest is down, the row stays `pending` in
+  `app_event_outbox` and is retried; do not expect instant delivery.
 
-### 6. El job no se ejecuta
+### 7. The job does not run
 
-`handle-job` necesita que el rol `worker` esté activo y que la cola responda.
-Comprueba el rol y la conexión con `ferris doctor`. Un job cuyo `job-type` no
-maneja ninguna app cargada falla de forma visible: reintenta y acaba en la cola de
-descartes, no se pierde en silencio.
+`handle-job` needs the `worker` role to be active and the queue to answer. Check
+the role and the connection with `ferris doctor`. A job whose `job-type` no loaded
+app handles fails visibly: it retries and ends up in the dead queue, it is not
+lost silently.
 
-### 7. Una superficie no compilada
+### 8. A surface not compiled
 
 ```text
-unsupported: …
+unsupported: datagrams::udp-connect (no datagram transport in this runtime)
 ```
 
-El host se compiló sin ese vertical. Consulta `platform::features()` antes de
-llamar y comprueba el binario con `ferris info`. Una capacidad declarada que el
-host no compiló se registra y la app sigue cargando.
+The error arrives with the typed `unsupported` variant (or `unimplemented` when
+no implementation exists at all). The host was compiled without that vertical.
+Check `platform::features()` before calling and check the binary with
+`ferris info`. A declared capability the host did not compile is logged and the
+app keeps loading.
 
-## Inspeccionar sin adivinar
+## Inspect without guessing
 
 ```bash
-# descriptor proyectado: capacidades, rutas, métodos, doctypes, widgets
+# projected descriptor: capabilities, routes and methods
 curl -s localhost:8000/plugins/mi-app | jq .
 
-# ¿está el componente donde el host lo busca?
-ls -l plugins/mi-app.wasm plugins/mi-app/mi-app.wasm 2>/dev/null
+# is the component where the host looks for it?
+ls -l apps/mi-app/mi-app.wasm apps/mi-app/plugins/mi-app.wasm 2>/dev/null
+ls -l sites/acme/plugins/mi-app/mi-app.wasm 2>/dev/null
 
-# el mundo: lo que la app ha escrito
-find plugins/mi-app -maxdepth 2 -type f | sort
+# the world: metadata and what the app has written
+find apps/mi-app -maxdepth 2 -type f | sort
 
-# ¿qué compiló el binario?
+# what did the binary compile?
 ferris info
 
-# el feed de UI
+# the UI feed
 curl -s localhost:8000/api/ui-extensions | jq '.revision, [.apps[].owner]'
 ```
 
-`/plugins/<app>` se genera **proyectando** el descriptor, no reenviando lo que
-dijo el guest: si algo no aparece ahí, no está declarado. Redacta el material TLS
-inline y no incluye valores de configuración.
+`/plugins/<app>` is generated by **projecting** the descriptor, not by forwarding
+what the guest said: if something does not appear there, it is not declared. It
+redacts inline TLS material and does not include configuration values.
 
 ```bash
-# un jq que resuelve la mitad de las dudas
+# a jq that settles half the doubts
 curl -s localhost:8000/plugins/mi-app \
   | jq '{caps: .capabilities, routes: [.routes[] | {id, method, path}],
-         methods: [.methods[].name], doctypes: [.doctypes[].name]}'
+         methods: [.methods[].name]}'
+
+# the DocTypes come from the file bundle and the registry
+curl -s localhost:8000/api/doctype | jq -r '.data[].name'
 ```
 
 ## `ferris doctor`
@@ -171,26 +203,30 @@ curl -s localhost:8000/plugins/mi-app \
 ferris doctor
 ```
 
-Comprueba toolchain, estructura del proyecto, ficheros de configuración, base de
-datos, Redis, target WASM y la matriz de features del host. No inspecciona el
-descriptor de una app: para eso está `/plugins/<app>`.
+It checks the toolchain, the project layout (bench or app), the configuration, the
+database, Redis, the WASM target, the host's feature matrix and that
+`wit/ferris.wit` declares the same `ferris:framework` version the binary links. An
+old WIT compiles and produces a component the host does not instantiate; `doctor`
+detects it before the first build. It does not inspect an app's descriptor: that
+is what `/plugins/<app>` is for.
 
-## Checklist de aislamiento
+## Isolation checklist
 
-1. `ferris doctor` en verde.
-2. El `.wasm` está en `plugins/<app>.wasm` (la forma plana gana) y su nombre es
-   el de la app.
-3. `[apps] enabled` está vacío o contiene exactamente ese nombre.
-4. `/plugins/<app>` responde 200 y el descriptor lista lo que esperas.
-5. La ruta aparece en `.routes` **y** no hay línea de rechazo en el log.
-6. `platform::grants()` contiene lo que la llamada necesita; si no, el 403 lo
-   nombra.
-7. Para trabajos: el rol correspondiente está activo y la cola responde.
-8. El usuario con el que pruebas tiene permiso sobre el DocType; una app no es
-   un administrador.
+1. `ferris doctor` in the green.
+2. The `.wasm` is in `apps/<app>/<app>.wasm` (bench) or in `plugins/<app>.wasm`
+   (flat layout), and its name is the app's.
+3. `[apps] enabled` is empty or contains exactly that name.
+4. `/plugins/<app>` answers 200 and the descriptor lists what you expect.
+5. The route appears in `.routes` **and** there is no rejection line in the log.
+6. In `serve`, you use the declared route or `/api/plugins/<app>/*`, not
+   `/plugins/<app>/*`.
+7. `platform::grants()` contains what the call needs; if not, the 403 names it.
+8. For jobs: the matching role is active and the queue answers.
+9. The user you test with has permission on the DocType; an app is not an
+   administrator.
 
-:::caution[No borres la caché de build para “arreglar” algo]
-Una recompilación completa del grafo tarda mucho y no explica por qué un
-componente no instancia. El diagnóstico está en `wasm-tools component wit`, en
-`/plugins/<app>` y en el log del host.
+:::caution[Do not delete the build cache to "fix" something]
+A full rebuild of the graph takes a long time and does not explain why a component
+does not instantiate. The diagnosis is in `wasm-tools component wit`, in
+`/plugins/<app>` and in the host log.
 :::

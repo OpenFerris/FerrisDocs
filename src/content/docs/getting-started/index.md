@@ -1,87 +1,95 @@
 ---
-title: Primeros pasos
-description: "Recorrido de tres pasos por Ferris: preparar el entorno, arrancar un proyecto y definir tu primer DocType."
+title: Getting started
+description: "A three-step tour of Ferris: prepare the environment, start a project and define your first DocType."
 ---
 
-Ferris es un framework web full-stack en Rust dirigido por metadatos. Tú declaras
-**DocTypes** (el modelo de datos) y el motor de documentos aplica validación,
-permisos, naming y ciclo de vida; el **Desk** genera formularios, listas y
-dashboards a partir de esa misma declaración.
+Ferris is a metadata-driven full-stack web framework in Rust. You declare
+**DocTypes** (the data model) and the document engine applies validation,
+permissions, naming and lifecycle; the **Desk** generates forms, lists and
+dashboards from that same declaration.
 
-Esta sección es el camino corto desde una máquina vacía hasta un documento real
-guardado en la base de datos y visible en el navegador.
+This section is the short path from an empty machine to a real document saved in
+the database and visible in the browser.
 
-## Los tres pasos
+## The three steps
 
-### 1. Prepara el entorno
+### 1. Prepare the environment
 
-Necesitas Rust **1.98.1** (el pin de `rust-toolchain.toml`), el target
-`wasm32-wasip2`, una base de datos y, para el Desk, Node con sus dependencias.
-El repositorio trae un dev container con todo eso instalado; fuera de él, la
-instalación es la misma que la de cualquier proyecto Rust.
+You need Rust **1.100.0** (the pin in `rust-toolchain.toml`), the
+`wasm32-unknown-unknown`, `wasm32-wasip3` and `wasm32-wasip2` targets, Bun
+**1.4.5** for the Desk and a database. The repository ships a dev container with
+all of that installed; outside it, the installation is the same as any Rust
+project, plus Bun.
 
-→ [Instalación](/getting-started/instalacion/)
+→ [Installation](/getting-started/instalacion/)
 
-### 2. Crea y arranca un proyecto
+### 2. Create and start a project
 
-`ferris new` genera un componente WIT/WASM con su `config/ferris.toml`, `ferris
-migrate` crea el esquema y `ferris dev` levanta API, Desk y realtime en un solo
-puerto. `ferris dev` además siembra un operador de desarrollo para que el login
-funcione sin configurar nada.
+`ferris new` builds a **bench**: the app in `apps/<name>/`, a single
+`config/ferris.toml`, the app catalogue and `sites/` for deployments.
+`ferris migrate` creates the schema and `ferris dev --app <name>` brings up the
+API, the Desk SPA and realtime on a single port. `ferris dev` also seeds a
+development operator so that login works without configuring anything.
 
-→ [Inicio rápido](/getting-started/inicio-rapido/)
+→ [Quick start](/getting-started/inicio-rapido/)
 
-### 3. Declara tu primer DocType
+### 3. Declare your first DocType
 
-Un DocType se declara en Rust (struct con `#[doctype]` o un `DoctypeMeta` con
-constructores) o se sirve desde el `describe()` de una app WASM. Con el metadato
-registrado, `ferris migrate` crea la tabla y el CRUD queda disponible por la API
-y por el Desk sin escribir HTML.
+A DocType is declared in Rust (a struct with `#[doctype]` or a `DoctypeMeta` with
+builders) or in `plugins/<app>/doctypes/*.json` for a WASM app. With the metadata
+registered, `ferris migrate` creates the table and CRUD is available through the
+API and through the Desk without writing HTML.
 
-→ [Tu primer DocType](/getting-started/primer-doctype/)
+→ [Your first DocType](/getting-started/primer-doctype/)
 
-## Qué vas a tener delante
+## What you will have in front of you
 
-| Pieza | Qué es | Dónde se toca |
+| Piece | What it is | Where it is touched |
 |---|---|---|
-| Motor de documentos | Valida, autoriza, nombra y ejecuta hooks | `ferris-document` |
-| Metadatos | Registro de DocTypes y contrato de wire | `ferris-schema` |
-| API HTTP | REST, JSON-RPC, batch y GraphQL | `/api/*` |
-| Desk | Aplicación Leptos (SSR + hidratación) | `/desk`, `/login` |
-| Plugins | Apps WASM con capacidades declaradas | `plugins/<app>/` |
+| Document engine | Validates, authorizes, names and runs hooks | `ferris-document` |
+| Metadata | DocType registry and wire contract | `ferris-schema` |
+| HTTP API | REST, JSON-RPC, batch and GraphQL | `/api/*` |
+| Desk | Solid 2 SPA (`ferris-desk-web`, CSR) over the Rust core in wasm | `/desk`, `/login` |
+| Plugins | WASM apps with declared capabilities | `apps/<app>/`, `sites/<site>/plugins/<app>/` |
 | CLI | `new`, `dev`, `serve`, `migrate`, `doctor` | `ferris` |
 
-:::tip[Lee el código, no solo la guía]
-La fuente de verdad es este repositorio. Si una página y el código discrepan,
-gana el código: `ferris-api/src/router/routes.rs` es la tabla de rutas completa y
-`ferris-schema/src/fieldtype.rs` la lista canónica de fieldtypes.
+The Desk is not rendered on the server: it is a SPA that the binary serves from
+`ferris-desk-web/dist` (or `FERRIS_DESK_DIR`). Data and rules stay on the
+server; the browser paints what `/api` answers.
+
+:::tip[Read the code, not just the guide]
+The source of truth is the repository. If a page and the code disagree, the code
+wins: `ferris-server/src/router/` is the complete route table and
+`ferris-schema/src/fieldtype.rs` the canonical list of fieldtypes.
 :::
 
-## Después de los tres pasos
+## After the three steps
 
-- **Modelar más datos** → [DocTypes](/conceptos/doctypes/) y
-  [campos y fieldtypes](/conceptos/campos-y-fieldtypes/).
-- **Consumir la API desde fuera** → [API HTTP](/api/) y
-  [autenticación](/api/autenticacion/).
-- **Construir pantallas** → [Desk](/frontend/desk/) y
-  [formularios](/frontend/formularios/).
-- **Escribir una app WASM** → [apps WASM](/apps/) y
-  [el contrato WIT](/apps/wit/).
-- **Operar en producción** → [operaciones](/operaciones/) y
-  [features del host](/referencia/host-features/).
+- **Model more data** → [DocTypes](/conceptos/doctypes/) and
+  [fields and fieldtypes](/conceptos/campos-y-fieldtypes/).
+- **Consume the API from outside** → [HTTP API](/api/) and
+  [authentication](/api/autenticacion/).
+- **Build screens** → [Desk](/frontend/desk/) and
+  [forms](/frontend/formularios/).
+- **Write a WASM app** → [WASM apps](/apps/) and
+  [the WIT contract](/apps/wit/).
+- **Operate in production** → [operations](/operaciones/) and
+  [host features](/referencia/host-features/).
 
-:::caution[Estado 0.3.0 (pre-1.0)]
-Ferris todavía no es 1.0: hasta esa versión, una **minor** puede cambiar la API
-HTTP o el contrato de apps. Para algo de larga vida, fija un commit o un tag. La
-política completa está en [Versionado](/referencia/versionado/).
+:::caution[Status 0.5.0 (pre-1.0)]
+Ferris is not 1.0 yet: until that version, a **minor** can change the HTTP API or
+the app contract. For anything long-lived, pin a commit or a tag. The full
+policy is in [Versioning](/referencia/versionado/).
 :::
 
-## Convenciones de esta documentación
+## Conventions of this documentation
 
-- Las rutas, los nombres de campos JSON y los tipos van en `backticks`.
-- Los ejemplos usan `http://localhost:8000`, el puerto por defecto de
-  `[server] port` en `config/ferris.toml`.
-- Los enlaces internos son absolutos y terminan en barra (`/api/recursos/`),
-  porque el sitio se publica como estático con rutas de directorio.
-- Todo lo que se afirma sobre endpoints sale de las rutas realmente montadas en
-  `ferris-server` y `ferris-api`; lo que no existe se dice explícitamente.
+- Routes, JSON field names and types go in `backticks`.
+- The examples use `http://localhost:8000`, the default port of
+  `[server] port` in `config/ferris.toml`.
+- Internal links are absolute and end with a slash (`/api/recursos/`), because
+  the site is published as static with directory routes.
+- Everything stated about endpoints comes from the routes actually mounted in
+  `ferris-server` and `ferris-api`; what does not exist is said explicitly.
+- Frontend commands use **Bun** (`bun run build`, `bun run test`); there is no
+  npm step in the Desk.

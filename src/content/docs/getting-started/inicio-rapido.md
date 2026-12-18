@@ -1,158 +1,128 @@
 ---
-title: Inicio rápido
-description: Crea un proyecto con ferris new, migra el esquema, arranca el servidor en Docker y entra al Desk.
+title: Quick start
+description: Create a bench with ferris new, start the app with ferris dev, publish the package and serve a site with ferris serve --site.
 ---
 
-Esta página recorre el camino mínimo: un proyecto nuevo, su configuración, la
-migración y el primer login en el Desk. Todos los comandos se ejecutan dentro
-del servicio `ferris` de `compose.yaml`, que monta el repositorio en
-`/workspace`. Si aún no tienes la imagen, empieza por
-[instalación](/getting-started/instalacion/).
+This page walks the minimal path: a new bench, its app, the migration, the first
+login and a site that serves that app. All commands run inside the `ferris`
+service of `compose.yaml`, which mounts the repository at `/workspace`. If you do
+not have the image yet, start with [installation](/getting-started/instalacion/).
 
-## 1. Crear el proyecto
-
-```bash
-docker compose run --rm ferris cargo run -p ferris-cli -- new my-app
-```
-
-El directorio se crea en el host como `my-app/`, porque `/workspace` es un bind
-mount. La primera invocación compila la CLI y su grafo de dependencias, así que
-puede tardar varios minutos.
-
-`ferris new` es atómico: si un paso falla, borra lo que había creado.
-Rechaza nombres que no empiecen por letra ASCII o que contengan algo distinto de
-letras, dígitos, `-` y `_`, y falla si el destino ya existe.
-
-Puedes elegir la ubicación con `--into`:
+## 1. Build the product once
 
 ```bash
-docker compose run --rm ferris \
-  cargo run -p ferris-cli -- new billing --into apps/billing
+docker compose run --rm ferris make PROFILE=release build
 ```
 
-El scaffold contiene `src/lib.rs` (el componente WIT), `wit/ferris.wit` (copia
-del contrato del framework), `config/ferris.toml`, `.cargo/config.toml`,
-`rust-toolchain.toml`, `Cargo.toml`, `.gitignore` y `README.md`, y hace
-`git init`. El detalle está en
-[estructura del proyecto](/getting-started/estructura-proyecto/).
+`make build` compiles the Desk SPA, the `ferris` binary and `ferris-appd` (the
+worker for apps isolated in their own process). The artifacts are left under the
+checkout's `target/` (the Makefile prints the exact paths), also visible on the
+host. The CLI is not installed inside each app: it is invoked by absolute path
+from the bench directory. The first build takes several minutes and uses the
+image's **1.100.0** toolchain.
 
-## 2. Compilar la CLI una vez
+## 2. Initialize the bench and create the app
 
-El proyecto creado es un componente WASM independiente: **no** incluye la CLI
-del framework. Para ejecutar `ferris` dentro de `my-app`, deja el binario en el
-`target/` del repositorio:
+The working directory **is** the bench. First `ferris init` creates the structure
+in an existing folder (configuration, `apps/`, `sites/`), and then `ferris new`
+adds the app under `apps/`:
 
 ```bash
-docker compose run --rm ferris cargo build -p ferris-cli --release
+mkdir -p bench
+docker compose run --rm --workdir /workspace/bench \
+  ferris /workspace/target/release/ferris init
+docker compose run --rm --workdir /workspace/bench \
+  ferris /workspace/target/release/ferris new billing
 ```
 
-El artefacto queda en `/workspace/target/release/ferris`, visible también en el
-host. A partir de aquí se invoca por ruta absoluta, porque el directorio de
-trabajo será el del proyecto. También puedes abrir una shell y trabajar dentro:
-
-```bash
-docker compose run --rm ferris bash
-cd /workspace/my-app
-/workspace/target/release/ferris doctor
+```text
+bench/
+├── config/ferris.toml     # a single configuration for apps and sites
+├── apps/
+│   └── billing/           # the WIT/WASM crate
+└── sites/
+    └── common_site_config.json
 ```
 
-## 3. Revisar `config/ferris.toml`
+`ferris init` deletes nothing and refuses to run if a bench already exists.
+`ferris new` is atomic: if a step fails, it deletes what it had created. It
+rejects names that do not start with an ASCII letter or that contain anything
+other than letters, digits, `-` and `_`, and it fails if the destination already
+exists. If you need a self-contained app outside a bench (`./billing/` with its
+own configuration), use `ferris new billing --standalone`; it is explained in
+[ferris new](/cli/new/).
 
-El scaffold escribe una configuración de desarrollo con SQLite, para que el
-servidor arranque sin base de datos externa:
+The available commands depend on where you are: the bench root, a site or an
+app. [ferris init and context](/cli/init-y-contexto/) sums it up in a table.
+
+## 3. Review `config/ferris.toml`
 
 ```toml
-# my-app — Ferris configuration (dev)
 [database]
 type = "sqlite"
-name = "my-app.db"
-host = ""
-port = 0
-user = ""
-password = ""
-max_connections = 5
-ssl_mode = "disable"
+name = "ferris.db"
+# …
 
 [server]
-host = "0.0.0.0"
+host = "127.0.0.1"
 port = 8000
 roles = ["api", "web", "realtime"]
 
 [apps]
-wasm_dir = "plugins"
+wasm_dir = "apps"        # the global catalogue
 enabled = []
+
+[i18n]
+default_locale = "en"
+supported = ["en", "es"]
 ```
 
-Para usar PostgreSQL, cambia el bloque y arranca el servicio:
+`wasm_dir = "apps"` is what turns the bench into a catalogue: `ferris build`
+publishes the package into `apps/<app>/` and `ferris site install-app` copies it
+to a site. For PostgreSQL, change the block and start the `postgres` service;
+`host = "postgres"` works because both containers share the Compose network.
 
-```toml
-[database]
-type = "postgres"
-name = "ferris"
-host = "postgres"
-port = 5432
-user = "ferris"
-password = "ferris"
-max_connections = 10
-ssl_mode = "disable"
-```
-
-`host = "postgres"` funciona porque ambos contenedores comparten la red de
-Compose. No uses `localhost` ahí: dentro del contenedor `ferris`, `localhost` es
-el propio contenedor. Desde el host, PostgreSQL escucha en `localhost:5432`.
-
-## 4. Migrar
+## 4. Migrate
 
 ```bash
-docker compose run --rm --workdir /workspace/my-app \
+docker compose run --rm --workdir /workspace/bench \
   ferris /workspace/target/release/ferris migrate
 ```
 
-Aplica las migraciones de esquema del framework contra la base configurada, en
-proceso. Para ver qué haría antes de aplicarlo:
+It applies the framework migrations against `ferris.db` and the customizations
+that each enabled app exports in its world. To see it before applying it:
 
 ```bash
-docker compose run --rm --workdir /workspace/my-app \
+docker compose run --rm --workdir /workspace/bench \
   ferris /workspace/target/release/ferris migrate --dry-run
 ```
 
-`migrate` también aplica las personalizaciones exportadas de cada app habilitada
-(`plugins/<app>/customizations/*.json`). Es el único comando que lo hace:
-`serve` no las reaplica, para que una edición hecha en el Desk después del
-último export no se revierta al reiniciar.
+## 5. Start in development
 
-## 5. Arrancar
-
-`ferris dev` levanta los roles `api`, `web` y `realtime` en un solo puerto y
-recarga el plugin cuando cambian sus fuentes. Necesita **publicar** el puerto en
-el host: `--service-ports` aplica los mapeos de `compose.yaml` (`8000` y `4321`).
+From the bench root, with `--app`:
 
 ```bash
-docker compose run --rm --service-ports --workdir /workspace/my-app \
-  ferris /workspace/target/release/ferris dev
+docker compose run --rm --service-ports --workdir /workspace/bench \
+  ferris /workspace/target/release/ferris dev --app billing
 ```
 
-La primera ejecución compila el componente para `wasm32-wasip2`; si faltan
-dependencias en la caché de Cargo, necesita red. `Ctrl+C` detiene el servidor.
+With a single app under `apps/` the flag is optional; with several it is
+mandatory (or you enter `apps/<app>/` and run `ferris dev` there). The command
+compiles to `wasm32-wasip3`, serves the API, the Desk SPA and realtime on port
+8000 and reloads the app when its sources change. `--service-ports` publishes
+`8000` and `4321` on the host.
 
-Si ya tienes un contenedor de desarrollo levantado con `docker compose up -d
-ferris`, puedes entrar por `docker compose exec` en lugar de crear otro:
+If `ferris-desk-web/dist` does not exist, `ferris dev` builds the bundle with Bun
+(`bun install --frozen-lockfile` and `bun run build`); if Bun is not available,
+it fails with a message that says how to generate it. In development the Desk's
+`index.html` and assets are served without cache.
 
-```bash
-docker compose exec ferris bash
-cd /workspace/my-app
-/workspace/target/release/ferris dev
-```
+The first run needs network access if dependencies are missing from the Cargo
+cache. `Ctrl+C` stops the server.
 
-:::caution[Los puertos se publican una sola vez]
-Dos procesos no pueden escuchar el mismo puerto del host. Si el sitio de
-documentación está usando `4321`, el arranque fallará; para el otro proceso o
-publica solo `8000` con `-p 8000:8000`.
-:::
+## 6. Log in
 
-## 6. Iniciar sesión
-
-`ferris dev` crea, si la tabla de usuarios está vacía, la cuenta:
+`ferris dev` creates, if the users table is empty, the account:
 
 ```text
 email:    admin@local
@@ -160,61 +130,93 @@ password: ferrisAdmin123
 rol:      System Manager
 ```
 
-La contraseña se imprime en el log del arranque y la siembra es idempotente: si
-ya existe un usuario, no toca nada. **Es una credencial de desarrollo**;
-cámbiala en cuanto salgas del entorno local.
-
-Abre:
+The seed is idempotent and **it is a development credential**: change it as soon
+as you leave the local environment. Open:
 
 - Desk: `http://localhost:8000/desk`
 - Login: `http://localhost:8000/login`
-- Salud del proceso: `http://localhost:8000/health`
+- Health: `http://localhost:8000/health`
+- App descriptor: `http://localhost:8000/plugins/billing`
 
-El login es un `POST /api/auth/login` con `{"username": "...", "password":
-"..."}` que abre una sesión en cookie y devuelve el token CSRF en la cabecera
-`X-CSRF-Token`. El Desk lo hace por ti; si vas a llamar a la API a mano, lee
-[autenticación](/api/autenticacion/).
+Login is a `POST /api/auth/login` that opens a cookie session and returns the
+CSRF token in `X-CSRF-Token`. The Desk does it for you; to call the API by hand,
+read [authentication](/api/autenticacion/).
 
-:::danger[`ferris serve` no siembra usuarios]
-La cuenta `admin@local` la crea `ferris dev`, no `serve`. Un `serve` sobre una
-base de datos vacía no tiene con qué iniciar sesión. Siembra en desarrollo (o
-crea el usuario por la vía que uses en tu despliegue) antes de esperar un login.
-:::
+## 7. Publish and serve a site
 
-Si prefieres el servidor sin recarga:
+The build writes two artifacts: the flat component at
+`apps/billing/plugins/billing.wasm` and the **catalogue package** at
+`apps/billing/billing.wasm` with `plugin.toml`, `world/` and `assets/`.
 
 ```bash
-docker compose run --rm --service-ports --workdir /workspace/my-app \
-  ferris /workspace/target/release/ferris serve --all
+ferris build --app billing
 ```
 
-## 7. Comprobar la instalación
-
-Con el servidor parado o en otra terminal:
+A site receives a **copy** of the package and fixes its version in
+`site_config.json`; replacing the catalogue does not change what an
+already-installed site serves.
 
 ```bash
-docker compose run --rm --workdir /workspace/my-app \
+docker compose run --rm --service-ports --workdir /workspace/bench \
+  ferris bash
+```
+
+Inside the container, at the bench root:
+
+```bash
+export FERRIS=/workspace/target/release/ferris
+export FERRIS_ADMIN_PASSWORD='cambia-esta-clave'
+
+$FERRIS build --app billing
+$FERRIS site new acme --host acme.localhost --db-type sqlite \
+  --admin-email admin@acme.local
+$FERRIS site install-app billing --site acme
+$FERRIS site migrate --site acme
+$FERRIS site info acme               # includes versions: billing=0.1.0
+$FERRIS serve --site acme            # without role flags: uses [server] roles
+```
+
+Enter `http://acme.localhost:8000/desk` with `admin@acme.local` and the password
+you exported. A different `Host` receives `421 Misdirected Request`.
+
+To serve every enabled site from a single port and dispatch by `Host`:
+
+```bash
+$FERRIS serve --all-sites --port 8000
+```
+
+The limits of that dispatcher (TLS in front, HTTP/1.1 and WebSocket) are in
+[ferris serve and run](/cli/serve-y-run/).
+
+## 8. Check the installation
+
+With the server stopped or in another terminal:
+
+```bash
+docker compose run --rm --workdir /workspace/bench \
   ferris /workspace/target/release/ferris doctor
 ```
 
-`doctor` valida toolchain, estructura, configuración, matriz de features, base de
-datos, Redis, secretos, migraciones y target wasm. Un fallo crítico devuelve
-código de salida distinto de cero, así que sirve en CI.
+`doctor` validates the toolchain, the bench or app layout, the configuration, the
+feature matrix, the WASM resource policy, the worker stack, the database
+(including the multi-writer SQLite warning), Redis, secrets, migrations, the wasm
+target and, inside an app, that `wit/ferris.wit` matches the host version. A
+critical failure returns a non-zero code, so it is useful in CI.
 
-## 8. Siguiente paso
+## 9. Next step
 
-El scaffold ya declara un DocType `Task` con tres campos (`subject`, `status`,
-`due_date`) dentro de `describe()`. Para entenderlo y para declarar el tuyo:
+The scaffold declares a `Task` DocType with three fields (`subject`, `status`,
+`due_date`) in `world/doctypes/Task.json`. To understand it and declare yours:
 
-→ [Tu primer DocType](/getting-started/primer-doctype/)
+→ [Your first DocType](/getting-started/primer-doctype/)
 
-:::tip[Qué mirar si algo falla]
-- `no roles selected` → pasa `--all` o al menos un flag de rol a `serve`.
-- `invalid config value for [features]` → tu binario no compila ese subsistema;
-  reconstruye con la feature o apaga el gate.
-- `Project structure` o `Config files` en rojo → `doctor` exige `src/`,
-  `config/` y `Cargo.toml`; `migrate` exige `Cargo.toml` y lee la configuración
-  del directorio actual.
-- La página no carga en `localhost:8000` → el contenedor no publicó el puerto;
-  repite el arranque con `--service-ports` o `-p 8000:8000`.
+:::tip[What to look at if something fails]
+- `no roles selected` → the file does not define `[server] roles` and you did not
+  pass any role flag.
+- `invalid config value for [features]` → your binary does not compile that
+  subsystem; rebuild with the feature or turn the gate off.
+- `Project structure` or `WIT version` in red → `doctor` requires `apps/` +
+  `sites/` at the bench root, or `src/` + `wit/ferris.wit` inside the app.
+- The page does not load at `localhost:8000` → the container did not publish the
+  port; repeat the start with `--service-ports` or `-p 8000:8000`.
 :::

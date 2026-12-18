@@ -1,138 +1,178 @@
 ---
-title: Las 21 crates
-description: Qué hace cada crate del workspace, de qué depende y por qué el grafo está partido en dos velocidades.
+title: The 25 crates
+description: What each crate of the two workspaces does, what it depends on, and why the graph is split into two speeds.
 ---
 
-Ferris se distribuye en **dos workspaces** que comparten `resolver = "2"`,
-edición 2024 y versión `0.3.0`:
+Ferris is distributed as **two workspaces** that share `resolver = "2"`,
+edition 2024 and version `0.5.0`:
 
-| Repositorio | Crates | Papel |
+| Repository | Crates | Role |
 |---|---:|---|
-| **FerrisCore** | 9 | Base mínima: núcleo, DB, schema, documentos, API, auth y la capa UI compartida. Sin verticales ni host wasm. |
-| **FerrisFramework** | 12 | Fachada pública: Desk, verticales, host wasm, servidor y CLI. Depende de FerrisCore por `path`. |
+| **FerrisCore** | 9 | Minimal base: core, DB, schema, documents, API, auth and the shared Desk layer. No verticals and no wasm host. |
+| **FerrisFramework** | 16 | Public facade: pure Desk, CMS, verticals, wasm host, server and CLI. Depends on FerrisCore by `path`. |
 
-En total son 21 crates. `FerrisDocs` es el tercer repositorio (Astro/Starlight)
-y no es un workspace de Rust.
+In total there are 25 crates. `FerrisDocs` is the third repository
+(Astro/Starlight) and is not a Rust workspace.
 
-## Tabla
+## Table
 
-La columna **depende de** lista solo crates internos del workspace.
+The **depends on** column lists only internal crates of the two workspaces.
 
-| Crate | Responsabilidad | Depende de |
+| Crate | Responsibility | Depends on |
 |---|---|---|
-| `ferris-core` | Taxonomía de errores, config, hooks, primitivas de permisos, tenant, workspaces, temas, `Value` y los puertos `QueuePort`/`MailerPort`/`ServiceHandles`. Casi todo puro. | — |
+| `ferris-core` | Error taxonomy, config, hooks, permission primitives, tenant, workspaces, themes, `Value` and the `QueuePort`/`MailerPort`/`ServiceHandles` ports. Almost everything is pure. | — |
 | `ferris-macro` | Proc-macros `#[doctype]`, `#[workflow]`, `#[permission]`, `#[job]`. | — |
-| `ferris-db` | Pool, `Dialect`, builders SQL, migraciones y la **única** clasificación de `sqlx::Error`. | `core` |
-| `ferris-schema` | Registro de DocTypes, `DoctypeMeta`/`FieldMeta`, contrato de cable, personalización y runner de migraciones. | `core`, `db` |
-| `ferris-document` | Motor de documentos: `engine/`, `crud.rs`, `document/`, `naming/`, `validation/`, `workflow/`, `versioning`. | `core`, `db`, `schema` |
-| `ferris-api` | Fachada REST, contrato `Module` de módulos nativos, `authz/`, `doc_meta.rs`, `custom_docperm.rs`, `store::DocStore`. | `core`, `db`, `auth`, `schema`, `document` |
-| `ferris-auth` | Sesiones, OAuth2/PKCE, MFA, hashing de contraseñas, CSRF. | `core`, `db`, `document`, `schema` |
-| `ferris-realtime` | Servidor socket.io, eventos y notificaciones de documento. | `core`, `auth` |
-| `ferris-jobs` | Cola de trabajos sobre Redis, con dead-letter y el adaptador `QueuePort`. | `core`, `db` |
-| `ferris-scheduler` | Cron sobre `ferris-jobs`. | `core`, `db`, `jobs` |
-| `ferris-files` | Object storage S3-compatible, descargas firmadas y `FilesModule` (feature `http`: API del Desk, ruta pública y ciclo de vida). | `core`, `db`, `schema` (+ `api` con `http`) |
-| `ferris-email` | Envío SMTP y DocTypes de cuenta de correo. | `core`, `schema`, `jobs` |
-| `ferris-print` | Formatos de impresión editables (MiniJinja + Typst) a PDF/SVG/PNG/HTML y `PrintModule` con la feature `http`. | `core`, `schema` (+ `api` con `http`) |
-| `ferris-report` | Query Reports guardados, ejecución, exportación y `ReportModule` con la feature `http`. | `core`, `db` (+ `api` con `http`) |
-| `ferris-integrations` | OAuth/Google/LDAP/webhook: DocTypes y adaptadores. | `core`, `schema`, `auth`, `db`, `document`, `jobs` |
-| `ferris-wasm` | Host wasmtime, `wit/ferris.wit`, capacidades, rutas declaradas. | `core`, `db`, `schema`, `auth`, `document`, `jobs`, `scheduler` |
-| `ferris-server` | Constructor del router axum, roles, capas globales, arranque. | todas las anteriores salvo `cli` (las UI llegan vía `ferris-web`) |
-| `ferris-cli` | `ferris new/dev/serve/run/build/migrate/generate/deploy/tenant/shell/benchmark/info/doctor/config`. | `core`, `db`, `auth`, `schema`, `document`, `jobs`, `server`, `wasm`; `print` es opcional |
-| `ferris-web-shared` | Contrato de cable y helpers de metadata para el navegador. **Sin Leptos, sin `web-sys`.** | `schema` |
-| `ferris-web-ui` | ~90 componentes (`components/ui`), hooks (`components/hooks`), catálogo de clases. Sin routing ni fetching. | `web-shared` |
-| `ferris-web` | Desk: rutas, estado, fachada `DocStore`, entrypoints, CSS. | `web-ui`, `web-shared`, `schema` (+ `core`, `api`, `auth`, `db`, `document`, `wasm` opcionales para SSR) |
+| `ferris-db` | Pool, `Dialect`, SQL builders, migrations and the **only** classification of `sqlx::Error`. | `core` |
+| `ferris-schema` | DocType registry, `DoctypeMeta`/`FieldMeta`, wire contract, customization and migration runner. | `core`, `db` |
+| `ferris-document` | Document engine: `engine/`, `crud.rs`, `document/`, `naming/`, `validation/`, `workflow/`, `versioning`. | `core`, `db`, `schema` |
+| `ferris-api` | REST facade, `Module` contract for native modules, `authz/`, `doc_meta.rs`, `custom_docperm.rs`, `store::DocStore`. | `core`, `db`, `auth`, `schema`, `document` |
+| `ferris-auth` | Sessions, OAuth2/PKCE, MFA, password hashing, CSRF. | `core`, `db`, `document`, `schema` |
+| `ferris-web-shared` | Wire contract, metadata helpers, dates, countries and locale tables. **No Leptos, no `web-sys`.** | `schema` |
+| `ferris-web-ui` | Leptos component library of the retired Desk: ~90 primitives, hooks and class catalogue. No routing or fetching. | `web-shared` |
+| `ferris-desk-core` | Pure state machine of the Solid Desk: metadata rules, form and list reducers, and the effects the adapter executes. No UI, no I/O, no runtime. | `schema`, `web-shared` |
+| `ferris-desk-ports` | Infrastructure traits implemented by the Desk adapter: HTTP, local store, realtime, clock and message catalogue. No runtime, no `Send`. | `desk-core` |
+| `ferris-desk-wasm` | wasm-bindgen facade over `ferris-desk-core`, with one artifact per feature (`rules`, `form`, `list`). | `desk-core` |
+| `ferris-website` | CMS/public-site surface: `Website*` DocTypes, `Web Page`/`Web Form`, their workspace, Markdown and page rendering. No Leptos. | `core`, `db`, `schema`, `api`, `document`, `web-shared` |
+| `ferris-realtime` | socket.io server, events and document notifications. | `core`, `auth` |
+| `ferris-jobs` | Job queue on Redis, with dead-letter and the `QueuePort` adapter. | `core`, `db` |
+| `ferris-scheduler` | Cron on top of `ferris-jobs`. | `core`, `db`, `jobs` |
+| `ferris-files` | S3-compatible object storage, signed downloads and `FilesModule` (feature `http`: Desk API, public route and lifecycle). | `core`, `db`, `schema` (+ `api` with `http`) |
+| `ferris-email` | SMTP delivery and email account DocTypes. | `core`, `schema`, `api`, `db`, `document`, `jobs` |
+| `ferris-print` | Editable print formats (MiniJinja + Typst) to PDF/SVG/PNG/HTML and `PrintModule` with the `http` feature. | `core`, `schema`, `api`, `auth`, `document` (+ `http`) |
+| `ferris-report` | Stored Query Reports and Script Reports, execution, export and `ReportModule` with the `http` feature. | `core`, `db`, `api`, `auth`, `document`, `script` |
+| `ferris-script` | Rhai sandbox (`sync`, `serde`): document-event mutations, Script Report `query(sql)` and value scripts. No network, files or runtime. | `core` |
+| `ferris-integrations` | OAuth/Google/LDAP/webhook: DocTypes and adapters. | `core`, `schema`, `api`, `auth`, `db`, `document`, `jobs` |
+| `ferris-wasm` | wasmtime host, `wit/ferris.wit`, capabilities, declared routes. | `core`, `db`, `schema`, `auth`, `document`, `jobs`, `scheduler` |
+| `ferris-server` | axum router builder, roles, global layers, startup and module composition. | every Framework crate except `cli` and `desk-*` |
+| `ferris-cli` | `ferris new/dev/serve/run/build/app/migrate/generate/deploy/tenant/shell/benchmark/info/doctor/config/role-permissions`. | `core`, `db`, `auth`, `schema`, `document`, `jobs`, `server`, `wasm`; `print` is optional |
 
-`ferris-api` no depende de ninguna vertical: cada feature implementa
-`ferris_api::Module` y `ferris-server` la compone. Los detalles están en
-[Módulos nativos](/arquitectura/modulos-nativos/).
+`ferris-api` does not depend on any vertical: each feature implements
+`ferris_api::Module` and `ferris-server` composes it. The details are in
+[Native modules](/arquitectura/modulos-nativos/).
 
-## Dirección del frontend (no se invierte)
+`ferris-desk-web/` lives in FerrisFramework but **is not a crate**: it is the
+SolidJS SPA served as a static bundle (see below).
+
+## The Desk is an SPA over a pure core
+
+The product Desk is not a Rust UI crate. It is `ferris-desk-web/`
+(SolidJS 2 + Vite, CSR) mounted on a pure Rust core, a wasm facade and the ports
+the TypeScript adapter implements:
 
 ```text
-ferris-web  ──▶  ferris-web-ui  ──▶  ferris-web-shared  ──▶  ferris-schema
-   rutas            componentes         contrato puro          metadata
-   estado           hooks               sin Leptos             serializable
-   DocStore         catálogo            sin web-sys
+ferris-desk-web (SolidJS, CSR)
+        │  importa pkg/*.wasm
+        ▼
+ferris-desk-wasm ──▶ ferris-desk-core ──▶ ferris-web-shared / ferris-schema
+        (bindings)      reglas + reducers        contrato puro
+        ▲
+        └── ferris-desk-ports  (traits que implementa el adaptador del SPA)
 ```
 
-`ferris-web-ui` no puede importar routing, `ferris-api` ni nada nativo;
-`ferris-web-shared` no puede importar Leptos ni `web-sys`. `ferris-web`
-re-exporta las otras dos bajo sus rutas de módulo, así que mover un componente
-no rompe las vistas, pero invertir la flecha rompe la compilación a wasm.
+- `ferris-desk-core` decides: it evaluates `depends_on`, validates the form and
+  turns a command into the next state plus a list of `Effect`. It does no I/O and
+  does not decide permissions: the server remains the authority.
+- `ferris-desk-wasm` exposes that API to JavaScript with wasm-bindgen. It is
+  compiled **per feature** (`--no-default-features --features form`), so a form
+  bundle does not drag in the list engine. The artifacts live in `pkg/` and the
+  build copies them to `dist/pkg/`.
+- `ferris-desk-ports` declares the operations the SPA executes (HTTP, local
+  store, realtime, clock, messages); the TypeScript adapter implements them.
+- The server **does not render** the Desk: the `web` feature serves `index.html`,
+  the hashed assets and `pkg/*.wasm`. The browser resolves the route and calls
+  `/api`. The public CMS is served by `ferris-website`, with or without the Desk.
 
-## `default-members` y las dos velocidades
+`ferris-web-ui` and `ferris-web-shared` remain in FerrisCore as the shared layer
+of the retired Desk, not as the product Desk: `ferris-web-shared` is the wire
+contract and the helpers without Leptos, and `ferris-web-ui` is the Leptos
+component library that served as reference for parity. The Solid Desk does not
+use them.
 
-En **FerrisCore** los 9 crates son `default-members`: `cargo check` compila toda
-la base. En **FerrisFramework** el default es deliberadamente barato e incluye
-5 crates:
+## `default-members` and the two speeds
 
-- `ferris-web`, `ferris-realtime`, `ferris-jobs`, `ferris-scheduler`,
-  `ferris-integrations`.
+In **FerrisCore** the 9 crates are `default-members`: `cargo check` compiles the
+whole base. In **FerrisFramework** the default is deliberately cheap and includes
+**6 crates**:
 
-Quedan fuera del default `ferris-files`, `ferris-email`, `ferris-print`,
-`ferris-report`, `ferris-wasm`, `ferris-server` y `ferris-cli`. El motivo es
-tiempo de compilación: wasmtime con cranelift arrastra decenas de crates y no
-hace falta para tocar el motor de documentos. Cuando toques server/CLI/wasm o
-una vertical pesada, usa el alias del workspace de Framework:
+- `ferris-desk-core`, `ferris-desk-ports`, `ferris-realtime`, `ferris-jobs`,
+  `ferris-scheduler`, `ferris-integrations`.
+
+`ferris-desk-wasm`, `ferris-website`, `ferris-files`, `ferris-email`,
+`ferris-print`, `ferris-report`, `ferris-script`, `ferris-wasm`, `ferris-server`
+and `ferris-cli` stay out of the default. The reason is compile time: wasmtime
+with cranelift, the Rhai engine and the wasm-bindgen tree pull in dozens of
+crates and are not needed to touch the document engine. When you touch
+server/CLI/wasm or a heavy vertical, use the Framework workspace alias:
 
 ```bash
 cargo check-cli   # -p ferris-cli -p ferris-server -p ferris-wasm --all-targets
 ```
 
-Los crates de Framework referencian Core con rutas relativas
-(`../../FerrisCore/ferris-*`), así que los dos repositorios deben estar uno al
-lado del otro en el checkout de desarrollo.
+Framework crates reference Core with relative paths
+(`../../FerrisCore/ferris-*`), so the two repositories must sit next to each
+other in the development checkout.
 
 :::tip
-Si un cambio toca `ferris-cli/src/features.rs` o una tabla `[features]`,
-hay que comprobar además la matriz mínima:
-`cargo check -p ferris-cli --no-default-features --features api` y
+If a change touches `ferris-cli/src/features.rs` or a `[features]` table, you
+must also check the minimal matrix:
+`cargo check -p ferris-cli --no-default-features --features api` and
 `cargo check -p ferris-cli --features full`.
 :::
 
 ## Macro vs schema
 
-Son dos crates con responsabilidades distintas y sin dependencia entre ellas:
+They are two crates with different responsibilities and no dependency on each
+other:
 
-- `ferris-macro` solo depende de `syn`, `quote` y `proc-macro2`. No conoce el
-  framework: emite código que **nombra** `ferris_schema::DoctypeMeta`,
-  `ferris_core::PermissionRule` y `ferris_document::Document` por ruta absoluta,
-  y el crate que usa la macro es quien resuelve esas rutas.
-- `ferris-schema` es el dueño del dato: define `DoctypeMeta`, `FieldMeta`,
-  `IndexMeta`, el contrato `contract::*`, el registro global y las migraciones.
+- `ferris-macro` only depends on `syn`, `quote` and `proc-macro2`. It does not
+  know the framework: it emits code that **names** `ferris_schema::DoctypeMeta`,
+  `ferris_core::PermissionRule` and `ferris_document::Document` by absolute path,
+  and the crate that uses the macro resolves those paths.
+- `ferris-schema` owns the data: it defines `DoctypeMeta`, `FieldMeta`,
+  `IndexMeta`, the `contract::*` contract, the global registry and the migrations.
 
-La expansión de `#[doctype]` crea un `OnceLock<DoctypeMeta>` que se inicializa en
-el primer uso y llama a `ferris_schema::registry::register_doctype`. Es decir: la
-macro genera el *literal*, el schema define el *tipo* y el registro lo publica.
+The expansion of `#[doctype]` creates a `OnceLock<DoctypeMeta>` that is
+initialized on first use and calls
+`ferris_schema::registry::register_doctype`. In other words: the macro generates
+the *literal*, the schema defines the *type* and the registry publishes it.
 
-## Crates de verticales
+## Vertical crates
 
-Cada vertical es opcional y aporta una feature Cargo con su nombre en
-`ferris-server` y `ferris-cli`: `email`, `files`, `print`, `report`,
-`integrations`, `wasm` (más `api`, `web`, `realtime`, `jobs`, `scheduler` y el
-alias `full`). Un binario sin la feature no tiene el rol ni las rutas:
-`features.search = true` en la config de un build sin `search` no enciende nada, y
-un gate de `[features]` sobre un binario sin esa feature falla en el arranque con
-un mensaje que pide recompilar.
+Each vertical is optional and contributes a Cargo feature with its name in
+`ferris-server` and `ferris-cli`: `email`, `files`, `print`, `report`,
+`integrations`, `wasm` (plus `api`, `web`, `cms`, `realtime`, `jobs`, `scheduler`
+and the `full` alias). A binary without the feature has neither the role nor the
+routes, and a `[features]` gate on a binary without that feature fails at startup
+with a message asking for a rebuild.
 
-`ferris-scheduler` y `ferris-email` implican `jobs`, porque ambos corren sobre la
-cola.
+`search` and `webhooks` are not Cargo features: they are runtime flags of
+`[features]` whose code is always linked. `search = false` unmounts
+`/api/search` at runtime; there is no `--features search` to compile. The full
+matrix is in [features](/configuracion/features/) and
+[host features](/referencia/host-features/).
 
-## Dos casos que conviene mirar de cerca
+`ferris-scheduler` and `ferris-email` imply `jobs`, because both run on the
+queue. `ferris-report` and `ferris-server` also imply `ferris-script`, which is
+only compiled where a host runs scripts.
 
-**`ferris-integrations`** mezcla DocTypes (credenciales, webhooks) con adaptadores
-de runtime, por eso depende de `auth`, `db`, `document` y `jobs` a la vez. Es la
-vertical con más aristas del workspace.
+## Two cases worth a closer look
 
-**`test/`** no es miembro ni submódulo: está en `exclude = ["test"]` y en
-`.gitignore`, y es el scaffold que genera `ferris new` (un guest WIT). Su
-`test/wit/ferris.wit` debe seguir siendo byte-idéntico a
-`ferris-wasm/wit/ferris.wit`; se comparan con `cmp` cuando cambia el contrato.
+**`ferris-integrations`** mixes DocTypes (credentials, webhooks) with runtime
+adapters, which is why it depends on `auth`, `db`, `document` and `jobs` at the
+same time. It is the vertical with the most edges in the workspace.
 
-## Cómo leer el grafo
+**`test/`** is neither a member nor a submodule: it is in `exclude = ["test"]`
+and in `.gitignore`, and it is the scaffold `ferris new` generates (a WIT guest).
+Its `test/wit/ferris.wit` must stay byte-identical to
+`ferris-wasm/wit/ferris.wit`; they are compared with `cmp` when the contract
+changes.
 
-Si una crate necesita algo de otra que está por encima, la respuesta casi nunca
-es añadir la arista: se mueve el tipo al seam correcto. `ferris-core` no puede
-depender de `ferris-auth`, y por eso `check_permission` vive en `core` junto al
-motor que gobierna. `ferris-document` no puede depender de `ferris-auth`, y por
-eso el usuario llega como `ferris_core::User` en el `EngineContext`.
+## How to read the graph
+
+If a crate needs something from another crate above it, the answer is almost
+never to add the edge: move the type to the right seam. `ferris-core` cannot
+depend on `ferris-auth`, which is why `check_permission` lives in `core` next to
+the engine it governs. `ferris-document` cannot depend on `ferris-auth`, which
+is why the user arrives as `ferris_core::User` in the `EngineContext`. The same
+rule holds for the Desk: the pure core does not import the UI, and Framework
+depends on Core, never the other way around.

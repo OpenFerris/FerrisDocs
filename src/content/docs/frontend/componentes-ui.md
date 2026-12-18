@@ -1,148 +1,113 @@
 ---
-title: Biblioteca de componentes
-description: El catálogo de ferris-web-ui agrupado por familia, cómo se componen los botones y las reglas que mantienen los colores en el sistema de diseño.
+title: Component library
+description: The Desk's Solid UI primitives, the class catalogue, the cn and class rules, and the accessibility every view must meet.
 ---
 
-`ferris-web-ui/src/components/ui/` es la capa visual hoja del Desk: ~90
-componentes, sus hooks y las clases `.ferris-*` del catálogo. No conoce rutas,
-datos ni el motor, así que editar un componente no obliga a recompilar lo de
-arriba.
+The Desk's visual layer lives in `ferris-desk-web/src/components/ui/`. They are
+**Solid UI primitives** generated with `solidui-cli@1.0` (the **Vega** preset,
+declared in `components.json`), copied into the repository and maintained here:
+there is no dependency that brings them in at runtime. Editing a primitive means
+editing it in its file, and that is deliberate (**copy-and-own**): when the Desk
+needs an API the generated component does not have, it is extended in place
+instead of being wrapped in a new layer.
 
-## El catálogo por familia
+## Catalogue by family
 
-| Familia | Componentes |
+| Family | Files in `src/components/ui/` |
 |---|---|
-| Estructura y superficie | `card`, `bento_grid`, `aspect_ratio`, `separator`, `scroll_area`, `header`, `footer`, `item`, `marker`, `empty` |
-| Overlays | `dialog`, `alert_dialog`, `sheet`, `drawer`, `popover`, `hover_card`, `tooltip`, `dropdown_menu`, `context_menu`, `menubar`, `command` |
-| Entradas de formulario | `input`, `textarea`, `input_group`, `input_otp`, `input_phone`, `input_prompt`, `select`, `select_native`, `multi_select`, `checkbox`, `radio_button`, `radio_button_group`, `switch`, `slider`, `label`, `field`, `form`, `auto_form`, `date_picker`, `attachment`, `toggle_group` |
-| Datos | `table`, `data_table`, `data_grid`, `charts`, `progress`, `avatar`, `badge`, `status`, `chips`, `pagination` |
-| Feedback | `alert`, `callout`, `spinner`, `skeleton`, `shimmer`, `toast_custom`, `message` |
-| Navegación | `breadcrumb`, `tabs`, `stepper`, `sidenav`, `navigation_menu`, `bottom_nav`, `accordion`, `collapsible`, `link`, `button_group`, `button_action`, `action_bar`, `kbd` |
+| Surface | `card`, `separator`, `skeleton`, `empty`, `page` (`PageHeader`, `PageLoading`, `Notice`) |
+| Overlays | `dialog` (`Dialog` + `AppDialog`), `sheet` (`Sheet` + `AppSheet`), `popover`, `tooltip`, `dropdown` (`DropdownMenu`, `Dropdown`), `command` |
+| Inputs | `input`, `input-group`, `textarea`, `native-select`, `combobox`, `checkbox`, `switch`, `field`, `label`, `button`, `button-group` |
+| Data | `table` (`Table`, `TableViewport`, `TableRow`, `TableCell`), `badge`, `avatar`, `progress`, `spinner` |
+| Navigation | `breadcrumb`, `tabs`, `sidebar` (`SidebarProvider` and parts), `kbd` |
+| Feedback | `alert`, `toast` (`Toaster`; `pushToast` is imported from `lib/effects`) |
 
-Los hooks viven en `components/hooks/`: `use_form`, `use_virtual_scroll`,
-`use_pagination`, `use_data_grid_state`, `use_click_outside`, `use_media_query`,
-`use_theme_mode`, `use_cell_edit`, `use_column_state`, entre otros. Si una vista
-necesita comportamiento, la respuesta es un hook, no un `view!` con estado
-suelto.
+On top of the primitives live the Desk's own components: `AppDialog` and
+`AppSheet` (`open` is a signal and closing via ESC, backdrop or button writes to
+it), the list's virtual `Table`, `FormBar` (the top bar registry), `WidgetHost`
+(the body of a widget), `CodeWidget` (an app widget mounted as a custom element)
+and `DocViewHost` (the `form.view` declared by an app).
 
-## Botones: `variants!` con clases literales
+## `cn`, `cva` and class merging
 
-`Button` se declara con la macro `variants!` de `leptos_ui`. Las clases base, las
-de variante y las de tamaño son **literales de cadena**; los colores se resuelven
-en `style/components.css`, no aquí.
+- `cn(...)` in `src/lib/utils.ts` is `twMerge(clsx(...))`: it resolves Tailwind
+  utility collisions and keeps the last one. It is the canonical way to accept
+  an outside `class`.
+- A component's variants are declared with `cva` from
+  `class-variance-authority`, as `button.tsx` does with `buttonVariants`. A new
+  variant is **added to the component**, not improvised in the view or composed
+  by concatenating classes at runtime.
+- The caller's `class` is for layout, size or position. It is not used to
+  recolour a variant: colour belongs to the token.
 
-```rust
-variants! {
-    Button {
-        base: "ferris-button inline-flex items-center justify-center gap-2 …",
-        variants: {
-            variant: {
-                Default: "ferris-button--default shadow-xs",
-                Destructive: "ferris-button--destructive shadow-xs",
-                Outline: "ferris-button--outline border shadow-xs",
-                Ghost: "ferris-button--ghost",
-                Accent: "ferris-button--accent",
-                Link: "ferris-button--link underline-offset-4 hover:underline",
-            },
-            size: {
-                Default: "h-9 px-4 py-2 has-[>svg]:px-3 max-md:h-10",
-                Sm: "h-8 rounded-md gap-1.5 px-3 max-md:h-10",
-                Icon: "size-9 max-md:size-10",
-            }
-        },
-        component: { element: button, support_href: true, support_aria_current: true }
-    }
-}
-```
+## Virtual table
 
-Uso en una vista:
+The list does not use a table of real rows: it uses a measured grid.
 
-```rust
-use crate::components::ui::button::{Button, ButtonSize, ButtonVariant};
+- `TableViewport` is the scroll container that reads `lib/virtual.ts`
+  (`createVirtualizer`), a local fixed-height windowing because the Solid adapter
+  of TanStack still targets 1.x.
+- Each column's width is measured once and turned into
+  `minmax(<measured>px, 1fr)`. **The same template** is passed to the header and
+  to every row (`TableRow columns={gridTemplate()}`): if each grid resolved its
+  own `max-content`, the header and the body would misalign on a phone.
+- The first column is capped on mobile so the title stays visible, and the
+  header is sticky and stays outside the virtual window.
 
-view! {
-    <Button
-        variant=ButtonVariant::Outline
-        size=ButtonSize::Sm
-        attr:aria-label="Recargar"
-        on:click=move |_| recargar()
-    >
-        { "Recargar" }
-    </Button>
-}
-```
+## JSX rules (Solid 2)
 
-Reglas:
+- JSX types and `render` come from `@solidjs/web`.
+- Lowercase HTML attributes: `tabindex`, `readonly`, `colspan`.
+- ARIA and boolean attributes are written as text with `ariaBool`/`boolAttr`
+  (`lib/aria.ts`); a raw boolean serialises badly in Solid 2.
+- `class` accepts a string, object or array. Never `classList` or `class:`.
+- Props are lazy memos: do not read a prop for the first time inside a tracked
+  effect or `onSettled`; do it in the compute phase or during render.
+- New effects use the split form `createEffect(compute, apply)`. The remaining
+  `createTrackedEffect` calls are the documented bridge of the migration from 1.x
+  (ADR 0004); no new ones are added.
 
-- Una variante nueva se **añade a `button.rs`**, no se improvisa en la vista.
-- Nunca `format!` de nombres de clase ni clases construidas en runtime.
-- La `class` del llamante se fusiona con `tw_merge!`, y solo debe usarse para
-  layout o tamaño, nunca para recolorear una variante.
+## Tokens, not colours
 
-## `tw_merge!`, `clx!` y el merge de clases
-
-- `tw_merge!("…", class)` resuelve colisiones de utilidades Tailwind conservando
-  la última. Es el patrón de todo componente que acepta `class`.
-- `clx!` (de `leptos_ui`) declara un componente estructural a partir de una
-  etiqueta y una clase base, sin escribir el `view!` a mano:
-  `clx! { ChatHeader, header, "flex items-center border-b" }`.
-- `clw!` no se usa en este repositorio: la forma canónica aquí es `clx!`.
-
-## Catálogo `.ferris-*` y `components.css`
-
-Cada componente visual emite una clase estable, declarada como constante en
-`ferris-web-ui/src/catalog/` y definida como regla en
-`ferris-web/style/components.css`:
-
-```text
-.ferris-<componente>                    raíz
-.ferris-<componente>--<variante|size>   variante o tamaño
-.ferris-<componente>__<parte>           parte estructural
-```
-
-Rust conserva solo las utilidades estructurales (layout, espaciado, tipografía y
-los efectos que no son color); los colores viven en `components.css`
-con `var(--token)`. Eso da dos niveles de theming: un tema cambia el token y todo
-sigue; un plugin apunta a `.ferris-*` con su propio CSS (sin capa, así que gana) y
-retoca un componente concreto.
-
-El test `ferris-web/tests/design_system.rs` comprueba que cada constante del
-catálogo existe como selector en `components.css`, y que no aparecen colores
-literales fuera de la lista permitida. Si declaras una clase y no escribes su
-regla —o al revés— el test falla.
-
-:::tip
-Añadir un componente nuevo significa tres cosas: el módulo en `components/ui/`,
-su entrada en `ui/mod.rs` y, si tiene color propio, la constante en `catalog/`
-más la regla en `components.css`.
-:::
-
-## Accesibilidad y ganchos de test
-
-- Todo control interactivo es un `<button>` o un `<a>` real, con `type`,
-  `disabled`, `aria-*` y anillo de foco visible. Nada de `on:click` en un `<div>`.
-- Los overlays atrapan el foco y se cierran con Escape; `dialog`, `sheet`,
-  `drawer` y `command` comparten el scrim `.ferris-overlay`.
-- Los componentes conservan su `data-name="__Componente"`; es el selector de los
-  tests de extremo a extremo. No lo renombres por gusto.
-- Una etiqueta `aria-label` vacía es peor que ninguna: si el botón es solo icono,
-  el nombre accesible es obligatorio.
-
-## Colores: solo tokens semánticos
-
-Permitido: `bg-background`, `text-foreground`, `bg-card`, `text-muted-foreground`,
+Allowed: `bg-background`, `text-foreground`, `bg-card`, `text-muted-foreground`,
 `bg-primary`, `text-primary-foreground`, `border-border`, `ring-ring`,
 `bg-success`, `text-warning-foreground`, `bg-sidebar`…
 
-Prohibido en todas partes: `#hex`, `rgb()`, `hsl()`, `oklch()` escritos a mano en
-Rust, `style=` para color y clases de paleta con tono (`bg-zinc-200`,
-`text-gray-500`, `bg-blue-600`). Los detalles y el pipeline están en
-[Theming](/frontend/theming/).
+Forbidden in the Desk code: hand-written `#hex`, `rgb()`, `hsl()`, `oklch()`,
+`style=` for colour and tinted palette classes (`bg-zinc-200`, `text-gray-500`,
+`bg-blue-600`). The detail is in [Theming](/frontend/theming/).
 
-:::danger
-Un color nuevo no se inventa en un componente: se añade al token set en `:root`
-**y** `.dark`, se mapea en `@theme inline` y se refleja en el fallback del
-cliente. El test de paridad no perdona olvidar un paso.
+The `.ferris-*` catalogue in `src/styles/components.css` is kept for the chrome
+and the components that emit it:
+
+```text
+.ferris-<component>                    root
+.ferris-<component>--<variant|size>    variant or size
+.ferris-<component>__<part>            structural part
+```
+
+Every rule reads `var(--token)`. A theme repaints the token and the component
+follows; a plugin can target `.ferris-*` with its own CSS (injected without a
+layer, so it wins) to tweak a specific component.
+
+:::tip
+Adding a primitive means three things: the file in `src/components/ui/`, its
+export from wherever the Desk consumes it and, if it has a colour of its own, the
+rule in `components.css` with the matching token.
 :::
 
-Siguiente: [Formularios](/frontend/formularios/).
+## Accessibility
+
+Accessibility is part of "done":
+
+- Every interactive control is a real `<button>` or `<a>`, with `type`,
+  `disabled`, `aria-*` and a visible focus ring. No `onClick` on a `<div>` to
+  simulate a button.
+- Overlays trap focus, close with Escape and return focus to the trigger.
+- A button that only carries an icon needs an accessible name (`aria-label` or
+  hidden text). An empty `aria-label` is worse than none.
+- A state is not communicated by colour alone: badge with text, icon or `role`.
+- Every data view covers **loading**, **empty** and **error**, with a real retry
+  when the error is recoverable.
+
+Next: [Forms](/frontend/formularios/).

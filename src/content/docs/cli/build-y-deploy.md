@@ -1,63 +1,103 @@
 ---
-title: ferris build y ferris deploy
-description: Compila el componente WASM en plugins/<app>.wasm, qué copia --out-dir y qué hace —y qué no hace— cada destino de despliegue.
+title: ferris build and ferris deploy
+description: Compiles the component, writes the catalogue package into apps/<app>/ and what each deployment target copies.
 ---
 
-`ferris build` produce el artefacto desplegable de una app: un componente WASM
-en `plugins/<app>.wasm`. `ferris deploy` lo empaqueta o lo copia al destino que
-elijas. Ninguno de los dos compila el servidor Ferris: la app es un invitado, y
-el proceso que la hospeda es el binario `ferris` de la instalación.
+`ferris build` produces the deployable artifact of an app: a WASM component and,
+in a bench, the **catalogue package** a site can install. `ferris deploy`
+packages it or copies it to the target you choose. Neither one compiles the
+Ferris server: the app is a guest, and the process hosting it is the `ferris`
+binary of the installation.
 
 ## `ferris build`
 
 ```bash
-ferris build [-p PROFILE] [-o OUT_DIR]
+ferris build [--app NAME] [-p PROFILE] [-o OUT_DIR]
 ```
 
-| Flag | Por defecto | Efecto |
+| Flag | Default | Effect |
 |---|---|---|
-| `-p`, `--profile <PROFILE>` | `release` | Perfil de cargo. `dev` escribe en `target/.../debug/`. |
-| `-o`, `--out-dir <DIR>` | ninguno | Copia el artefacto y los assets del proyecto a ese directorio. |
+| `--app <NAME>` | the only app in `apps/`, or the current directory | App to build when the command runs at the bench root. |
+| `-p`, `--profile <PROFILE>` | `release` | Cargo profile. `dev` writes to `target/.../debug/`. |
+| `-o`, `--out-dir <DIR>` | none | Copies the component and the project assets to that directory. |
 
-El comando exige un proyecto (`Cargo.toml`) y ejecuta:
+The `ferris new` scaffold sets `[profile.dev] opt-level = 1`, so a
+`--profile dev` build does not compile the component unoptimised. `ferris build`
+also compiles the `dev` profile with `CARGO_PROFILE_DEV_DEBUG=0` (no DWARF)
+unless `[wasm] backtraces = true`; a development component without symbols
+weighs much less and the host/worker hold all of it. `ferris build` does not
+change the profile: it uses the one you ask for.
 
-1. `cargo build --profile <profile>` en el directorio del proyecto. El target
-   `wasm32-wasip2` lo pone `.cargo/config.toml` del scaffold.
-2. Localiza el módulo compilado en
-   `target/wasm32-wasip2/<carpeta>/<crate>.wasm`. La carpeta es `debug` para el
-   perfil `dev` y el nombre del perfil en el resto de casos; el fichero usa el
-   nombre del crate, así que `my-app` produce `my_app.wasm`.
-3. Lo pasa por el pipeline de `ferris-wasm` para garantizar que es un
-   **componente**, no un módulo básico.
-4. Escribe `plugins/<package>.wasm`, esta vez con el nombre del paquete y sus
-   guiones: el proyecto `my-app` deja `plugins/my-app.wasm`.
+The command resolves the app and runs:
 
-Con `--out-dir`, además del componente se copian los assets que existan:
+1. `cargo build --target <target> --profile <profile>` in `apps/<app>/` (or the
+   current directory). The target is chosen in this order: the app's
+   `[build] target` in `.cargo/config.toml`; a single component target in its
+   `rust-toolchain.toml`; an artifact that already exists under `target/`; and,
+   if there is none, `wasm32-wasip3`. An app older than `0.4.0` that declares
+   `wasm32-wasip2` still builds there: the declaration wins.
+2. Locates the compiled module at `target/<target>/<folder>/<crate>.wasm` —
+   `target/wasm32-wasip3/release/…` for a new app, `target/wasm32-wasip2/…` for
+   a legacy one. The folder is `debug` for the `dev` profile and the profile
+   name otherwise; the file uses the crate name, so `mi-app` produces
+   `mi_app.wasm`.
+3. Passes it through the `ferris-wasm` pipeline to guarantee it is a
+   **component**, not a plain module.
+4. Writes `plugins/<package>.wasm` inside the app, this time with the package
+   name and its hyphens: `apps/mi-app/plugins/mi-app.wasm`.
+5. Writes the catalogue package next to the sources:
+
+```text
+apps/mi-app/
+├── mi-app.wasm      # the component
+├── plugin.toml      # generated from world/plugin.toml (name + version + [config])
+├── world/           # durable metadata source + package template
+└── assets/          # UI assets
+```
+
+`world/` is the single durable source and is packaged as-is. The package-root
+`plugin.toml` is regenerated from `world/plugin.toml` (which gets
+`name`/`version` defaults if it does not exist yet); metadata next to the
+sources is never read or copied. The package is exactly what `ferris site
+install-app mi-app --site <site>` copies.
+
+A new app produces a component of the `ferris:framework@0.5.0` contract for
+`wasm32-wasip3`; in that contract the nine exports and the 62 imported functions
+are `async func`, and the bodies of `request`/`response` are `stream<u8>`. The
+build converts none of that: if the component declares another contract, the
+host does not instantiate it. The p3 surface of `wasmtime-wasi` 49 is
+experimental and incomplete. A legacy app that declares `wasm32-wasip2` is
+packaged the same way, from its own target. See
+[asynchrony and threads](/apps/async-y-hilos/).
+
+```bash
+# release, catalogue package under apps/
+ferris build --app billing
+
+# dev profile, into a staging folder with config and static
+ferris build --app billing --profile dev --out-dir /srv/staging/billing
+```
+
+With `--out-dir`, besides the component, the assets that exist are copied:
 
 ```text
 <out-dir>/
 ├── <package>.wasm
-├── config/        # si el proyecto lo tiene
-├── static/        # si existe
-└── templates/     # si existe
+├── config/        # if the project has it
+├── static/        # if it exists
+└── templates/     # if it exists
 ```
 
-No se copia `pkg/` (bundle de hidratación) ni `target/`. Un binario nativo solo
-se copiaría si existiera, y un crate `cdylib` para `wasm32-wasip2` no lo genera:
-el comando lo dice en vez de inventar un fichero.
+Neither `target/` nor the Desk bundle is copied (`ferris-desk-web/dist`: the
+server serves it, not the app). A native binary would only be copied if it
+existed, and a `cdylib` crate for a component target (`wasm32-wasip3` or
+`wasm32-wasip2`) does not generate one: the command says so instead of inventing
+a file.
 
-```bash
-# release, salida canónica en plugins/
-ferris build
-
-# perfil dev, a una carpeta de staging con config y static
-ferris build --profile dev --out-dir /srv/staging/billing
-```
-
-:::note El nombre del plugin es la identidad
-`plugins/<package>.wasm` se publica como app `<package>` (el *stem* con guiones).
-Si renombras el paquete en `Cargo.toml`, el fichero y el nombre con el que el
-servidor la carga cambian juntos.
+:::note The plugin name is the identity
+`<package>.wasm` is published as app `<package>` (the *stem* with hyphens). If
+you rename the package in `Cargo.toml`, the file and the name the server loads
+it by change together.
 :::
 
 ## `ferris deploy`
@@ -66,26 +106,29 @@ servidor la carga cambian juntos.
 ferris deploy [-t TARGET] [-e ENV] [--skip-build] [--to DIR] [--registry REG]
 ```
 
-| Flag | Por defecto | Efecto |
+| Flag | Default | Effect |
 |---|---|---|
-| `-t`, `--target` | `docker` | `docker`, `kubernetes`, `serverless` o `binary`. |
-| `-e`, `--env <ENV>` | `production` | Etiqueta de imagen, namespace de k8s o nombre del directorio. |
-| `--skip-build` | desactivado | No recompila; usa el `plugins/<app>.wasm` existente. |
-| `--to <DIR>` | — | Directorio destino de `--target binary`. |
-| `--registry <REG>` | — | Registro al que etiquetar y empujar la imagen. |
+| `-t`, `--target` | `docker` | `docker`, `kubernetes`, `serverless` or `binary`. |
+| `-e`, `--env <ENV>` | `production` | Image tag, k8s namespace or directory name. |
+| `--skip-build` | off | Does not rebuild; uses the existing `plugins/<app>.wasm`. |
+| `--to <DIR>` | — | Destination directory for `--target binary`. |
+| `--registry <REG>` | — | Registry to tag and push the image to. |
 
-Salvo con `--skip-build`, primero ejecuta el equivalente a
-`ferris build --profile release`.
+Unless `--skip-build` is given, it first runs the equivalent of
+`ferris build --profile release`. The command operates on an **app directory**:
+from the bench root it enters `apps/<app>/` (or uses `--dir`). To publish into a
+bench's catalogue, the command is `ferris build` + `ferris site install-app`,
+not `deploy`.
 
 ### `--target docker`
 
-- Exige un `Dockerfile` en el proyecto. El comando **no** lo genera: la imagen
-  necesita el binario del servidor y el plugin, y el comando no puede inventar
-  esa receta.
-- **Sin** `--registry` no ejecuta `docker build`: informa de la etiqueta
-  `ferris-app:<env>` y termina. Es el modo de “solo etiqueta local”.
-- **Con** `--registry`, ejecuta `docker build -t ferris-app:<env> .`,
-  `docker tag ferris-app:<env> <registry>/ferris-app:<env>` y
+- Requires a `Dockerfile` in the project. The command does **not** generate it:
+  the image needs the server binary and the plugin, and the command cannot
+  invent that recipe.
+- **Without** `--registry` it does not run `docker build`: it reports the tag
+  `ferris-app:<env>` and exits. This is the "local tag only" mode.
+- **With** `--registry`, it runs `docker build -t ferris-app:<env> .`,
+  `docker tag ferris-app:<env> <registry>/ferris-app:<env>` and
   `docker push <registry>/ferris-app:<env>`.
 
 ```bash
@@ -95,13 +138,14 @@ ferris deploy --target docker --env staging \
 
 ### `--target kubernetes`
 
-Comprueba el cliente con `kubectl version --client`, exige un directorio `k8s/`
-con los manifiestos y aplica `kubectl apply -f k8s/ -n <env>`. No renderiza
-plantillas ni crea el namespace: los manifiestos deben existir y ser válidos.
+It checks the client with `kubectl version --client`, requires a `k8s/`
+directory with the manifests and applies `kubectl apply -f k8s/ -n <env>`. It
+does not render templates or create the namespace: the manifests must exist and
+be valid.
 
 ### `--target serverless`
 
-No está implementado y falla a propósito:
+It is not implemented and fails on purpose:
 
 ```text
 --target serverless is not implemented. `ferris deploy` knows how to build an
@@ -111,32 +155,34 @@ serverless deployment needs a provider and an adapter that do not exist yet.
 
 ### `--target binary`
 
-Copia el plugin y la configuración a un directorio: `--to <DIR>` si se indica,
-si no `/opt/ferris/<env>`.
+Copies the plugin and the configuration to a directory: `--to <DIR>` if given,
+otherwise `/opt/ferris/<env>`.
 
-- El plugin queda en `<dir>/apps/<app>.wasm` y `config/` se copia junto a él.
-- `--env` es un nombre, no una ruta: debe ser un único segmento sin `/`, `\` ni
-  `..`, porque se concatena a `/opt/ferris/`. Para una ruta real, usa `--to`.
-- `/opt` requiere permisos de root; el error lo dice y sugiere `--to`.
+- The plugin ends up at `<dir>/plugins/<app>.wasm` and `config/` is copied next
+  to it.
+- `--env` is a name, not a path: it must be a single segment without `/`, `\` or
+  `..`, because it is concatenated to `/opt/ferris/`. For a real path, use
+  `--to`.
+- `/opt` requires root permissions; the error says so and suggests `--to`.
 
 ```bash
 ferris deploy --target binary --env staging --to /srv/billing
 ```
 
-:::caution Se despliega el plugin, no la app en marcha
-Al terminar, `deploy` lo recuerda: el plugin no es un programa. Hay que ejecutar
-el servidor Ferris apuntando a ese directorio, con `plugins/` junto a la
-configuración. `deploy` no copia el binario del servidor, no ejecuta migraciones
-y no arranca nada.
+:::caution What is deployed is the plugin, not the running app
+When it finishes, `deploy` reminds you: the plugin is not a program. You have to
+run the Ferris server pointing at that directory, with `plugins/` next to the
+configuration and `[apps] wasm_dir = "plugins"`. `deploy` does not copy the
+server binary, does not run migrations and does not start anything.
 :::
 
-## Qué queda fuera
+## What is out of scope
 
-- Construir o versionar la imagen del **servidor** Ferris.
-- Generar `Dockerfile`, manifiestos de Kubernetes o un adaptador serverless.
-- Aplicar migraciones o customizaciones: eso es
+- Building or versioning the Ferris **server** image.
+- Generating `Dockerfile`, Kubernetes manifests or a serverless adapter.
+- Applying migrations or customizations: that is
   [`ferris migrate`](/cli/migrate/).
-- Publicar el bundle de hidratación del Desk; el servidor sirve el suyo.
+- Publishing the Desk SPA bundle; the framework builds and serves it, not the
+  app deployment.
 
-Para el despliegue completo, consulta
-[despliegue](/operaciones/despliegue/).
+For the full deployment, see [deployment](/operaciones/despliegue/).

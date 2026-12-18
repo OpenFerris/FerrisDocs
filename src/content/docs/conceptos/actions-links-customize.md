@@ -1,197 +1,236 @@
 ---
-title: Actions, Links y Customize
-description: Botones de formulario, panel de Connections, campos y propiedades en caliente, y qué se ejecuta realmente.
+title: Actions, Links and Customize
+description: Document, collection and global actions, links of the Connections panel, live customization and what the server executes.
 ---
 
-Un DocType no es solo campos. Ferris modela también las **acciones** de un
-formulario, los **enlaces** del panel de Connections y las **personalizaciones**
-del sitio, todo como datos que viajan en el payload de metadata.
+A DocType is not just fields. Ferris also models **actions** —a form button, an
+operation over a list selection, a global command—, the **links** of the
+Connections panel and the site **customizations**. They are all data that travels
+in the metadata: the Desk paints them and the server reauthorizes them.
 
-## `DocType Action`
+## `DocType Action` {#doctype-action}
 
-Una fila declara un botón de formulario o de lista. El servidor las lee de
-`tabDocTypeAction` y las publica en `DynMeta.actions`:
+A row declares an action and the server reads it from `tabDocTypeAction`. Those of
+a DocType are published in `DynMeta.actions` and in
+`GET /api/doctype/actions/{doctype}`; global ones, in `GET /api/actions`.
 
-| Campo | Uso |
+| Field | Type | Default | Use |
+|---|---|---|---|
+| `name` | Data (row) | | Identifies the row; the editor deletes exactly that action. |
+| `document_type` | Link `DocType` | | DocType it belongs to; required unless `Global`. |
+| `label` | Data | | Visible text; required. |
+| `action_type` | Select | `Server Action` | `Server Action`, `Route` or `Widget`. |
+| `action` | Data | | Method (`alertas.reconocer`), route (absolute or Desk) or `app/widget`; required. |
+| `context` | Select | `Document` | `Document`, `Collection`, `Document + Collection` or `Global`. |
+| `target` | Select | derived | `Document`, `Selection`, `Query` or `None`. |
+| `placement` | Select | `Menu` | `Menu`, `Toolbar`, `Primary` or `Button`. |
+| `group` | Data | | Menu group. |
+| `order` | Int | `0` | Ascending order within the group; then `label`. |
+| `icon` | Data | | Lucide name; an unknown one leaves the icon empty, never fails. |
+| `variant` | Select | `Default` | `Default`, `Primary` or `Danger`. |
+| `description` | Small Text | | Tooltip or menu subtitle. |
+| `requires` | Data | | Rule expression; action gate. |
+| `visible_if` | Data | | Visibility expression. |
+| `enabled_if` | Data | | Enabling expression. |
+| `show_disabled` | Check | `0` | With `1`, a false `enabled_if` paints it disabled. |
+| `confirm` | Check | `0` | Asks for confirmation before running. |
+| `confirm_message` | Small Text | | Dialog text; empty uses the Desk's default message. |
+| `params` | Table `Widget Param` | | Argument schema the user fills in. |
+| `success_message` | Data | `label` | Result message if the method does not return one. |
+| `refresh` | Select | `Auto` | `Auto`, `Document`, `List` or `None`. |
+| `result_view` | Select | `Toast` | `Toast`, `Dialog` or `None`. |
+| `row_action` | Check | `0` | Also offers the action on each list row. |
+| `hidden` | Check | `0` | Statically hides the action. |
+| `app` | Data | | Owning app; empty means an operator row. |
+| `managed` | Check | `0` | Set by `actions/` on apply and reconciled. |
+
+`document_type` is **not** required at DocType level: the `actions/` validator
+enforces "required unless `Global`". The order is `group` (empty first), ascending
+`order` and `label`. To declare them from an app, see
+[Actions](/apps/acciones/).
+
+### Context, target and placement
+
+`context` decides the surface: `Document` (form), `Collection` (list bar),
+`Document + Collection` (both) or `Global` (outside any DocType). `target` is what
+receives the action; if you do not set it, it is derived to `Document`,
+`Selection` or `None`, and `Query` works on the active filter instead of the
+checked rows. In `Document + Collection` the stored `target` does not command: the
+form delivers the document and the collection delivers the selection or the
+filter. `placement` chooses `Menu`, `Toolbar`, `Primary` or `Button`, but
+**`Button` is only drawn by a form field**. `row_action` adds the action to each
+row's menu (`Document` only); the table is virtualized, so it must be cheap.
+
+### Parameters
+
+`params` reuses the `Widget Param` child table: the same schema serves a widget and
+an action, and `parenttype` separates them. A row declares `param_name`, `label`,
+`value_type` (`string`, `number`, `bool`, `doctype` or `json`), `default`,
+`options` (JSON array for a `Select`), `required`, `description`, `group`,
+`placeholder`, `depends_on`, `read_only` and `hidden`. The Desk asks for them
+before running and the server validates `args`: `required` unless `depends_on`
+hides it, membership in `options`, number or boolean parsing and rejection of
+undeclared keys.
+
+### Rules and authority {#reglas-y-autoridad}
+
+`requires`, `visible_if` and `enabled_if` share the `depends_on` grammar
+([metadata rules](/referencia/reglas/)), with their own facts: `roles` and
+`custom_permissions` (comma-separated text, with `.includes(...)`), `can_read`,
+`can_write`, `can_create`, `can_delete`, `can_submit`, `can_cancel`, `can_amend`,
+`is_new`, `is_dirty`, `selection_count`, `page` (`form`, `list` or `global`),
+`user` and the document fields by name or `doc.<field>`.
+
+```text
+doc.status == 'active' && can_write
+doc.roles.includes('System Manager')
+```
+
+`requires` is a gate (`403`); `visible_if` hides and `enabled_if` disables (`409`).
+The Desk **fails open** when painting and the server **fails closed**. `requires`
+does not replace document permissions: the engine keeps authorizing every read and
+write. `show_disabled` decides whether a false `enabled_if` hides it (`0`, the
+default) or paints it disabled (`1`).
+
+### Confirmation, result and refresh
+
+`confirm` opens a dialog before running and `confirm_message` is its text.
+`success_message` is announced if the method does not return a message; empty uses
+`label`. `result_view` chooses `Toast` (default), `Dialog` for a structured `data`
+or `None`. `refresh` decides what the Desk reloads; the response repeats it in
+lowercase (`auto`, `document`, `list`, `none`).
+
+### A `Button` points to an action
+
+A `Button` field does not run a method: its `options` is the **name of a
+`DocType Action` row** with `placement = Button`. The server resolves the row and
+applies the same rules, parameters and confirmation. There is no path that accepts
+a bare method: it is the same boundary that prevents the client from choosing the
+method.
+
+```text
+campo:  { "fieldtype": "Button", "options": "cerrar-tarea" }
+acción: { "name": "cerrar-tarea", "placement": "Button", … }
+```
+
+### Global actions
+
+A global action declares `context = Global`, leaves `document_type` empty and uses
+`target = None`. It is published in `GET /api/actions` and runs on
+`POST /api/action/global/{action}`; it does not appear in a form or a row. It is
+the slot for an installation-wide operation and is controlled with `requires`.
+
+## Execution {#ejecución}
+
+| Route | What it does |
 |---|---|
-| `name` | Nombre de la fila; permite al editor borrar exactamente esa acción. |
-| `label` | Texto del botón. |
-| `action_type` | `Server Action` o `Route` (el `action_type` de Frappe). |
-| `action` | El método `/api/method/…` o la ruta que invoca. |
-| `group` | Agrupación opcional en el Desk. |
-| `hidden` | Declarada pero no ofrecida. |
+| `POST /api/action/{doctype}/{action}` | Document or collection action. |
+| `POST /api/action/global/{action}` | Global action. |
+| `GET /api/doctype/actions/{doctype}` | Actions declared for a DocType. |
+| `GET /api/actions` | Global actions; requires a session. |
 
-Orden de presentación: por `group` y luego por `label`, así que el Desk no depende
-del orden de inserción.
+The client **never** sends the method name: it sends the row name and the server
+resolves it. The `context` field uses the capitalized spelling (`Document`); the
+request uses `document`, `collection` or `global` in lowercase.
+
+```json
+{ "context": "document", "name": "ALERTA-0001",
+  "args": { "nota": "Revisada" }, "expected_version": 3 }
+```
+
+A collection sends `selection` (names) or `filters`, depending on its `target`; a
+global one only sends `args`.
+
+```json
+{ "context": "collection", "selection": ["A", "B"],
+  "filters": [{ "field": "estado", "operator": "=", "value": "activo" }],
+  "args": {} }
+```
+
+`expected_version` is optional: it is compared with the version of the loaded
+document and a mismatch is `409`. The response is a stable envelope:
+
+```json
+{ "ok": true, "message": "Alerta reconocida", "refresh": "document",
+  "redirect": null, "data": {}, "close": true }
+```
+
+`redirect` navigates before refreshing and `close` closes the dialog even if there
+is `data`. A method that returns an object with `ok` keeps the envelope; any other
+value is wrapped as `{ "ok": true, "data": <value> }`, and an `ok: false` becomes
+`409` with the same body.
+
+The server resolves the row and checks that `document_type` and `context` match; on
+a document it reads with `Read` (`403`/`404`); on a collection it requires a
+non-empty `selection` for `Selection` and limits it to **500** names, or uses
+`filters` for `Query` and the method paginates; it evaluates `requires` (`403`),
+then `visible_if`/`enabled_if` (`409`); validates `args`; dispatches the
+`Server Action` through the method registry and normalizes the result. `Route` and
+`Widget` are client-side: the endpoint responds `400`, a route navigates and a
+widget opens `/plugins/<app>/widget/<widget>`; there is no server execution of
+those types.
 
 ## `DocType Link`
 
-Una fila declara una relación para el panel **Connections**. Se lee de
-`tabDocTypeLink` y se publica en `DynMeta.links`:
+A row declares a relationship for the **Connections** panel. It is read from
+`tabDocTypeLink` and published in `DynMeta.links`:
 
-| Campo | Uso |
+| Field | Use |
 |---|---|
-| `link_doctype` | DocType del otro lado. |
-| `link_fieldname` | Campo de **este** DocType que apunta al documento actual. |
-| `table_fieldname` | Child table que contiene el campo, cuando el enlace no está en el padre. |
-| `group` | Agrupación en el panel. |
-| `hidden` | Declarado pero no ofrecido. |
+| `link_doctype` | DocType on the other side. |
+| `link_fieldname` | Field of **this** DocType that points to the current document. |
+| `table_fieldname` | Child table that contains the field, when the link is not in the parent. |
+| `group` | Grouping in the panel. |
+| `hidden` | Declared but not offered. |
 
-### Cómo se resuelven los connections
-
-`GET /api/doctype/connections/{doctype}/{name}` devuelve
+`GET /api/doctype/connections/{doctype}/{name}` returns
 `{ "connections": [ { link_doctype, link_fieldname, group, count, documents } ] }`.
-
-- **Enlace externo** (sin `table_fieldname`): una lista del DocType enlazado con
-  `filters = { link_fieldname: name }`. Pasa por `DocStore::list`, es decir, por el
-  filtro de `Read` del motor.
-- **Enlace interno** (`table_fieldname`): no hay columna que filtrar, así que se
-  pagina el DocType enlazado (tope duro de **100** filas) y se escanea el array en
-  Rust. Es explícito a propósito: el blob JSON no está indexado.
-- Se omiten los enlaces `hidden` o incompletos, y los grupos sin documentos no se
-  emiten.
-
-:::caution[El tope de 100]
-Una conexión interna solo ve las primeras 100 filas del DocType enlazado. Si tu
-caso necesita más, el dato debe modelarse como un `Link` real en el padre, no
-dentro de una child table.
-:::
+An external link is a list filtered by `link_fieldname`; an internal one
+(`table_fieldname`) paginates the linked DocType with a hard cap of **100** rows
+and scans in Rust. `hidden` or incomplete links and empty groups are omitted. If an
+internal connection needs more than 100 rows, model the data as a real `Link` in
+the parent.
 
 ## `Permission Type`
 
-Declara un derecho con nombre propio para el DocType (`approve`, `verify`, …). Se
-lee de `tabPermissionType` y se publica en `DynMeta.custom_permissions` con `role`
-vacío: es la **declaración**. La asignación a roles vive en
-`Custom DocPerm.custom_permissions`, y la resuelve
-`has_custom_permission`/`has_custom_permission_on`.
+It declares a right of its own (`approve`, `verify`, …) in `tabPermissionType` and
+publishes it in `DynMeta.custom_permissions`; the assignment to roles lives in
+`Custom DocPerm.custom_permissions`. See
+[Permissions](/conceptos/permisos/#permission-type-y-custom_permissions).
 
-Detalle en [Permisos](/conceptos/permisos/#permission-type-y-custom_permissions).
+## The metadata payload
 
-## El payload de metadata
-
-`effective_dyn_meta(pool, doctype)` es la única función que construye
-`GET /api/doctype/meta/{doctype}`:
+`GET /api/doctype/meta/{doctype}` comes from `effective_dyn_meta`, the same
+function for the REST handler and the Desk:
 
 ```text
-registro  →  CustomizationStore::apply  →  Custom DocPerm  →  DynMeta::from_serde_meta
-          →  + actions  + links  + custom_permissions
+registro → CustomizationStore::apply → Custom DocPerm → DynMeta::from_serde_meta
+         → + actions + links + custom_permissions
 ```
 
-El handler REST y el puente SSR llaman a la misma función, así que el Desk
-hidratado y el renderizado en servidor reciben exactamente el mismo payload. Los
-tres conjuntos de filas son **opcionales**: una base que nunca creó sus DocTypes de
-metadata devuelve listas vacías, no un error. Una fila corrupta sí falla: es
-metadata rota, no ausencia.
+The three sets are **optional**: a database without those DocTypes returns empty
+lists, not an error; a corrupt row does fail.
 
 ## Customize Form
 
-La superficie de personalización es `/api/customization/{doctype}`:
+The surface is `/api/customization/{doctype}`: `GET` reads, `POST …/fields` and
+`DELETE …/fields/{fieldname}` manage custom fields, `POST …/properties` and
+`DELETE …/properties/{property}` manage property setters, and `POST …/export`
+writes `<world>/customizations/<doctype>.json` for `ferris migrate`. The detail is
+in [Metadata](/api/metadatos/#personalización).
 
-| Método y ruta | Efecto |
-|---|---|
-| `GET /api/customization/{doctype}` | Campos y propiedades actuales. |
-| `POST …/fields` | Añade o reemplaza un custom field. |
-| `DELETE …/fields/{fieldname}` | Borra el custom field. |
-| `POST …/properties` | Añade o reemplaza un property setter. |
-| `DELETE …/properties/{property}` | Borra el setter. |
-| `POST …/export` | Exporta una selección al formato de mundo de un plugin. |
+A custom field is only applied if the DocType does not already have that
+`fieldname`; it does not overwrite a compiled field. A property setter overwrites
+**one** property (or one of the DocType with `fieldname = None`); `insert_after`
+also moves a compiled field and `__first__` puts it first. A property that `apply`
+does not know is stored but has no effect: check the name in
+[fields and fieldtypes](/conceptos/campos-y-fieldtypes/).
 
-### Custom Fields
+## Scripts
 
-Un campo añadido en runtime se guarda en `tab_custom_field` y se aplica **solo si
-el DocType no tiene ya un campo con ese `fieldname`**: un custom field **no puede
-sobrescribir** un campo compilado; para cambiar su comportamiento se usa un
-property setter. `fieldtype` pasa por el allowlist canónico
-(`fieldtype::canonical`), así que solo se acepta la grafía exacta y un nombre
-desconocido es `SchemaError::InvalidFieldType`; un `label` vacío se rellena
-con el `fieldname`; `insert_after` coloca el campo tras el ancla (o al final si no
-existe); y los layout breaks (`Tab Break`, `Section Break`, `Column Break`) son
-custom fields normales. Un campo custom es un `FieldMeta` más: valida, aparece en el
-formulario y cuenta para permisos de campo.
-
-### Property Setters
-
-Un setter sobrescribe **una** propiedad de un DocType o de uno de sus campos.
-`fieldname = None` significa "propiedad del DocType".
-
-Propiedades de campo que `apply` reconoce:
-
-```text
-label, fieldtype, options, default, description, placeholder, depends_on,
-reqd, hidden, read_only, in_list_view, in_standard_filter, unique
-```
-
-Propiedades de DocType:
-
-```text
-title_field, search_fields, naming_series, sort_field, sort_order, description
-```
-
-Y una propiedad reservada muy útil: **`insert_after`**. Se aplica al final, cuando
-los valores ya están puestos, y mueve el campo (también uno compilado) a la
-posición indicada. El ancla `__first__` lo pone al principio. Un ancla inexistente
-deja el campo donde estaba, en lugar de mandarlo al final.
-
-:::caution[Propiedades fuera de la lista]
-Un setter con una propiedad que `apply` no conoce se **almacena** pero no tiene
-efecto. No hay error. Si una personalización "no hace nada", comprueba el nombre
-de la propiedad contra las dos listas de arriba.
-:::
-
-Un `fieldtype` puesto por setter pasa por el mismo allowlist que un custom field y
-se guarda canonicalizado.
-
-### `custom = 1`
-
-Un DocType declarado por la app puede marcarse `custom` (`custom: true` en
-`DoctypeMeta`, `custom = true` en la macro). Es una señal de que el DocType nace
-para personalizarse en el sitio, no una regla de permisos.
-
-### Export a un mundo de plugin
-
-`POST /api/customization/{doctype}/export` escribe los cambios seleccionados como
-`plugins/<app>/customizations/<doctype>.json`, con esta forma:
-
-```json
-{ "doctype": "Task",
-  "fields": [ { "fieldname": "priority", "fieldtype": "Select", "options": "Low\nHigh" } ],
-  "properties": [ { "fieldname": null, "property": "title_field", "value": "subject" } ] }
-```
-
-El nombre del DocType viaja **dentro** del fichero porque el nombre del fichero es
-un stem saneado (`Task-Line` para `Task Line`) y no se puede revertir. `ferris
-migrate` aplica esos ficheros de vuelta a `tab_custom_field` y
-`tab_property_setter`, que es lo que hace efectivo un mundo exportado en una base
-nueva. El endpoint acepta un `ExportScope` para exportar solo lo que el usuario
-cambió en esta sesión (`{"Fields": [...]}` o
-`{"Properties": [[fieldname, property], ...]}`), de modo que el fichero sea un diff
-revisable y no una foto de todas las personalizaciones previas.
-
-## Client Script y Server Script
-
-Ferris declara los DocTypes `Client Script` y `Server Script` (módulo Build,
-visibles en el workspace, con `script_type` y `event_type`), y los guarda como
-cualquier documento. **No los ejecuta**: no hay intérprete de JavaScript ni de
-Python embebido, ni un cargador que los enchufe al ciclo de vida. Sus campos
-`script` se almacenan como texto y ningún componente del árbol los consume.
-
-El motivo es concreto: una plataforma que evalúa cadenas de código de la base de
-datos necesita un sandbox, un límite de tiempo y un modelo de capacidades; sin eso
-es una vulnerabilidad, no una feature. El equivalente real son los **plugins
-WASM**, que sí tienen sandbox, capacidades declaradas, límites y un contrato
-versionado.
-
-Para lógica de negocio, el camino es:
-
-| Necesitas | Usa |
-|---|---|
-| Lógica in-process del framework | Un hook `HookFn` ([controladores](/conceptos/controladores/)). |
-| Comportamiento de una app externa | Un plugin WASM con `doctype-event`. |
-| Un botón que llame a algo | `DocType Action` con `action_type = Server Action`. |
-| Un enlace en el panel Connections | `DocType Link`. |
-
-:::note[No prometas lo que no hay]
-Si vienes de Frappe y buscas el editor de Server Script, aquí encontrarás el
-DocType y su almacenamiento, pero no ejecución. Escribir un script ahí no cambia
-ningún comportamiento.
-:::
+`Client Script` (browser JavaScript) is loaded by
+`GET /api/scripts/client/{doctype}` as a blob module with `import()`, never with
+`eval`; `Server Script` (Rhai) runs in the `DocType Event` hooks or is published at
+`/api/method/script.<script_name>`. The limits are in
+[lifecycle](/conceptos/controladores/#server-script-los-mismos-hooks-declarados-como-dato)
+and in [scripts](/guias/scripts/); for a button, use `DocType Action`.

@@ -1,74 +1,75 @@
 ---
-title: El viaje de una petición HTTP
-description: De axum al motor de documentos y a SQL, con las capas de autenticación, CSRF y permisos en su sitio real.
+title: The journey of an HTTP request
+description: From axum to the document engine and to SQL, with the authentication, CSRF and permission layers in their real place.
 ---
 
-Esta página sigue una petición `PUT /api/resource/ToDo/TODO-1` desde que entra en
-el proceso hasta que se escribe la fila. Los nombres son los del código:
-`ferris-server/src/router/build.rs` construye el router, `ferris-api` resuelve la
-ruta y `ferris-document` ejecuta la escritura.
+This page follows a `PUT /api/resource/ToDo/TODO-1` request from the moment it
+enters the process until the row is written. The names are those of the code:
+`ferris-server/src/router/build.rs` builds the router, `ferris-api` resolves the
+route and `ferris-document` performs the write.
 
-## 1. Capas globales
+## 1. Global layers
 
-`build_router` fusiona en un solo `Router` los roles que la configuración pide
-(`api`, `web`, `realtime`, `files`, `wasm`) y aplica las capas globales. En axum
-**la última `.layer()` es la más externa**, así que el orden efectivo de fuera
-hacia dentro es:
+`build_router` merges into a single `Router` the roles the configuration asks for
+(`api`, `web`, `realtime`, `files`, `wasm`) and applies the global layers. In axum
+**the last `.layer()` is the outermost**, so the effective order from outside in
+is:
 
 ```text
 CORS  →  record_request  →  socket.io (solo si realtime)  →  security_headers
       →  TraceLayer / TimeoutLayer / RequestBodyLimitLayer  →  despacho de ruta
 ```
 
-- **CORS** envuelve todo, incluido `/socket.io`, para responder preflights antes
-  de entrar.
-- **`record_request`** mide y registra cada petición terminada, también el 404 y
-  el 504, porque está por fuera de `require_auth`.
-- **`security_headers`** añade CSP con nonce por respuesta, `X-Frame-Options`,
-  `nosniff`, `Referrer-Policy` y HSTS. También cubre el fallback, así que un 404
-  sale con la cabecera completa.
-- **Timeout y límite de body** vienen de `settings.request_timeout_secs` y
-  `settings.body_limit_mb`; un timeout responde `504`.
+- **CORS** wraps everything, including `/socket.io`, to answer preflights before
+  entering.
+- **`record_request`** measures and logs every finished request, including 404
+  and 504, because it sits outside `require_auth`.
+- **`security_headers`** adds a CSP with a nonce per response, `X-Frame-Options`,
+  `nosniff`, `Referrer-Policy` and HSTS. It also covers the fallback, so a 404
+  comes out with the full header set.
+- **Timeout and body limit** come from `settings.request_timeout_secs` and
+  `settings.body_limit_mb`; a timeout responds `504`.
 
-Después viene el despacho. `/health`, las rutas públicas de sesión
-(`/api/auth/login`, `/api/auth/session`, `/api/auth/mfa/verify` y
-`/api/auth/logout`, esta última con CSRF), `/files/{*path}` (descarga firmada) y
-`/api/oauth/*` son públicos por diseño. Todo lo demás pasa por la capa de
-autenticación; el MFA autoservicio (`/api/auth/mfa/enable|activate|disable`) vive
-**dentro** del router autenticado.
+Dispatch comes next. `/health`, the public session routes
+(`/api/auth/login`, `/api/auth/session`, `/api/auth/mfa/verify` and
+`/api/auth/logout`, the last one with CSRF), `/files/{*path}` (signed download)
+and `/api/oauth/*` are public by design. Everything else goes through the
+authentication layer; self-service MFA
+(`/api/auth/mfa/enable|activate|disable`) lives **inside** the authenticated
+router.
 
-## 2. Autenticación, CSRF y usuario ambiente
+## 2. Authentication, CSRF and ambient user
 
-El sub-router de la API se monta con tres capas, de fuera hacia dentro:
+The API sub-router is mounted with three layers, from outside in:
 
 ```text
 bind_client_identity  →  require_auth_or_device  →  bind_ambient_user  →  require_csrf  →  handler
 ```
 
-- **`bind_client_identity`** extrae los datos del certificado de cliente ya
-  verificado (mTLS) y los deja en las extensiones de la petición.
-- **`require_auth_or_device`** acepta sesión o bearer JWT. Acepta además un
-  certificado verificado **solo** en `/api/method/*`: en `/api/resource/*` un
-  certificado nunca sustituye a un rol.
-- **`bind_ambient_user`** resuelve el usuario opcional y ejecuta el resto dentro
-  de `ferris_document::with_user`. Sin usuario, el motor queda sin identidad y
-  deniega (fail-closed); un dispositivo autenticado por certificado no tiene
-  sesión, así que entra en ese caso.
-- **`require_csrf`** es interno al router de la API: con autenticación por cookie
-  de sesión, toda ruta mutante exige `X-CSRF-Token`. Bearer JWT y
-  `GET`/`HEAD`/`OPTIONS` están exentos. `/api/auth/login` y
-  `/api/auth/mfa/verify` quedan fuera porque todavía no hay sesión que guarde el
-  token; `/api/auth/logout` sí lo lleva, con su propia capa.
+- **`bind_client_identity`** extracts the data of the already verified client
+  certificate (mTLS) and leaves it in the request extensions.
+- **`require_auth_or_device`** accepts the session cookie or an API key. It also
+  accepts a verified certificate **only** on `/api/method/*`: on
+  `/api/resource/*` a certificate never replaces a role.
+- **`bind_ambient_user`** resolves the optional user and runs the rest inside
+  `ferris_document::with_user`. Without a user, the engine has no identity and
+  denies (fail-closed); a device authenticated by certificate has no session, so
+  it falls into that case.
+- **`require_csrf`** is internal to the API router: with session-cookie
+  authentication, every mutating route requires `X-CSRF-Token`. API keys and
+  `GET`/`HEAD`/`OPTIONS` are exempt. `/api/auth/login` and
+  `/api/auth/mfa/verify` are outside because there is not yet a session to store
+  the token; `/api/auth/logout` does carry it, with its own layer.
 
 :::note[Tenant]
-No hay middleware de tenant por petición. `TenantConfig`/`TenantManager`
-(`ferris-core/src/tenant.rs`) es el registro de arranque que usa `ferris tenant`
-en la CLI: un fichero `<root>/<id>.json` por tenant, cacheado por firma de
-fichero. Los errores de tenant que sí llegan a una respuesta se mapean a `404`
-(`NotFound`) y `409` (`AlreadyExists`).
+There is no per-request tenant middleware. `TenantConfig`/`TenantManager`
+(`ferris-core/src/tenant.rs`) is the startup registry used by `ferris tenant` in
+the CLI: one `<root>/<id>.json` file per tenant, cached by file signature.
+Tenant errors that do reach a response are mapped to `404` (`NotFound`) and
+`409` (`AlreadyExists`).
 :::
 
-## 3. El handler
+## 3. The handler
 
 ```rust
 pub(super) async fn update(
@@ -83,99 +84,109 @@ pub(super) async fn update(
 }
 ```
 
-El handler es delgado a propósito: extrae, llama a `DocStore` y traduce el error.
-No construye SQL ni decide permisos.
+The handler is thin on purpose: it extracts, calls `DocStore` and translates the
+error. It does not build SQL or decide permissions.
 
-## 4. `DocStore`: metadata efectiva y contexto
+## 4. `DocStore`: effective metadata and context
 
-`DocStore` vive en `ferris-api/src/store/` y es la fachada que también usa el
-puente SSR. Antes de tocar el motor:
+`DocStore` lives in `ferris-api/src/store/` and is the facade used by the REST
+handlers and the native modules. Before touching the engine:
 
-1. `validate_doctype` y `validate_name` validan los parámetros de ruta.
-2. `effective_meta(pool, doctype)` toma la metadata del registro y le aplica, en
-   este orden, `CustomizationStore::apply` (custom fields y property setters) y
-   `custom_docperm::apply` (overrides de `Custom DocPerm`).
-3. `context(...)` construye el `EngineContext` con esa metadata, el
-   `naming_type` efectivo del DocType y `ferris_document::current_user()`.
+1. `validate_doctype` and `validate_name` validate the route parameters.
+2. `effective_meta(pool, doctype)` takes the metadata from the registry and
+   applies, in this order, `CustomizationStore::apply` (custom fields and property
+   setters) and `custom_docperm::apply` (`Custom DocPerm` overrides).
+3. `context(...)` builds the `EngineContext` with that metadata, the effective
+   `naming_type` of the DocType and `ferris_document::current_user()`.
 
-Ese `current_user()` es el que puso `bind_ambient_user`. De ahí sale el `owner`
-en un insert y el sujeto de toda decisión de permisos.
+That `current_user()` is the one set by `bind_ambient_user`. From it come the
+`owner` on an insert and the subject of every permission decision.
 
-## 5. `DocumentEngine`: autorizar, validar, escribir
+## 5. `DocumentEngine`: authorize, validate, write
 
-Dentro del motor, el orden ya está descrito en
-[ciclo de vida](/arquitectura/ciclo-de-vida/). Lo relevante para una petición:
+Inside the engine, the order is already described in
+[lifecycle](/arquitectura/ciclo-de-vida/). What matters for a request:
 
-- **Permisos antes de hooks.** `self.authorize(...)` se ejecuta antes de
-  `BeforeValidate` para que un llamante sin `Write` no pueda provocar efectos ni
-  distinguir 400 de 403.
-- **Permisos de campo después.** Un campo con `permlevel` que el llamante no
-  alcanza se elimina del body; un `Password` se hashea; un `Secret` se cifra.
-- **Validación en el medio.** `validate(meta, &document)` aplica `reqd`,
-  `max_length`, `min_value`/`max_value` y las reglas del fieldtype.
-- **Un solo `WriteSink`.** `Db` para una escritura suelta, `Tx` para un batch. El
-  mismo camino escribe la fila, la versión y el contador de naming.
+- **Permissions before hooks.** `self.authorize(...)` runs before
+  `BeforeValidate` so that a caller without `Write` cannot trigger effects or
+  distinguish a 400 from a 403.
+- **Field permissions after.** A field with a `permlevel` the caller does not
+  reach is removed from the body; a `Password` is hashed; a `Secret` is
+  encrypted.
+- **Validation in the middle.** `validate(meta, &document)` applies `reqd`,
+  `max_length`, `min_value`/`max_value` and the fieldtype rules.
+- **A single `WriteSink`.** `Db` for a standalone write, `Tx` for a batch. The
+  same path writes the row, the version and the naming counter.
 
-## 6. `ferris-db`: SQL y clasificación de errores
+## 6. `ferris-db`: SQL and error classification
 
-El motor no escribe SQL a mano salvo en contadas excepciones; construye `Stmt`
-con valores ligados y cita identificadores con
-`Ident::new(name)?.quote(dialect)`. `Db` lleva su `Dialect`, así que el SQL se
-escribe para el backend real y no hay forma de olvidar cuál es.
+The engine does not write SQL by hand except in a few exceptions; it builds
+`Stmt` with bound values and quotes identifiers with
+`Ident::new(name)?.quote(dialect)`. `Db` carries its `Dialect`, so the SQL is
+written for the real backend and there is no way to forget which one it is.
 
-Los errores del driver se convierten **una sola vez**, en
-`ferris-db/src/error.rs::classify`, en `DatabaseError::{Constraint,
-PoolExhausted, Query}`. Por eso el motor puede traducir una violación de unicidad
-a `DocumentError::AlreadyExists` sin leer el texto del mensaje.
+Driver errors are converted **once**, in `ferris-db/src/error.rs::classify`, into
+`DatabaseError::{Constraint, PoolExhausted, Query}`. That is why the engine can
+translate a uniqueness violation into `DocumentError::AlreadyExists` without
+reading the message text.
 
-## 7. La respuesta y los errores
+## 7. The response and the errors
 
-`error_response` es el único mapeo de `ferris_core::Error` a estado HTTP:
+`error_response` is the only mapping from `ferris_core::Error` to HTTP status:
 
-| Error | Estado |
+| Error | Status |
 |---|---|
 | `DocumentError::NotFound`, `SchemaError::DocTypeNotFound` | `404` |
 | `Validation`, `AuthzError::InvalidPolicy` | `400` |
 | `DocumentError::AlreadyExists`, `WorkflowError::AlreadyExists`, `SchemaError::DuplicateField` | `409` |
 | `AuthError::TooManySessions` | `429` |
-| `AuthError(_)` | `401` (+ `WWW-Authenticate: Bearer`) |
+| `AuthError(_)` | `401` (without `WWW-Authenticate`) |
 | `Authz(_)` | `403` |
 | `SingleNotCreatable` / `SingleNotDeletable` | `405` |
 | `JobError::Timeout` | `504` |
-| resto | `500` |
+| rest | `500` |
 
-Un `4xx` conserva su mensaje, porque describe la entrada del llamante. Un `5xx`
-**no**: se registra en el log con el error completo (SQL, rutas, tablas) y la
-respuesta dice solo `internal error`.
+A `4xx` keeps its message, because it describes the caller's input. A `5xx`
+**does not**: it is logged with the full error (SQL, paths, tables) and the
+response says only `internal error`.
 
-## 8. SSR vs hydrate
+## 8. The surfaces that consume the API
 
-El Desk consume los mismos datos por dos caminos y una sola definición:
+There are two consumers and neither shares a process with the engine:
 
 ```text
-SSR      : petición HTTP → web_auth_guard → Leptos → DocStore::Server ─┐
-                                                                        ├─▶ effective_meta / DocumentEngine
-hydrate  : navegador → DocStore::Client → /api/doctype/meta, /api/resource┘
+Desk (SPA Solid)  : navegador → effects.ts → /api/doctype/meta, /api/resource ─┐
+CMS / portal      : navegador → ferris-server::cms_page → ferris-website ──────┤
+                                                                               ├─▶ DocStore → effective_meta / DocumentEngine
+                                                                               ┘
 ```
 
-- `web_auth_guard` envuelve todo el router del Desk: una `/desk/...` sin sesión
-  responde `302 /login?next=…`, y un `/login` ya autenticado vuelve al desk.
-  También resuelve el usuario para que el SSR pinte la identidad real.
-- Las vistas no llaman a `fetch` ni a `reqwest`: usan la fachada
-  `ferris-web/src/api/store.rs` (`DocStore::Server` o `DocStore::Client`). Eso es
-  lo que mantiene la paridad: si el servidor y el navegador hablaran por caminos
-  distintos, una pantalla podría autorizar distinto que la otra.
-- `effective_dyn_meta` es la función que usan el handler
-  `GET /api/doctype/meta/{doctype}` y el puente SSR, así que ambos reciben el
-  mismo payload byte a byte.
+- **The Desk is an SPA.** `ferris-desk-web` is served as static files
+  (`index.html`, `assets/` and `pkg/*.wasm`); the route is resolved by the
+  browser's router. Every piece of data goes through `/api`, and the only network
+  surface is `ferris-desk-web/src/lib/effects.ts`: a view dispatches a command,
+  the wasm core decides and the effect performs the `fetch`. The SPA never talks
+  to the database or the engine.
+- **The public CMS is served by `ferris-website`.** A published `Web Page`/`Web
+  Form` is resolved in the catch-all of `pages.rs`: the stored `html` is served
+  as is (with the CSP nonce), a `Web Page` without `html` falls back to the
+  sanitized `main_section`, and a form `POST` creates **one** document with the
+  engine. A draft page is `404`, never a preview.
+- **The same metadata and the same engine.** `GET /api/doctype/meta/{doctype}`
+  and the SPA write go through `DocStore`; a public form with a session uses
+  `DocStore::create`, and a guest one uses `effective_meta` + `DocumentEngine`
+  with `allow_anonymous` (`Lead`/`Contact` only). The rules and the payload are
+  the same; what changes is who authorizes: the SPA carries a session and CSRF,
+  and the public form goes through route → rate limit → body → CSRF →
+  authorization → engine.
 
-## 9. Por qué una sola ruta para tipado y dinámico
+## 9. Why a single route for typed and dynamic
 
-`POST /api/resource/ToDo` y `ToDo::insert(&db)` acaban en
-`DocumentEngine::create`. No hay una ruta "rápida" para los tipos compilados ni
-un `Resource` alternativo: si existieran dos, la segunda se saltaría algo —un
-hook nuevo, un permiso de campo, el sello de `modified`— y nadie lo notaría hasta
-producción.
+`POST /api/resource/ToDo` and `ToDo::insert(&db)` end up in
+`DocumentEngine::create`. There is no "fast" route for compiled types and no
+alternative `Resource`: if there were two, the second would skip something —a new
+hook, a field permission, the `modified` stamp— and nobody would notice until
+production.
 
-La consecuencia práctica para quien extiende el framework: **un cambio de
-comportamiento se hace en el motor**, no en el handler.
+The practical consequence for anyone extending the framework: **a behavior
+change is made in the engine**, not in the handler.

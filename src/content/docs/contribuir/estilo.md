@@ -1,118 +1,133 @@
 ---
-title: Estilo de código
-description: Reglas de Rust, errores, modularidad, dependencias y frontend que un cambio en Ferris debe respetar.
+title: Code style
+description: Rust, error, modularity, dependency and frontend rules that a change in Ferris must respect.
 ---
 
-Las reglas de esta página no son preferencias: son el contrato del repositorio.
-Un PR que las incumple se devuelve aunque compile.
+The rules on this page are not preferences: they are the repository contract. A
+PR that breaks them is sent back even if it compiles.
 
-## Idioma
+## Language
 
-- Código, identificadores, comentarios y doc comments en **inglés**.
-- Documentación de usuario y mensajes de esta wiki, en español.
-- Los `//!` de módulo explican **por qué** el diseño es así y qué fallo evita.
-  El comentario que repite lo que el código ya dice sobra.
-- Sin código comentado, `TODO` sin dueño ni `FIXME` que no se arregla en el
-  mismo cambio.
+- Code, identifiers, comments and doc comments in **English**.
+- User documentation and messages on this wiki, in English.
+- Module `//!` comments explain **why** the design is like this and what failure
+  it prevents. A comment that repeats what the code already says is redundant.
+- No commented-out code, no `TODO` without an owner and no `FIXME` that is not
+  fixed in the same change.
 
-## Errores
+## Greenfield, no legacy
 
-- Una sola taxonomía en `ferris-core/src/error.rs`: `Error` con una variante
-  `#[from]` por dominio (`Config`, `Database`, `Tenant`, `Auth`, `Authz`,
+Ferris is `0.x` and the contract cuts clean: there is no previous version to
+preserve. A change **renames, moves, splits or deletes** freely:
+
+- no aliases, `deprecated` wrappers, duplicate fields, `serde` fallbacks for old
+  shapes, migration shims or "keep the name" comments;
+- a breaking change updates **every** caller, fixture, doc and test in the same
+  change; the old path is deleted, not left commented out or behind a flag;
+- a storage migration exists to protect user data, never to keep an old API
+  alive;
+- the WIT, the CLI, the HTTP API and the JSON on disk are development contracts:
+  they are versioned when the release policy asks for it, with no compatibility
+  layer.
+
+The pages of this wiki follow the same rule: they describe the code that exists,
+not what used to exist. An "it used to be called" or a historical note is a
+defect.
+
+## Errors
+
+- A single taxonomy in `ferris-core/src/error.rs`: `Error` with one `#[from]`
+  variant per domain (`Config`, `Database`, `Tenant`, `Auth`, `Authz`,
   `Validation`, `Document`, `Schema`, `Migration`, `Job`, `Realtime`, `Email`…).
-- Los errores de dominio usan `thiserror`. **`anyhow` solo en la capa de
-  binario/orquestación**: `ferris-cli`, `ferris-server`, el host wasmtime de
-  `ferris-wasm` y `ferris-web/src/bin/ssr.rs`.
-- Las crates de librería (`ferris-core`, `ferris-db`, `ferris-document`,
-  `ferris-api`, `ferris-schema`, `ferris-auth`, `ferris-web*`) no importan
-  `anyhow`: devuelven errores tipados para que el llamador haga `match`.
-- **Cada fallo externo se clasifica una sola vez, en el borde.**
-  `ferris-db/src/error.rs::classify` es el modelo: el driver se convierte en
-  `DatabaseError::{Constraint, PoolExhausted, Query}` allí, y nadie más parsea
-  el texto del mensaje.
-- El contexto se añade cuando cambia el significado; no se envuelve un error
-  solo para volver a envolverlo igual.
+- Domain errors use `thiserror`. **`anyhow` only in the binary/orchestration
+  layer**: `ferris-cli`, `ferris-server` and the wasmtime host of `ferris-wasm`.
+- Library crates (`ferris-core`, `ferris-db`, `ferris-document`, `ferris-api`,
+  `ferris-schema`, `ferris-auth`, `ferris-web*`) do not import `anyhow`: they
+  return typed errors so the caller can `match`.
+- **Every external failure is classified once, at the boundary.**
+  `ferris-db/src/error.rs::classify` is the model: the driver is turned into
+  `DatabaseError::{Constraint, PoolExhausted, Query}` there, and nobody else
+  parses the message text.
+- Context is added when it changes the meaning; an error is not wrapped just to
+  wrap it again the same way.
 
 ```rust
-// Bien: el llamador puede reaccionar a la variante
+// Good: the caller can react to the variant
 match ferris_db::error::classify(&error) {
     DatabaseError::Constraint(_) => DocumentError::AlreadyExists.into(),
     other => Error::Database(other),
 }
 
-// Mal: se pierde la variante y el llamador solo tiene un String
+// Bad: the variant is lost and the caller only has a String
 Error::Database(DatabaseError::Query(error.to_string()))
 ```
 
-## Sin panics en rutas de librería
+## No panics on library paths
 
-Nada de `unwrap()`, `expect()`, indexación que pueda salirse del rango ni
-`panic!` en código alcanzable desde una petición. Un panic dentro de un
-`OnceLock` o un `RwLock` envenena el estado del proceso y mata el logging para
-el resto de su vida.
+No `unwrap()`, `expect()`, indexing that can go out of bounds or `panic!` in code
+reachable from a request. A panic inside a `OnceLock` or an `RwLock` poisons the
+process state and kills logging for the rest of its life.
 
-- Convierte la condición en un error tipado.
-- Valida la entrada externa en el borde (HTTP, DB, WASM, metadatos) y confía en
-  los invariantes dentro.
-- Prefiere APIs fallibles a `chrono::Local` o a `slice[i]`.
-- Un `unwrap()` en un test está bien cuando el fallo es el fallo del test.
+- Turn the condition into a typed error.
+- Validate external input at the boundary (HTTP, DB, WASM, metadata) and trust the
+  invariants inside.
+- Prefer fallible APIs over `chrono::Local` or `slice[i]`.
+- An `unwrap()` in a test is fine when the failure is the test's failure.
 
-## Sin éxito silencioso
+## No silent success
 
-Un validador que devuelve `Ok(())`, un hook que no hace nada, un flag que se
-parsea y se ignora o una rama "no implementado" que finge funcionar son
-defectos. Si falta una capacidad:
+A validator that returns `Ok(())`, a hook that does nothing, a flag that is
+parsed and ignored or a "not implemented" branch that pretends to work are
+defects. If a capability is missing:
 
-- falla de forma ruidosa, o
-- devuelve `Unimplemented`/`Unsupported` tipado que el llamador deba manejar.
+- fail loudly, or
+- return a typed `Unimplemented`/`Unsupported` that the caller must handle.
 
-Un `--target serverless` que imprimiera "deployment completado" sería el éxito
-silencioso que esta regla prohíbe.
+A `--target serverless` that printed "deployment completed" would be the silent
+success this rule forbids.
 
-## Abstracciones
+## Abstractions
 
-- Dispatch estático y genéricos cuando el conjunto de tipos es cerrado; `dyn`
-  solo para puntos de extensión abiertos (hooks, backends, traits de documento).
-- Abstrae en la costura que **de verdad** varía: el contrato wire
-  (`ferris_schema::contract`), la fachada `DocStore`, el dialecto. No añadas un
-  trait con una sola implementación "por si acaso".
-- **Nunca dupliques una política entre capas.** Dos APIs sobre el mismo concepto
-  garantizan que una se salte. Unifica y delega.
+- Static dispatch and generics when the set of types is closed; `dyn` only for
+  open extension points (hooks, backends, document traits).
+- Abstract at the seam that **actually** varies: the wire contract
+  (`ferris_schema::contract`), the dialect, the `Module`. Do not add a trait with
+  a single implementation "just in case".
+- **Never duplicate a policy across layers.** Two APIs over the same concept
+  guarantee that one is skipped. Unify and delegate.
 
-## Rendimiento
+## Performance
 
-- Evita `clone`/`to_string`/asignaciones innecesarias en rutas calientes; usa
-  `&str` y datos prestados.
-- Pero **mide antes de optimizar**: `ferris benchmark` existe.
-- Las victorias algorítmicas mandan: no cargues N filas para filtrar en Rust si
-  una consulta, un índice o un `GROUP BY` lo hacen.
-- Vigila los N+1 (una consulta por DocType o por fila) y la inicialización por
-  petición (`CustomizationStore::init()` en cada request es un defecto).
-- Una caché sin invalidación real y sin re-init idempotente es un fallo extra,
-  no una optimización.
+- Avoid `clone`/`to_string`/unnecessary allocations on hot paths; use `&str` and
+  borrowed data.
+- But **measure before optimising**: `ferris benchmark` exists.
+- Algorithmic wins rule: do not load N rows to filter in Rust if a query, an index
+  or a `GROUP BY` does it.
+- Watch for N+1 (one query per DocType or per row) and per-request initialisation
+  (`CustomizationStore::init()` on every request is a defect).
+- A cache without real invalidation and without idempotent re-init is an extra
+  failure, not an optimisation.
 
-## Concurrencia
+## Concurrency
 
-- Nunca retengas un guard de `std::sync` a través de un `.await`. Usa
-  `tokio::sync` o `parking_lot` a propósito y dilo en un comentario.
-- El estado compartido va por `Arc`, inicializado una vez en
-  `OnceLock`/`LazyLock`.
-- El primer `install` gana; un segundo intento se rechaza y se registra, no se
-  panic.
+- Never hold a `std::sync` guard across an `.await`. Use `tokio::sync` or
+  `parking_lot` on purpose and say so in a comment.
+- Shared state goes through `Arc`, initialised once in `OnceLock`/`LazyLock`.
+- The first `install` wins; a second attempt is rejected and logged, not panicked.
 
 ## `unsafe`
 
-Prohibido por defecto. Si es imprescindible:
+Forbidden by default. If it is indispensable:
 
-1. un bloque `// SAFETY:` por invariante,
-2. un test que ejercite ese invariante,
-3. una nota explícita en el PR.
+1. a `// SAFETY:` block per invariant,
+2. a test that exercises that invariant,
+3. an explicit note in the PR.
 
-## Tamaño y modularidad
+## Size and modularity
 
-- **Ningún fichero supera 600 líneas.** Si tu cambio lo empuja, pártelo en el
-  mismo cambio.
-- El split es carpeta + `mod` + `use`:
+- **No file exceeds 600 lines.** If your change pushes it over, split it in the
+  same change.
+- The split is a folder + `mod` + `use`:
 
 ```rust
 // ferris-<crate>/src/foo/mod.rs
@@ -123,52 +138,60 @@ pub use bar::{Bar, bar_helper};
 pub use baz::*;
 ```
 
-- Un `mod.rs` declara y reexporta; no contiene la implementación. Un `mod.rs`
-  de 800 líneas es el anti-patrón.
-- Los tests de un fichero van a `foo/tests.rs` con `#[cfg(test)] mod tests;`.
-  Un fichero contiene código **o** tests, no ambos.
-- El split conserva API pública, rutas de módulo y visibilidad, sin `#[allow]`
-  nuevos.
-- Aplica el mismo criterio a activos no Rust: CSS por `@layer`/`@import`, WIT
-  por interfaz.
+- A `mod.rs` declares and re-exports; it does not contain the implementation. An
+  800-line `mod.rs` is the anti-pattern.
+- A file's tests go to `foo/tests.rs` with `#[cfg(test)] mod tests;`. A file
+  contains code **or** tests, not both.
+- The split keeps the public API, module paths and visibility, with no new
+  `#[allow]`.
+- Apply the same criterion to non-Rust assets: CSS by `@layer`/`@import`, WIT by
+  interface.
 
-## Dependencias
+## Dependencies
 
-- Se añaden solo en `[workspace.dependencies]`, con justificación escrita: qué
-  sustituye, licencia, impacto en tamaño y tiempo de compilación, y si otra
-  crate ya lo hace.
-- Prefiere **rustls**. Nada que arrastre `native-tls`/OpenSSL.
-- No subas el toolchain fijado ni edites `rust-toolchain.toml` para que compile
-  sin decirlo muy alto.
+- They are added only in `[workspace.dependencies]`, with written justification:
+  what it replaces, licence, size and compile-time impact, and whether another
+  crate already does it.
+- Prefer **rustls**. Nothing that drags in `native-tls`/OpenSSL.
+- Do not raise the pinned toolchain or edit `rust-toolchain.toml` so it compiles
+  without saying it very loudly.
 
 ## Frontend (Desk)
 
-- Reutiliza los componentes de `ferris-web-ui/src/components/ui/`. Un primitivo
-  nuevo va **dentro** de esa carpeta y se exporta desde `ui/mod.rs`, nunca
-  inline en una vista.
-- Los botones se declaran con `variants!` y clases literales en `button.rs`. No
-  se concatenan clases en runtime ni se reestiliza un variant desde fuera.
-- Solo tokens semánticos (`bg-background`, `text-foreground`, `bg-primary`…).
-  Prohibidos `#hex`, `rgb()`, `oklch()`, estilos inline y clases de paleta con
-  sombra (`bg-zinc-200`).
-- Los estados de color viven en `components.css` con `var(--token)`, no en el
-  Rust ni en variantes `dark:`.
-- Los datos se leen **solo** por `DocStore`; nada de `fetch`/`reqwest` en una
-  vista.
-- Nada de DocTypes o campos hardcodeados: se leen del contrato `/api/*`.
-- SSR e hydrate comparten markup; los globales del navegador viven en efectos o
-  detrás del store de cliente.
-- Accesibilidad y estados de carga/vacío/error son parte de "hecho".
-- Si cambias clases o tokens, regenera `style/desk.css` y commitéalo.
+The Desk is a **SolidJS 2** SPA (`ferris-desk-web`) over a pure Rust core compiled
+to wasm. The UI code rules:
+
+- Reuse the primitives in `src/components/ui/`. They are **copy-and-own**: if you
+  need an API they do not have, extend the component in place. A new primitive
+  goes inside that folder and is exported from wherever the Desk consumes it,
+  never inline in a page.
+- Variants are declared with `cva` inside the component (`button.tsx`). Classes
+  are not concatenated at runtime and a variant is not restyled from outside.
+- `cn(...)` (`clsx` + `tailwind-merge`) is the way to accept a `class`; it is for
+  layout or size, not for recolouring.
+- Only semantic tokens (`bg-background`, `text-foreground`, `bg-primary`…).
+  Forbidden: `#hex`, `rgb()`, `oklch()`, inline colour styles and tinted palette
+  classes (`bg-zinc-200`).
+- Colour states live in `src/styles/components.css` with `var(--token)`, not in
+  the component.
+- Data is read **only** through `src/lib/effects.ts`; no page calls `fetch` or a
+  client HTTP of its own.
+- No hardcoded DocTypes or fields: they are read from the contract (`bindings/`,
+  `/api/*`).
+- Solid 2 JSX: types from `@solidjs/web`, lowercase HTML attributes,
+  `ariaBool`/`boolAttr` for ARIA and booleans, `class` but never `classList` or
+  `class:`. New effects use `createEffect(compute, apply)`.
+- Accessibility and the loading/empty/error states are part of "done".
+- If you change UI strings, run `bun scripts/i18n-audit.mjs`; if you change
+  classes or tokens, `bun run build` must still pass.
 
 ## Tests
 
-- Unitarios junto al código, en `#[cfg(test)] mod tests`; integración en
+- Unit tests next to the code, in `#[cfg(test)] mod tests`; integration tests in
   `<crate>/tests/`.
-- Servicios externos con `testcontainers`; nunca contra la base o el Redis del
-  desarrollador.
-- Deterministas: relojes inyectados, UUIDs fijos, sin `sleep`. La red solo por
+- External services with `testcontainers`; never against the developer's database
+  or Redis.
+- Deterministic: injected clocks, fixed UUIDs, no `sleep`. Network only through
   `wiremock`.
-- Cada corrección lleva un test de regresión que falla sin ella.
-- Se afirma sobre comportamiento y **variantes de error**, no sobre el texto del
-  log.
+- Every fix carries a regression test that fails without it.
+- Assert on behaviour and **error variants**, not on the log text.

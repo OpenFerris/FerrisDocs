@@ -1,28 +1,29 @@
 ---
-title: Recursos
-description: CRUD de documentos, listas con filtros y paginación, vecinos, ciclo de vida y Singles.
+title: Resources
+description: Document CRUD, filtered lists and pagination, neighbors, lifecycle and Singles.
 ---
 
-El motor de documentos se expone de forma genérica por DocType: la misma ruta
-sirve para `Task`, `User` o cualquier DocType que una app declare. No hay una
-ruta por tabla.
+The document engine is exposed generically per DocType: the same route
+serves `Task`, `User` or any DocType an app declares. There is no
+route per table.
 
 ```text
 GET/POST       /api/resource/{doctype}
 POST           /api/resource/{doctype}/list
 GET/PUT/DELETE /api/resource/{doctype}/{name}
+PATCH          /api/resource/{doctype}/{name}
 GET            /api/resource/{doctype}/{name}/neighbors
 POST           …/{name}/submit | /cancel | /amend | /rename
 GET/PUT        /api/single/{doctype}
 ```
 
-Los ejemplos de escritura asumen que ya extrajiste el token CSRF:
+The write examples assume you have already extracted the CSRF token:
 
 ```bash
 CSRF=$(awk 'tolower($1)=="x-csrf-token:"{print $2}' headers.txt | tr -d '\r')
 ```
 
-## Crear
+## Create
 
 ```bash
 curl -s -b cookies.txt -X POST http://localhost:8000/api/resource/Task \
@@ -30,20 +31,20 @@ curl -s -b cookies.txt -X POST http://localhost:8000/api/resource/Task \
   -d '{"subject":"Revisar el README","status":"Open"}'
 ```
 
-Responde `201` con el documento, incluidos `name`, `owner`, `creation`,
-`modified` y `docstatus`. Con naming series no mandes `name`; con
-`naming_type = prompt` es obligatorio.
+It responds `201` with the document, including `name`, `owner`, `creation`,
+`modified` and `docstatus`. With a naming series do not send `name`; with
+`naming_type = prompt` it is mandatory.
 
-## Leer uno
+## Read one
 
 ```bash
 curl -s -b cookies.txt http://localhost:8000/api/resource/Task/TASK.00001
 ```
 
-Inexistente es `404`; sin permiso de lectura, `403` (no se enmascara como
-`404`, igual que Frappe).
+Nonexistent is `404`; without read permission, `403` (it is not masked as
+`404`, just like Frappe).
 
-## Actualizar y borrar
+## Update and delete
 
 ```bash
 curl -s -b cookies.txt -X PUT http://localhost:8000/api/resource/Task/TASK.00001 \
@@ -54,37 +55,82 @@ curl -s -o /dev/null -w '%{http_code}\n' -b cookies.txt -X DELETE \
   http://localhost:8000/api/resource/Task/TASK.00001 -H "X-CSRF-Token: $CSRF"
 ```
 
-`PUT` responde `200` con el documento; `DELETE`, `204`. Un documento enviado
-(`docstatus = 1`) es `409` (`Submitted`): no se edita ni se borra.
+`PUT` responds `200` with the document; `DELETE`, `204`. A submitted document
+(`docstatus = 1`) is neither edited nor deleted: it responds `400` (`bad_request`) with the
+engine's real message, `` `x` cannot be changed on a submitted document
+(allow_on_submit = false) `` when editing or `Submitted Record cannot be deleted. You
+must Cancel it first.` when deleting. A cancelled one is fully locked. To
+change it, `cancel` and `amend`; there is no lifecycle `409`.
 
-## Listar
+### `PATCH`: partial write (`db_set`)
 
-### `GET /api/resource/{doctype}` (consulta simple)
+`PATCH /api/resource/{doctype}/{name}` is the REST equivalent of `doc.db_set`:
+it changes **only** the fields sent and leaves the rest of the document intact. It goes
+through the same engine as `PUT` (validation, field permissions, hooks and `OnChange`),
+so it is not an escape hatch.
 
-La forma de query acepta estos parámetros (igualdad simple); la de `POST` es la
-que usa el Desk.
+```bash
+curl -s -b cookies.txt -X PATCH http://localhost:8000/api/resource/Task/TASK.00001 \
+  -H 'Content-Type: application/json' -H "X-CSRF-Token: $CSRF" \
+  -d '{"status":"Done"}'
+```
 
-| Parámetro | Tipo | Efecto |
+`name`, `owner` and `docstatus` **cannot** be changed this way: they have their
+own operation (`rename`, creation with an owner, `submit`/`cancel`). Sending them
+responds `400` even if the value matches the stored one, because a `PATCH` is a
+field patch, not a read-modify-write cycle. `PUT` keeps its
+merge semantics and tolerates repeating the whole document.
+
+### `run_doc_method`: a method on the document
+
+`POST /api/method/run_doc_method` is the equivalent of `doc.run_method`: it loads the
+document with the caller's permissions and runs a registered method on it.
+
+```json
+{
+  "doctype": "Task",
+  "name": "TASK.00001",
+  "method": "recalculate",
+  "args": { "force": true }
+}
+```
+
+The document is read first with `DocStore::get`, so a nonexistent document
+is `404` and one without `Read` is `403` **before** running anything. `method` is
+resolved first as `{doctype}.{method}` (for example `Task.recalculate`) and, if
+it does not exist, as the exact name (`files.list`). The method receives
+`{ "doc", "doctype", "name", "args" }` in `params`. An unknown method is
+`404`; there is no Python controller, only entries in the method registry.
+
+## List
+
+### `GET /api/resource/{doctype}` (simple query)
+
+The query form accepts these parameters (simple equality); the `POST` form is the
+one the Desk uses.
+
+| Parameter | Type | Effect |
 |---|---|---|
-| `filters` | mapa | Igualdad por campo, codificada en la query; para filtros reales usa `POST …/list` |
-| `fields` | lista | Proyección de campos |
-| `limit` | entero | Tamaño de página; por defecto 20, recortado a `1..=1000` |
-| `offset` | entero | Desplazamiento |
-| `order_by` | texto | Campo y dirección opcional: `modified desc` |
-| `order` | `asc`/`desc` | Dirección cuando `order_by` no la trae |
-| `search` | texto | Subcadena insensible a mayúsculas sobre los valores de texto |
+| `filters` | map | Equality per field, encoded in the query; for real filters use `POST …/list` |
+| `fields` | list | Field projection |
+| `limit` | integer | Page size; 20 by default, clamped to `1..=1000` |
+| `offset` | integer | Offset |
+| `order_by` | text | Field and optional direction: `modified desc` |
+| `order` | `asc`/`desc` | Direction when `order_by` does not bring one |
+| `search` | text | Case-insensitive substring over the text values |
 
 ```bash
 curl -s -b cookies.txt \
   'http://localhost:8000/api/resource/Task?limit=10&order_by=due_date%20asc'
 ```
 
-`order_by` acepta cualquier campo del documento. Los alias `created_at` y
-`updated_at` se traducen a `creation` y `modified`; un blob se ordena en Rust.
+`order_by` accepts any field of the document. The aliases `created_at` and
+`updated_at` are translated to `creation` and `modified`; a value with no column is sorted
+in Rust.
 
-### `POST /api/resource/{doctype}/list` (lista del Desk)
+### `POST /api/resource/{doctype}/list` (Desk list)
 
-Es la ruta que usa la interfaz y la única con filtros estructurales y
+It is the route the interface uses and the only one with structural filters and
 `only_liked`.
 
 ```bash
@@ -96,44 +142,44 @@ curl -s -b cookies.txt -X POST \
        "order_by":"modified desc","search":"readme"}'
 ```
 
-| Campo | Tipo | Notas |
+| Field | Type | Notes |
 |---|---|---|
-| `limit_start` | entero | Offset; valores fuera de `u32` saturan |
-| `limit_page_length` | entero | Por defecto **20**, recortado a `1..=1000` |
-| `filters` | **string** JSON | Filas `[campo, op, valor, or?]` |
-| `order_by` | texto | Igual que en la ruta GET |
-| `search` | texto | Búsqueda por subcadena |
-| `fields` | lista | Proyección; ausente = campos por defecto del DocType |
-| `only_liked` | booleano | Solo documentos que el llamador ha marcado con like |
+| `limit_start` | integer | Offset; values outside `u32` saturate |
+| `limit_page_length` | integer | **20** by default, clamped to `1..=1000` |
+| `filters` | JSON **string** | Rows `[field, op, value, or?]` |
+| `order_by` | text | Same as on the GET route |
+| `search` | text | Substring search |
+| `fields` | list | Projection; absent = the DocType's default fields |
+| `only_liked` | boolean | Only documents the caller has liked |
 
-`filters` es una cadena que contiene JSON, no un array anidado: el motor la parsea
-con `parse_list_filters`. Los operadores son `like`, `equals`, `in`, `gt`, `gte`,
-`lt` y `lte`; uno desconocido cae a `equals`. El cuarto elemento, `or: true`,
-**abre un nuevo grupo OR**: dentro de un grupo las filas se combinan con AND y los
-grupos con OR. Un `or` en la primera fila no tiene grupo que cerrar y se ignora.
+`filters` is a string containing JSON, not a nested array: the engine parses it
+with `parse_list_filters`. The operators are `like`, `equals`, `in`, `gt`, `gte`,
+`lt` and `lte`; an unknown one falls back to `equals`. The fourth element, `or: true`,
+**opens a new OR group**: within a group the rows are combined with AND and the
+groups with OR. An `or` on the first row has no group to close and is ignored.
 
 ```json
 [["status","equals","Open",false],["subject","like","readme",true]]
 ```
 
-:::note[`filter_ops` no es un parámetro HTTP]
-`filter_ops` es el tipo interno de filtros ya parseados. En la API solo existe
-`filters` (cadena) o el objeto de igualdad del GET; enviarlo no hace nada.
+:::note[`filter_ops` is not an HTTP parameter]
+`filter_ops` is the internal type of already parsed filters. In the API only
+`filters` (string) or the GET equality object exist; sending it does nothing.
 :::
 
-### Paginación
+### Pagination
 
-Ambas rutas devuelven el mismo sobre:
+Both routes return the same envelope:
 
 ```json
 { "data": [], "total": 137, "limit": 20, "offset": 0, "page": 1, "page_size": 20 }
 ```
 
-`page` es 1-based (`offset / limit + 1`). `total` cuenta los documentos **que el
-llamador puede leer**: la lista aplica `Permission::Read` y descarta filas, así
-que no revela registros ajenos.
+`page` is 1-based (`offset / limit + 1`). `total` counts the documents **that the
+caller can read**: the list applies `Permission::Read` and discards rows, so
+it does not reveal records belonging to others.
 
-## Vecinos
+## Neighbors
 
 ```bash
 curl -s -b cookies.txt http://localhost:8000/api/resource/Task/TASK.00002/neighbors
@@ -143,42 +189,42 @@ curl -s -b cookies.txt http://localhost:8000/api/resource/Task/TASK.00002/neighb
 { "prev": "TASK.00001", "next": "TASK.00003" }
 ```
 
-Los extremos omiten su clave para deshabilitar el botón en vez de ofrecer un
-enlace roto. Se resuelven por `name` y pasan por el mismo filtro que la lista.
+The ends omit their key in order to disable the button instead of offering a
+broken link. They are resolved by `name` and go through the same filter as the list.
 
-## Ciclo de vida
+## Lifecycle
 
 ```bash
-# Enviar (Draft -> Submitted)
+# Submit (Draft -> Submitted)
 curl -s -b cookies.txt -X POST \
   http://localhost:8000/api/resource/Task/TASK.00001/submit \
   -H "X-CSRF-Token: $CSRF"
 
-# Cancelar (Submitted -> Cancelled)
+# Cancel (Submitted -> Cancelled)
 curl -s -b cookies.txt -X POST \
   http://localhost:8000/api/resource/Task/TASK.00001/cancel \
   -H "X-CSRF-Token: $CSRF"
 
-# Enmendar (crea una copia en Draft, docstatus 0)
+# Amend (creates a copy in Draft, docstatus 0)
 curl -s -b cookies.txt -X POST \
   http://localhost:8000/api/resource/Task/TASK.00001/amend \
   -H "X-CSRF-Token: $CSRF"
 
-# Renombrar la clave primaria
+# Rename the primary key
 curl -s -b cookies.txt -X POST \
   http://localhost:8000/api/resource/Task/TASK.00001/rename \
   -H 'Content-Type: application/json' -H "X-CSRF-Token: $CSRF" \
   -d '{"new_name":"TASK.00042"}'
 ```
 
-`submit`/`cancel` exigen que el DocType sea `is_submittable`; en uno
-que no lo es, la transición falla. `rename` requiere `allow_rename` en el
-metadato (`RenameNotAllowed`), y `new_name` viaja en el cuerpo: si falta, se usa
-cadena vacía y la validación de nombre la rechaza.
+`submit`/`cancel` require the DocType to be `is_submittable`; on one
+that is not, the transition fails. `rename` requires `allow_rename` in the
+metadata (`RenameNotAllowed`), and `new_name` travels in the body: if missing, an
+empty string is used and name validation rejects it.
 
 ## Singles
 
-Un DocType `is_single` tiene un único documento, nombrado como el DocType.
+An `is_single` DocType has a single document, named like the DocType.
 
 ```bash
 curl -s -b cookies.txt http://localhost:8000/api/single/System%20Settings
@@ -188,13 +234,31 @@ curl -s -b cookies.txt -X PUT http://localhost:8000/api/single/System%20Settings
   -d '{"language":"es"}'
 ```
 
-`POST /api/resource/{single}` y `DELETE /api/resource/{single}/{name}` responden
-`405`: no hay un segundo documento que crear ni uno que borrar. Usa siempre
+`POST /api/resource/{single}` and `DELETE /api/resource/{single}/{name}` respond
+`405`: there is no second document to create nor one to delete. Always use
 `/api/single/…`.
 
-## Errores frecuentes en esta superficie
+## Common errors on this surface
 
-DocType o documento inexistente → `404`. Sin `read`/`write` → `403`. Nombre
-inválido o cuerpo mal formado → `400`. Ya existe al crear, o documento enviado →
-`409`. Un `filters` mal formado **no** es un error: las filas que no parsean se
-descartan, así que el resultado es más amplio, no vacío.
+Nonexistent DocType or document → `404`. Without `read`/`write` → `403`. Invalid
+name or malformed body → `400`. Already exists on create → `409`. A submitted
+or cancelled document that is edited/deleted → `400` (engine message), not
+`409`. A malformed `filters` is **not** an error: rows that do not parse are
+discarded, so the result is broader, not empty.
+
+## Bulk data permissions
+
+The data routes do not settle for `read`/`write`:
+
+| Route | Permission it requires |
+|---|---|
+| `GET /api/data/export/{doctype}` | `Export` on the DocType (in addition to being able to read the rows) |
+| `POST /api/data/import/{doctype}` | `Import` on the DocType |
+| `POST /api/data/bulk-update/{doctype}` | `Import` on the DocType; each document write still requires `Write` |
+| `POST /api/data/bulk-delete/{doctype}` | `Delete` on each document |
+| `POST /api/email/send` | `Email` on the reference document, or `System Manager` without a reference |
+
+**Both** are required: the DocType's `allow_import`/`allow_export` (the
+affordance the Desk paints too) and the role permission. A role with `read`
+but `export = false`, or a DocType with `allow_export = false`, receives `403` when
+exporting.

@@ -1,172 +1,136 @@
 ---
-title: SSR e hidratación
-description: Cómo el servidor renderiza con DocStore::Server, cómo hidrata el cliente con DocStore::Client y qué reglas mantienen ambos lados idénticos.
+title: The Desk SPA and its build
+description: How the bundle is built with Bun, what dist/ contains, how the server resolves it, why client routes answer index.html and why there is no SSR.
 ---
 
-El Desk se renderiza en el servidor y se **hidrata** en el navegador. No hay dos
-aplicaciones: hay dos mitades del mismo árbol de componentes, y la regla es que la
-primera pasada del cliente produzca exactamente el mismo DOM que el servidor.
+The Desk is a **client-side** SPA: the browser downloads an `index.html`, the
+hashed assets and the two wasm artifacts, and from there resolves the route and
+requests data from `/api`. The server does not run components, does not inject
+state into the HTML and does not hydrate anything: it delivers files and a single
+entry point.
 
-## El documento del servidor
+## The split in one sentence
 
-`DeskShell` (`ferris-web/src/shell.rs`) es el documento HTML completo:
+| Piece | What it contributes |
+|---|---|
+| `ferris-desk-web` | The Solid shell, the routes, the components and the effect executor. |
+| `pkg/desk_form.{js,wasm}`, `pkg/desk_list.{js,wasm}` | `ferris-desk-core` compiled to wasm per feature; the page imports them on the route that uses them. |
+| `ferris-server` | Serves the bundle and mounts `/api`; decides the session and authorizes every operation. |
 
-```rust
-view! {
-    <!DOCTYPE html>
-    <html lang="en">
-        <head>
-            <MetaTags />
-            <meta name=BOOTSTRAP_USER_META content=bootstrap />
-            <link rel="stylesheet" href="/static/desk.css" />
-            <HydrationScripts options=options.clone() />
-            <AutoReload options=options />
-        </head>
-        <body>
-            <Router>
-                <DeskApp />
-            </Router>
-        </body>
-    </html>
-}
-```
+## Building the bundle
 
-- `<MetaTags />` va **primero**: emite el marcador `<!--HEAD-->` que
-  `leptos_meta` rellena después. Si se coloca al final, no se emite y la
-  hidratación entra en pánico buscándolo.
-- La identidad viaja en `<meta name="ferris-user" content="…">` con el `WebUser`
-  serializado. Un `<meta>` queda fuera del `script-src` del CSP; un `<script>`
-  inline no.
-- `leptos_axum` inyecta `LeptosOptions` durante el render de una petición; en el
-  render de arranque (`generate_route_list`) se cae al mismo valor por defecto.
-
-## Dos DocStore, una fachada
-
-```rust
-pub enum DocStore {
-    #[cfg(feature = "ssr")]
-    Server(DocStoreApi),
-    Client,
-}
-```
-
-`DocStore::runtime()` devuelve el servidor cuando la feature `ssr` está activa y
-el cliente en cualquier otro caso. La bifurcación es por **feature**, no por
-`target_arch`: así un `cargo check` nativo del Desk no arrastra el motor entero
-solo para typechequear una vista, y el wasm nunca enlaza `ferris-api`.
-
-Cada método tiene dos ramas y una sola firma, así que una vista no sabe —ni
-puede— saber en qué lado corre. Lo que cambia es el transporte: en SSR el motor
-responde en proceso; en el navegador, HTTP contra `/api/*`.
-
-:::danger
-Una vista que llame a `fetch` o `reqwest` directamente rompe la paridad: el
-servidor pintaría unos datos y el navegador otros, con dos estructuras de DOM
-distintas. Toda lectura y escritura pasa por `DocStore`.
-:::
-
-## La hidratación
-
-`ferris-web/src/hydrate.rs` exporta `hydrate()` desde la **librería** (no desde un
-binario): `ferris dev --hot-reload frontend` compila con `--lib`, y así el glue de
-wasm-bindgen ve el export.
-
-```rust
-#[wasm_bindgen]
-pub fn hydrate() {
-    HYDRATE_ONCE.call_once(|| {
-        console_error_panic_hook::set_once();
-        use_scroll_lock::init();      // antes de cualquier <script> de componente
-        let user = bootstrap_user();  // lee <meta name="ferris-user">
-        leptos::mount::hydrate_body(move || {
-            provide_context(RwSignal::new(user));
-            view! { <Router><DeskApp /></Router> }
-        });
-    });
-}
-```
-
-- `HYDRATE_ONCE` hace la entrada idempotente. Dos árboles sobre el mismo DOM
-  duplicarían cada listener y cada petición por clic.
-- `bootstrap_user` lee el `<meta>` que el servidor escribió; si falta o no parsea,
-  cae al invitado. `DeskApp` revalida luego con `/api/auth/session` y solo
-  redirige a `/login` si la sesión se perdió de verdad.
-- `use_scroll_lock::init()` registra `window.ScrollLock` antes de que corran los
-  `<script>` inline de dropdowns, diálogos y hojas.
-
-## Paridad: cómo se consigue
-
-Tres reglas hacen el trabajo:
-
-1. **El primer render no depende de datos que solo existan en el cliente.** El
-   feed de extensiones (`/api/ui-extensions`) está vacío en ambos lados, así que
-   los dos pintan el mismo placeholder y el cliente lo rellena después.
-2. **Los estados de carga empiezan en "cargando".** Si `loading` arrancara en
-   `false`, la primera pasada de hidratación pintaría el estado vacío en el hueco
-   que el servidor reservó al skeleton, y la estructura saltaría.
-3. **Nada de `cfg(feature = "hydrate")` en una vista.** Las ramas por plataforma
-   viven en `api/`, `hydrate.rs` o dentro de un efecto, nunca en el `view!`.
-
-Cuando un componente necesita el navegador (elemento montado, `window`,
-`localStorage`), lo hace en un `Effect`, que no corre en SSR. El cuerpo del widget
-de una app es el ejemplo canónico: el servidor emite un marcador y el cliente
-monta el elemento real.
-
-## CSP y nonce
-
-`ferris-server::router::security` genera una política por respuesta con un nonce
-nuevo:
-
-```text
-default-src 'self';
-script-src 'self' 'nonce-…' 'wasm-unsafe-eval';
-style-src 'self' 'unsafe-inline';
-img-src 'self' data: blob: https://tile.openstreetmap.org;
-connect-src 'self' ws: wss:;
-object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
-```
-
-El middleware guarda el nonce en `CspNonce` (una extensión de la petición) y
-`provide_desk_context` lo mete en el contexto de Leptos, sustituyendo el que
-generó `leptos_axum` internamente. Sin eso, el `script-src` estricto bloquearía el
-bootstrap inline y el Desk nunca hidrataría.
-
-Los componentes que crean un `<script>` **después** de hidratar (diálogos,
-popovers, selects, menús) reutilizan `ferris_web_ui::csp_nonce()`. En el servidor
-lee el nonce del contexto; en el cliente lo lee una vez del primer
-`script[nonce]` del documento y lo cachea.
-
-:::caution
-Escribir un `<script>` inline sin nonce no da error de compilación: el navegador lo
-descarta y el componente "no hace nada". Si un overlay no se abre, sospecha del
-nonce antes que del componente.
-:::
-
-## Qué no cruza al navegador
-
-- `DESK_CSS` está bajo `ssr`: el navegador pide `/static/desk.css`.
-- `preview_assets` y `vendor_assets` son solo nativos: el navegador los pide por
-  HTTP.
-- `doctypes`, `website` y `workspaces` se declaran bajo `ssr` porque necesitan el
-  registro de `ferris-schema`.
-- La feature `wasm-runtime` (wasmtime, axum, tokio) solo la usa
-  `src/bin/ssr.rs`.
-
-## Comprobar los tres modos
+Requirement: **Bun 1.4.5** (the `packageManager` and `engines` of
+`ferris-desk-web/package.json`). `bun.lock` is the only lockfile and it is
+committed.
 
 ```bash
-cargo check -p ferris-web --features ssr
-cargo check -p ferris-web --features hydrate --target wasm32-unknown-unknown
-cargo check -p ferris-web --bin ferris-web-ssr --features ssr,wasm-runtime
+cd ferris-desk-web
+bun install --frozen-lockfile
+bun run typecheck          # tsc --noEmit
+bun run test               # vitest run
+bun run build              # typecheck + vite build
 ```
 
-El **binario** no entra en `--all-targets`, por eso necesita su propio comando. Es
-el servidor SSR del propio Desk y `ferris dev --hot-reload front|both` lo ejecuta,
-así que un tipo que solo él toca no compila en ningún otro gate.
+`bun run build` writes `dist/`:
 
-`ferris-server` es además quien filtra esa tabla: el catch-all `/*rest` existe en
-la lista del cliente, pero en el router de axum solo se registran concretamente
-las rutas que una app declaró de verdad. Por eso una URL desconocida da 404 en una
-carga directa y el catch-all solo actúa ya dentro del SPA.
+```text
+ferris-desk-web/dist/
+├── index.html           # the only HTML
+├── assets/              # JS and CSS with a content hash
+├── pkg/                 # copy of the .wasm files and their glue, if they exist
+├── previews/            # widget thumbnails (`public/previews`)
+└── favicon.svg
+```
 
-Siguiente: [Widgets](/guias/widgets/) y [Depuración de plugins](/apps/depuracion/).
+In development, `bun run dev` starts Vite on `http://localhost:5173` and proxies
+`/api` to `FERRIS_API` (`http://127.0.0.1:8000` by default). The Vite plugin
+serves `../pkg/` under `/pkg/` and answers **404** when an artifact is not built,
+so the `import()` fails as a missing module and not as HTML parsed as JavaScript.
+
+## The wasm artifacts
+
+Vite does not compile the core: Cargo does, with `wasm-bindgen`, one variant per
+feature.
+
+```bash
+sh ferris-desk-web/scripts/build-wasm.sh
+```
+
+The script builds `form` and `list` for `wasm32-unknown-unknown` with
+`wasm-bindgen --target web`, checks that each `.js` exports the symbols the shell
+calls (`form_open`, `form_dispatch`, `form_view`, `form_close` and their list
+equivalents) and only then moves the pair into `pkg/`. A failed or interrupted
+build does not leave a `form` artifact without its exports.
+
+`pkg/` is a build product, not source: it is ignored by git. **The SPA build does
+not need it**: without `.wasm`, `bun run typecheck`, `bun run test` and
+`bun run build` still pass, and the page shows the "engine not built" screen with
+the exact commands to generate it.
+
+For the whole product there is a single entry point at the repository root:
+
+```bash
+make build
+```
+
+It builds, in this order, the two wasm files, the Vite bundle and the binaries
+`ferris` and `ferris-appd` (the second hosts the apps with handlers). It fails if
+`cargo`, `bun` or `wasm-bindgen` is missing, instead of producing an
+`index.html` that cannot start.
+
+## How the server resolves the bundle
+
+With the `web` role, `ferris-server` looks for an `index.html` in this order
+(`src/router/desk.rs`):
+
+1. `FERRIS_DESK_DIR` (packaged deployments and CI);
+2. `./desk` (the layout a deployment publishes);
+3. `ferris-desk-web/dist` of the sibling checkout (what `ferris dev` and
+   `cargo run` use);
+4. `FERRIS_HOME` or `FERRIS_DATA_DIR` + `ferris-desk-web/dist`.
+
+If it finds none, the `web` role warns at startup but **does not bring the process
+down**: the API keeps responding and the browser routes give the normal 404 (the
+Desk is not mounted). A missing or stale bundle cannot take the API down with it.
+
+## The serving rules
+
+- **`index.html` goes with `no-cache`**: it names hashed assets, and a stale copy
+  after a deployment would request files that no longer exist.
+- **`/assets/*` and `/pkg/*` go with `public, max-age=31536000, immutable`**: the
+  hash in the name is the version.
+- **A missing file with an extension is a 404**, never the shell HTML. Returning
+  `index.html` for a missing `.js` or `.wasm` makes the browser parse HTML as a
+  module and hides the real deployment problem.
+- **Every other route answers `index.html`** and the client router decides what
+  to paint: `/`, `/desk`, `/desk/:module/:doctype[/…]`, `/login`, `/settings/*`,
+  `/report/*`, `/kanban/*`, `/calendar*`, `/tree/*`, `/gantt/*`, `/workspace/*`
+  and the apps catch-all.
+- A `Web Page` or `Web Form` saved in the CMS wins on its route: it is served by
+  `ferris-website`, not by the shell.
+
+## Session and data
+
+- Login is `POST /api/auth/login`, which opens the session cookie and returns the
+  CSRF token; from then on the token travels in `x-csrf-token` on every mutation.
+- Every read and write goes through `src/lib/effects.ts`. A view that calls
+  `fetch` directly breaks the contract: it skips CSRF, the timeout, the 401
+  handling and the generation that discards stale responses.
+- The pure core authorizes nothing: it projects what the server decided
+  (read-only fields, available actions, `can_create`) and the server always
+  reauthorizes.
+
+## Why there is no SSR
+
+The previous version of the Desk was rendered on the server and hydrated. Keeping
+two identical trees forced parity rules (initial states, empty feeds, no
+per-platform branches in the view) and was the source of most interface bugs. The
+SPA removes that class of failure: there is a single tree, it is built in the
+browser and the server only delivers files.
+
+The trade-off is known and accepted: the first paint needs JavaScript and the
+`.wasm` files; the `index.html` includes a `<noscript>` that says so. The Desk is
+an authenticated administration application, not a public page: the public site
+and the CMS are served as HTML from the server.
+
+Next: [the Desk API](/frontend/api-desk/) and [Theming](/frontend/theming/).

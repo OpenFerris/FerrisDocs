@@ -1,154 +1,170 @@
 ---
-title: Visión general
-description: Qué es Ferris, qué principios sostienen su diseño y por dónde entrar según lo que vayas a hacer.
+title: Overview
+description: What Ferris is, which principles underpin its design, and where to start depending on what you are going to do.
 ---
 
-Ferris es un framework web full-stack escrito en Rust, dirigido por metadatos y
-modelado sobre Frappe Framework. Un **DocType** describe los datos (campos, tipos,
-permisos, naming); el motor de documentos aplica validación, ciclo de vida,
-permisos y control de cambios; y el **Desk** genera formularios, listas y
-dashboards a partir de esa misma descripción. Las apps externas se ejecutan como
-componentes **WASM** arenados que declaran sus propios DocTypes, rutas, métodos,
-widgets y hooks.
+Ferris is a full-stack web framework written in Rust, metadata-driven and
+modeled on Frappe Framework. A **DocType** describes the data (fields, types,
+permissions, naming); the document engine applies validation, lifecycle,
+permissions and change tracking; and the **Desk** generates forms, lists and
+dashboards from that same description. External apps run as sandboxed **WASM**
+components that declare their own DocTypes, routes, methods, widgets and hooks.
 
-Datos de versión de esta documentación:
+Version details for this documentation:
 
-| Dato | Valor |
+| Item | Value |
 |---|---|
-| Ferris | `0.3.0` (pre-1.0) |
-| Toolchain | Rust `1.98.1`, edición 2024 |
-| Crates | 21 (9 en FerrisCore + 12 en FerrisFramework) |
-| Contrato WIT | `ferris:framework@0.3.0` |
-| Licencia | MIT |
+| Ferris | `0.5.0` (pre-1.0) |
+| Toolchain | Rust `1.100.0`, edition 2024 |
+| Crates | 25 (9 in FerrisCore + 16 in FerrisFramework) |
+| WIT contract | `ferris:framework@0.5.0` |
+| License | MIT |
 
-## Principios
+## Principles
 
-### Los metadatos son la fuente única
+### Metadata is the single source
 
-Un DocType existe una sola vez, como `ferris_schema::DoctypeMeta`. De esa
-declaración salen la tabla física, la validación, el formulario, las columnas de
-la lista, los filtros y el payload que consume el navegador. Nada de eso se
-escribe a mano en una vista: si un campo no está en la metadata, no se renderiza.
+A DocType exists once, as `ferris_schema::DoctypeMeta`. That declaration
+produces the physical table, the validation, the form, the list columns, the
+filters and the payload the browser consumes. None of that is written by hand in
+a view: if a field is not in the metadata, it is not rendered.
 
-Hay tres formas de producir esa metadata y las tres desembocan en el mismo tipo:
+There are three ways to produce that metadata and all three end in the same type:
 
-- el proc-macro `#[doctype]` compila un `struct` a `DoctypeMeta` y lo registra;
-- los builders de `ferris_schema` (`DoctypeMeta::new(..).field(..)`) construyen lo
-  mismo en código;
-- `describe()` de un plugin WASM lo envía por el contrato WIT y el host lo
-  registra al cargar la app.
+- the `#[doctype]` proc-macro compiles a `struct` into a `DoctypeMeta` and
+  registers it;
+- the `ferris_schema` builders (`DoctypeMeta::new(..).field(..)`) build the same
+  thing in code;
+- the `doctypes/*.json` of a WASM plugin world: the host reads the bundle,
+  validates it and registers it when the app is loaded or migrated. `describe()`
+  is runtime only.
 
-Las personalizaciones en runtime (`Custom Field`, `Property Setter`,
-`Custom DocPerm`) no sustituyen esa metadata: se **aplican encima** para producir
-la metadata *efectiva* que usa cada petición.
+Runtime customizations (`Custom Field`, `Property Setter`, `Custom DocPerm`) do
+not replace that metadata: they are **applied on top** to produce the
+*effective* metadata each request uses.
 
-### El host compone; la feature declara
+### The host composes; the feature declares
 
-`ferris-api` define el contrato `Module` y la API genérica, pero no conoce
-`print`, `report` ni ninguna otra vertical. Cada feature implementa el trait en
-su crate y `ferris-server` la monta bajo `/api` con las mismas capas de auth y
-CSRF. La API no depende de la feature; la feature depende de la API. Ver
-[Módulos nativos](/arquitectura/modulos-nativos/).
+`ferris-api` defines the `Module` contract and the generic API, but it does not
+know `print`, `report` or any other vertical. Each feature implements the trait
+in its crate and `ferris-server` mounts it under `/api` with the same auth and
+CSRF layers. The API does not depend on the feature; the feature depends on the
+API. See [Native modules](/arquitectura/modulos-nativos/).
 
-### Un solo motor para lo tipado y lo dinámico
+### One engine for typed and dynamic
 
-`ferris_document::crud` (el camino de un `#[doctype]` tipado) y la ruta REST
-dinámica (`/api/resource/...`) no son dos implementaciones. Ambas serializan a
-`ferris_core::Value` y llaman al mismo `DocumentEngine`. Por eso comparten tabla,
-naming, validación, hooks y permisos: una regla añadida en un sitio aparece en el
-otro sin trabajo extra, y no existe la posibilidad de que una de las dos quede
-obsoleta.
+`ferris_document::crud` (the path of a typed `#[doctype]`) and the dynamic REST
+route (`/api/resource/...`) are not two implementations. Both serialize to
+`ferris_core::Value` and call the same `DocumentEngine`. That is why they share
+table, naming, validation, hooks and permissions: a rule added in one place
+appears in the other with no extra work, and there is no chance of either
+becoming stale.
 
-### Seams explícitos
+### Explicit seams
 
-El framework abstrae solo donde algo varía de verdad:
+The framework abstracts only where something really varies:
 
-- `ferris_schema::contract` — el contrato de cable entre servidor y navegador;
-- `DocStore` (`ferris-web/src/api/store.rs`) — acceso a datos para SSR y hydrate;
-- `Dialect` (`ferris-db/src/dialect.rs`) — PostgreSQL, MySQL o SQLite;
-- `VirtualDoctypeProvider` / `VirtualFieldProvider` — fuentes de datos y campos
-  calculados;
-- `ferris_core::hooks` — puntos de extensión del ciclo de vida.
+- `ferris_schema::contract` — the wire contract between server and browser;
+- `effects.ts` (`ferris-desk-web/src/lib/effects.ts`) — the only `fetch`
+  surface of the Solid Desk: a component dispatches a command and the effect
+  talks to `/api`;
+- `DocStore` (`ferris-api/src/store/`) — the server facade over
+  `effective_meta` and `DocumentEngine`, used by the REST API and the native
+  modules;
+- `Dialect` (`ferris-db/src/dialect.rs`) — PostgreSQL, MySQL or SQLite;
+- `VirtualDoctypeProvider` / `VirtualFieldProvider` — data sources and computed
+  fields;
+- `ferris_core::hooks` — lifecycle extension points.
 
-No hay traits "por si acaso" con una única implementación.
+There are no "just in case" traits with a single implementation.
 
 ### Fail-closed
 
-El motor deniega por defecto. Sin usuario en el `EngineContext`, una escritura
-falla con error de autorización salvo que el contexto active `allow_anonymous`
-explícitamente. Un `DocPerm` que no concede nada no concede nada. Un valor fuera
-de la lista canónica de fieldtypes se rechaza en las rutas estrictas en lugar de
-degradarse a texto. Un documento enviado solo admite cambios en campos
-`allow_on_submit`; uno cancelado está bloqueado por completo.
+The engine denies by default. With no user in the `EngineContext`, a write fails
+with an authorization error unless the context explicitly enables
+`allow_anonymous`. A `DocPerm` that grants nothing grants nothing. A value
+outside the canonical fieldtype list is rejected on strict routes instead of
+degrading to text. A submitted document only accepts changes to
+`allow_on_submit` fields; a cancelled one is blocked entirely.
 
-### `ferris-core` sin I/O (con una excepción documentada)
+### `ferris-core` without I/O (with one documented exception)
 
-`ferris-core` es la base del grafo y contiene tipos, errores, permisos, hooks,
-valores, temas y configuración. Todo es puro salvo dos lecturas de arranque que
-ninguna capa superior puede hacer por él: la carga de `ferris.toml`/`ferris.yaml`
-más variables `FERRIS_*`, y el registro de tenants (`<root>/<id>.json`). Ambas son
-`std::fs` síncrono, así que no deben ejecutarse desde una ruta de petición async.
+`ferris-core` is the base of the graph and contains types, errors, permissions,
+hooks, values, themes and configuration. Everything is pure except two startup
+reads that no higher layer can do for it: loading `ferris.toml`/`ferris.yaml`
+plus `FERRIS_*` variables, and the tenant registry (`<root>/<id>.json`). Both are
+synchronous `std::fs`, so they must not run from an async request path.
 
-## Mapa del sistema
+## System map
 
 ```text
+   ferris-desk-web (SPA Solid, CSR) ──/api──┐
+   ferris-website (CMS, HTML servido) ──────┤
+                                            ▼
                     ┌──────────────────────────────────────────┐
-   navegador ──────▶│  ferris-server  (axum, roles, features)   │
+                    │  ferris-server  (axum, roles, features)   │
                     └───────────────┬──────────────────────────┘
                                     │
               ┌─────────────────────┼─────────────────────┐
               ▼                     ▼                     ▼
-      ferris-web (Desk)      ferris-api (REST)     ferris-realtime
-      SSR / hydrate          authz, rutas          socket.io
-              │                     │
-              └──────────┬──────────┘
-                         ▼
-                   DocStore / DocumentEngine          ◀── ferris-document
-                         │
-          ┌──────────────┼───────────────┬─────────────────┐
-          ▼              ▼               ▼                 ▼
-   ferris-schema    ferris-core     ferris-db        ferris-wasm
-   registry,        errores,        pool, SQL,       host wasmtime,
-   contrato,        permisos,       migraciones      contrato WIT
-   migraciones      hooks, valores
-                         ▲
-                         │
-                   ferris-macro (#[doctype], #[workflow], #[permission], #[job])
+       ferris-api (REST)     ferris-realtime          ferris-wasm
+       authz, rutas          socket.io                host wasmtime
+              │
+              ▼
+        DocStore / DocumentEngine          ◀── ferris-document
+              │
+   ┌──────────┼───────────────┬─────────────────┐
+   ▼          ▼               ▼                 ▼
+ferris-schema ferris-core   ferris-db        ferris-script
+registry,     errores,      pool, SQL,       sandbox Rhai
+contrato,     permisos,     migraciones      (Server Script,
+migraciones   hooks, valores                  Script Report)
 ```
 
-Alrededor del núcleo viven las verticales: `ferris-auth`, `ferris-jobs`,
+The SPA is not server-rendered: `ferris-desk-web` imports the `pkg/*.wasm`
+artifacts from `ferris-desk-wasm` (pure core `ferris-desk-core`) and calls
+`/api` from the browser. The public CMS comes from `ferris-website` and is
+served as HTML; neither surface goes through Leptos or SSR.
+
+Around the core live the verticals: `ferris-auth`, `ferris-jobs`,
 `ferris-scheduler`, `ferris-files`, `ferris-email`, `ferris-print`,
-`ferris-report` y `ferris-integrations`. `ferris-cli` orquesta
-todo desde fuera del proceso servidor.
+`ferris-report`, `ferris-integrations` and `ferris-script`. `ferris-cli`
+orchestrates everything from outside the server process, and `ferris-macro`
+generates the metadata the registry publishes.
 
-## Por dónde empezar
+The decisions that underpin this map (columns, not blob; extracting the Desk;
+SolidJS 2; DocType-first; Rhai scripts; minimal surfaces) are summarized in
+[Architecture decisions](/arquitectura/decisiones/); the detail of each crate is
+in [the 25 crates](/arquitectura/crates/).
 
-**Si vas a modelar datos** — lee [DocTypes](/conceptos/doctypes/), luego
-[campos y fieldtypes](/conceptos/campos-y-fieldtypes/) y
-[naming](/conceptos/naming/). El [modelo de datos](/arquitectura/modelo-de-datos/)
-explica qué acaba en la base de datos.
+## Where to start
 
-**Si vas a escribir lógica de negocio** — empieza por
-[controladores y hooks](/conceptos/controladores/) y
-[DocStatus](/conceptos/docstatus/); después
-[workflows](/conceptos/workflows/) si el documento tiene estados.
+**If you are going to model data** — read [DocTypes](/conceptos/doctypes/), then
+[fields and fieldtypes](/conceptos/campos-y-fieldtypes/) and
+[naming](/conceptos/naming/). The [data model](/arquitectura/modelo-de-datos/)
+explains what ends up in the database.
 
-**Si vas a construir una pantalla** — el Desk se alimenta de
-`GET /api/doctype/meta/{doctype}`; revisa
-[Actions, Links y Customize](/conceptos/actions-links-customize/) para saber qué
-llega en ese payload.
+**If you are going to write business logic** — start with
+[controllers and hooks](/conceptos/controladores/) and
+[DocStatus](/conceptos/docstatus/); then [workflows](/conceptos/workflows/) if
+the document has states.
 
-**Si vas a contribuir al framework** — [las 21 crates](/arquitectura/crates/)
-primero, y después el [ciclo de vida](/arquitectura/ciclo-de-vida/) y
-[el viaje de una petición HTTP](/arquitectura/peticion-http/), que son los dos
-recorridos donde un cambio suele romper algo.
+**If you are going to build a screen** — the Desk is fed by
+`GET /api/doctype/meta/{doctype}`; check
+[Actions, Links and Customize](/conceptos/actions-links-customize/) to know what
+arrives in that payload.
 
-**Si vas a operar un despliegue** — importa la matriz de features de compilación:
-una feature decide si un subsistema existe en el binario, y la configuración
-`[features]` solo puede apagarlo, nunca añadirlo.
+**If you are going to contribute to the framework** — [the 25 crates](/arquitectura/crates/)
+first, then the [lifecycle](/arquitectura/ciclo-de-vida/) and
+[the journey of an HTTP request](/arquitectura/peticion-http/), which are the two
+paths where a change usually breaks something.
 
-:::caution[Estado pre-1.0]
-Hasta `1.0.0` una minor puede cambiar la API pública o el contrato WIT. Fija un
-commit o un tag para cualquier despliegue duradero; la regla exacta está en
-[Versionado](/referencia/versionado/).
+**If you are going to operate a deployment** — the compile-time feature matrix
+matters: a feature decides whether a subsystem exists in the binary, and
+`[features]` configuration can only turn it off, never add it.
+
+:::caution[Pre-1.0 status]
+Until `1.0.0` a minor release may change the public API or the WIT contract. Pin
+a commit or a tag for any lasting deployment; the exact rule is in
+[Versioning](/referencia/versionado/).
 :::

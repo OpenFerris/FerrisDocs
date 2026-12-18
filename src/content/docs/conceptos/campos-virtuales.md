@@ -1,14 +1,14 @@
 ---
-title: Campos virtuales
-description: Campos que no se persisten, se calculan al leer y son de solo lectura por construcción.
+title: Virtual fields
+description: Fields that are not persisted, are computed on read and are read-only by construction.
 ---
 
-Un **campo virtual** (Virtual DocField en Frappe) existe en la metadata pero no en
-el almacenamiento. Su valor se calcula cada vez que se lee el documento. Es la
-forma de exponer un dato derivado —un total, un estado calculado, una fila de otra
-fuente— sin duplicarlo en el blob ni mantenerlo sincronizado a mano.
+A **virtual field** (Virtual DocField in Frappe) exists in the metadata but not in
+storage. Its value is computed every time the document is read. It is the way to
+expose a derived piece of data —a total, a computed state, a row from another
+source— without duplicating it in a column or keeping it in sync by hand.
 
-## La declaración
+## The declaration
 
 ```rust
 FieldMeta::data("full_name")
@@ -16,42 +16,45 @@ FieldMeta::data("full_name")
     .virtual_field()
 ```
 
-El flag es `virtual` en la metadata y viaja al Desk como `DynField.r#virtual`
-(serializado como `"virtual"`, porque `virtual` es palabra reservada en Rust). El
-formulario lo pinta de solo lectura; no es una sugerencia de UI, el motor lo
-impone.
+The flag is `virtual` in the metadata and travels to the Desk as
+`DynField.r#virtual` (serialized as `"virtual"`, because `virtual` is a reserved
+word in Rust). The form paints it read-only; it is not a UI suggestion, the engine
+enforces it.
 
-## Qué hace el motor
+## What the engine does
 
-En cada lectura (`get`, `list`, `get_single`, y el final de un write) se llama a
-`virtual_read`:
+On every read (`get`, `list`, `get_single`, and the end of a write) it calls
+`virtual_read`/`virtual_read_many`:
 
 ```text
 1. redact_read(documento)          // quita Password/Secret y campos de permlevel alto
-2. para cada campo con virtual:
+2. selecciona los campos virtuales:
+     - en `list`, solo los que aparecen en `ListQuery::fields`
+     - en detalle, todos
+3. por cada campo (y por página, no por fila):
      - si el llamante no puede leer ese permlevel → se elimina
      - si falta el proveedor → VirtualFieldProviderMissing
-     - computed = provider(&documento_redactado)
+     - computed = provider.compute_many(&documentos_redactados)
      - documento[campo] = computed
-3. redact_read(documento) otra vez // un virtual Password o restringido no filtra
+4. redact_read(documento) otra vez // un virtual Password o restringido no filtra
 ```
 
-El proveedor recibe el documento **ya redactado**: nunca ve un hash de contraseña
-ni un campo que el llamante no pueda leer. Y la segunda redacción existe porque un
-proveedor podría devolver un valor sensible bajo un nombre que sí se lee.
+The provider receives the documents **already redacted**: it never sees a password
+hash or a field the caller cannot read. And the second redaction exists because a
+provider could return a sensitive value under a name that is readable.
 
-## El proveedor
+## The provider
 
 ```rust
 pub type VirtualFieldProvider = fn(&Value) -> Result<Value>;
 ```
 
-Es una función síncrona y pura a propósito. Una firma `async` necesitaría
-`async_trait` o `Pin<Box<dyn Future>>`, que hace cada implementación más ruidosa que
-el dato que calcula. Un proveedor que necesite I/O tiene su propio puente: bloquea
-en su runtime, o precalcula en memoria y devuelve eso.
+It is a synchronous, pure function on purpose. An `async` signature would need
+`async_trait` or `Pin<Box<dyn Future>>`, which makes every implementation noisier
+than the data it computes. A provider that needs I/O has its own bridge: block on
+its runtime, or precompute in memory and return that.
 
-Registro, idempotente (re-registrar el mismo par sustituye):
+Registration, idempotent (re-registering the same pair replaces it):
 
 ```rust
 use ferris_document::register_virtual_field;
@@ -66,34 +69,198 @@ fn full_name(doc: &Value) -> Result<Value> {
 register_virtual_field("Contact", "full_name", full_name);
 ```
 
-`register_virtual_field` y `register_virtual_doctype` se re-exportan desde la raíz
-de `ferris_document`.
+`register_virtual_field` and `register_virtual_doctype` are re-exported from the
+root of `ferris_document`.
 
-## Escritura: rechazada, no ignorada
+### Provider with context
 
-Un body que trae un campo virtual se rechaza con
-`DocumentError::VirtualFieldReadOnly`, nombrando el campo. Aceptarlo sería el
-"éxito silencioso" que el proyecto prohíbe: el valor se guardaría y la siguiente
-lectura lo sobrescribiría, dejando al llamante creyendo que persistió algo.
+The `fn(&Value)` signature does not know which `DocType` or which field it is
+dealing with. A host that needs to route each declaration to a different instance
+—the WASM host, for example— registers a provider with context:
 
-El rechazo ocurre antes de los hooks, tanto en insert como en update, así que
-ningún controlador puede observar ni transformar el valor enviado.
+```rust
+use std::sync::Arc;
+use ferris_document::{
+    EngineContext, VirtualFieldContextProvider, register_virtual_field_with_context,
+};
+use ferris_core::{Result, Value};
 
-## Errores tipados
+struct Upper;
 
-| Error | Cuándo |
+impl VirtualFieldContextProvider for Upper {
+    fn compute(&self, ctx: &EngineContext<'_>, field: &str, doc: &Value) -> Result<Value> {
+        // `ctx.doctype`, `field` and `ctx.user` are available; `doc` is already
+        // redacted by the engine.
+        Ok(Value::from(field.to_uppercase()))
+    }
+}
+
+register_virtual_field_with_context("ProbeField", "upper", Arc::new(Upper));
+```
+
+Both forms share the same registry and the same idempotency: re-registering the
+`(doctype, field)` pair replaces the previous one, which is what allows reloading
+an app without stacking providers. `register_virtual_field` remains valid and
+adapts internally to the context form.
+
+### Per-field batch
+
+The trait has a second method the engine calls **once per field and page**, not
+once per row:
+
+```rust
+fn compute_many(
+    &self,
+    ctx: &EngineContext<'_>,
+    field: &str,
+    documents: &[Value],
+) -> Result<Vec<Value>> {
+    documents.iter().map(|doc| self.compute(ctx, field, doc)).collect()
+}
+```
+
+The `default` keeps the historical behavior; a remote provider overrides it to
+make a single call. The vector is positional: entry *i* is the value of
+`documents[i]`, and its length must match the page's.
+
+### Per-DocType batch
+
+A runtime that owns **all** the virtual fields of a DocType —the WASM host, whose
+app declares them together— also registers a `VirtualFieldBatchProvider`. The
+engine hands it the fields it covers in a single call:
+
+```rust
+use std::sync::Arc;
+use ferris_document::{
+    EngineContext, VirtualFieldBatchProvider, register_virtual_field_batch,
+};
+use ferris_core::{Result, Value};
+
+struct Batch;
+
+impl VirtualFieldBatchProvider for Batch {
+    fn covers(&self, field: &str) -> bool {
+        matches!(field, "full_name" | "initials")
+    }
+
+    fn enrich(
+        &self,
+        _ctx: &EngineContext<'_>,
+        documents: &mut [Value],
+        fields: &[&str],
+    ) -> Result<()> {
+        // One remote call for the whole page; assign each field.
+        for document in documents {
+            for field in fields {
+                document.set((*field).to_string(), Value::from("…"));
+            }
+        }
+        Ok(())
+    }
+}
+
+register_virtual_field_batch("Contact", Arc::new(Batch));
+```
+
+The per-DocType registry **complements** the per-`(doctype, field)` registry:
+fields the batch does not cover still go through the per-field path. Re-registering
+the same DocType replaces the previous batch, like the rest of the registries.
+
+### Per-request memo
+
+`cacheable()` (by default `false`) declares that the value is a pure function of
+the redacted document. The engine memoizes those values during **one request**,
+with a key that includes DocType, field, user and a stable key of the document
+(`name` + `modified`, or a canonical hash when they do not exist). Thus the list
+fills the memo and the detail of the same row does not repeat the computation. A
+provider that reads a clock, a remote service or any state outside the document
+must leave it at `false`: the memo does not replace the batch, it only avoids
+repeating a pure answer.
+
+## From a WASM app
+
+An app declares the field with `"virtual": true` in its DocType inside
+`plugins/<app>/doctypes/*.json` and answers in `handle-request` on one of the two
+reserved routes: `virtual-field` (one document) or `virtual-fields` (one page and
+several fields). The host registers both providers when wiring the app; there is
+no Rust registry or new WIT export, just like `virtual-call` for virtual DocTypes.
+
+The detail request is `POST /virtual-field`:
+
+```json
+{"doctype": "ProbeField", "field": "upper", "doc": { "title": "ada" }}
+```
+
+| Part | Contract |
 |---|---|
-| `VirtualFieldProviderMissing { doctype, field }` | La metadata declara `virtual` pero nadie registró el proveedor. |
-| `VirtualFieldReadOnly { doctype, field }` | Un body intenta escribir el campo. |
+| `doc` | Document **already authorized and redacted**: `Password`/`Secret` masked, fields above the caller's `permlevel` absent. |
+| `2xx` response | The JSON value of the field, as is (an array if it is a virtual child table). |
+| `404` | The field is declared but the app does not serve a provider → `VirtualFieldProviderMissing`. |
+| `403`/`401` | `PermissionDenied` from the app's own rule. |
+| `400`/`422` | `ValidationFailed` with the body's message. |
+| Other status, trap or deadline | `VirtualFieldProviderFailed`, never a persisted value. |
 
-El primero es un error y no un `Null`: un campo declarado que no
-se puede calcular es una configuración incompleta, y devolver vacío la escondería.
+### Batch: `POST /virtual-fields`
 
-## Child tables virtuales
+A list resolves the whole page in **one** call to the reserved `virtual-fields`
+`route-id`:
 
-No hay un caso especial. Si el campo virtual declara `fieldtype = "Table"` y su
-`options` apunta a un DocType hijo, el proveedor devuelve un **array de objetos** y
-el motor lo inserta como cualquier otro valor calculado:
+```json
+{
+  "doctype": "ProbeField",
+  "fields": ["upper", "lower"],
+  "docs": [{ "title": "Ada" }, { "title": "Grace" }]
+}
+```
+
+`docs` are the already authorized and redacted documents, in page order. The `2xx`
+response is an array of the same length: entry *i* is an object with every
+requested field for `docs[i]`. Each field must be present.
+
+| Part | Contract |
+|---|---|
+| `fields` | The fields the host already authorized for this page. |
+| `docs` | Redacted documents, in order; the host validates the response length. |
+| `2xx` response | `[{"upper":"ADA","lower":"ada"}, …]`, one object per document. |
+| `404` | The app only implements `virtual-field`; the host falls back to one call per field (it keeps working, with more round trips). |
+| `403`, `400`/`422`, `5xx`, trap or deadline | Same as in `virtual-field`; no partial value is persisted. |
+
+A `route-id` declared equal to `virtual-field`, `virtual-fields` or `virtual-call`
+is rejected when the app loads: the host owns those identifiers. The call takes
+the instance lock; re-entering the same app from `handle-request` returns a typed
+error instead of blocking. On hot reload the host re-registers the providers with
+a weak reference to the new instance, so a replaced instance is not retained and
+does not keep computing fields.
+
+The full contract is documented in `handle-request` of
+`ferris-wasm/wit/ferris.wit`.
+
+## Writing: rejected, not ignored
+
+A body that carries a virtual field is rejected with
+`DocumentError::VirtualFieldReadOnly`, naming the field. Accepting it would be the
+"silent success" the project forbids: the value would be stored and the next read
+would overwrite it, leaving the caller believing it persisted something.
+
+The rejection happens before the hooks, both on insert and on update, so no
+controller can observe or transform the submitted value.
+
+## Typed errors
+
+| Error | When |
+|---|---|
+| `VirtualFieldProviderMissing { doctype, field }` | The metadata declares `virtual` but nobody registered the provider (or the WASM app does not serve `virtual-field` for that field). |
+| `VirtualFieldProviderFailed { doctype, field, message }` | The provider failed: rejection, trap, deadline or a response that is not valid JSON. |
+| `VirtualFieldReadOnly { doctype, field }` | A body tries to write the field. |
+
+The first is an error and not a `Null`: a declared field that cannot be computed is
+an incomplete configuration, and returning empty would hide it.
+
+## Virtual child tables
+
+There is no special case. If the virtual field declares `fieldtype = "Table"` and
+its `options` points to a child DocType, the provider returns an **array of
+objects** and the engine inserts it like any other computed value:
 
 ```rust
 fn open_lines(doc: &Value) -> Result<Value> {
@@ -104,32 +271,77 @@ fn open_lines(doc: &Value) -> Result<Value> {
 register_virtual_field("Invoice", "pending_lines", open_lines);
 ```
 
-El DocType hijo sigue declarándose con `is_child_table`; lo único distinto es que
-nadie lo escribe en el blob del padre.
+The child DocType is still declared with `is_child_table`; the only difference is
+that nobody persists it in the parent.
 
-## Coste: se ejecuta por fila
+## Cost: projection, batch and memo
 
-`virtual_read` corre **una vez por fila** en `list`. Un proveedor que hace una
-llamada remota por documento convierte una página en un N+1. El motor no lo oculta:
-un campo virtual se espera barato y puro. Si necesitas agregación, calcula por lote
-en tu lado y cachea; no pidas al motor que lo haga por ti.
+### Only what the list asks for
 
-:::caution[No sustituye a un campo persistido]
-Un virtual no se puede filtrar en SQL, no se puede indexar y no se puede ordenar en
-la base de datos. Si la lista tiene que ordenar o filtrar por ese valor, guárdalo
-en un campo real (y mantenlo con un hook `Validate` o `BeforeSave`).
+`ListQuery::fields` decides which virtuals are computed. A list that does not ask
+for the field pays nothing for it; the detail (`get`) still computes all of them.
+If the client omits `fields`, the engine keeps the historical contract and
+computes them all: to take advantage of the saving, ask for a projection.
+
+### One call per field and page
+
+The engine groups the page by field and calls `compute_many` once per group. A
+runtime that owns all the DocType fields (the WASM host) registers a
+`VirtualFieldBatchProvider` and resolves the page with a single
+`POST /virtual-fields` RPC. The cost stops being `rows × fields`.
+
+### Per-request memo
+
+A `cacheable()` provider is memoized during the request; two reads of the same row
+(list and detail, for example) do not repeat the computation. It is not a
+persistent cache and does not cross requests, and an impure provider must leave it
+at `false`.
+
+### SQL derives: `register_virtual_field_sql`
+
+If the value derives **only from stored columns**, no provider is needed: register
+it with an SQL expression and the engine projects it in the same `SELECT`.
+
+```rust
+use ferris_document::register_virtual_field_sql;
+
+register_virtual_field_sql("Contact", "full_name", "first_name || ' ' || last_name");
+```
+
+- The field must be declared `virtual` in the metadata; the declared `fieldtype`
+  decodes the result.
+- The expression is **trusted Rust code**, never input from a guest or a client:
+  it is inserted as is as `(expression) AS field`.
+- It is only projected if the list asks for it or a filter/order needs it. A filter
+  on a SQL virtual stays in Rust (the planner marks it `NotAColumn`), so the
+  expression travels with the row and the filter is evaluated on the value.
+- Write paths read the stored form, not the projection: a SQL virtual never enters
+  `tab_version`, `Deleted Document` or a restore.
+- The expression must be portable to the configured dialect. SQLite/PostgreSQL use
+  `||` for concatenation; MySQL uses `CONCAT(...)`. If the site may use more than
+  one backend, also register a Rust provider as a fallback.
+
+:::caution[It does not replace an indexed column]
+A SQL virtual is computed in the query, but it has no index of its own and cannot
+be sorted in SQL. If the list filters or sorts by it often, store it in a real
+column. A provider virtual cannot be filtered in SQL either: the filter stays in
+Rust and the query must bring the page within the scan cap.
 :::
 
-## Cuándo usarlo
+## When to use it
 
-- Un valor derivado de otros campos del mismo documento (`full_name`, `total`).
-- Un dato de otra tabla que se quiere mostrar sin duplicarlo (estado de una
-  integración).
-- Una child table de solo lectura calculada a partir de datos existentes.
+- A value derived from other fields of the same document (`full_name`, `total`).
+- A derive **from columns only** that you want to resolve in the same query
+  (`register_virtual_field_sql`).
+- A piece of data from another table that you want to show without duplicating it
+  (the state of an integration).
+- A read-only child table computed from existing data.
 
-## Cuándo no
+## When not to
 
-- Si necesitas filtrar u ordenar por él en la lista.
-- Si el cálculo es caro y la lista tiene muchas filas.
-- Si el valor debe quedar registrado en `tab_version`: un virtual no aparece
-  como campo almacenado, porque nunca se almacenó.
+- If you need to filter or sort by it **in the database** (without bringing the
+  page to Rust) or index it.
+- If the computation is expensive and the list has many rows: use
+  `register_virtual_field_sql` if it derives from columns, or store the value.
+- If the value must be recorded in `tab_version`: a virtual does not appear as a
+  stored field, because it was never stored.

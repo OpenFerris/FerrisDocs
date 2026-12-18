@@ -1,13 +1,14 @@
 ---
 title: Realtime
-description: WebSocket con socket.io, eventos de documento, salas, pubsub desde una app y reconexión.
+description: WebSocket with socket.io, document events, rooms, pubsub from an app and reconnection.
 ---
 
-El Desk usa **socket.io** para empujar cambios sin recargar. El rol `realtime`
-arranca ese servidor; sin él, el Desk sigue funcionando pero pierde la
-actualización en vivo.
+The `realtime` role mounts **socket.io** on the main listener, under `/socket.io`.
+The Desk does **not** ship a socket.io client yet: its notifications go over SSE
+and lists/forms are not refreshed by events. This engine currently serves external
+clients and is the basis for the Desk's future live updating.
 
-## Configuración
+## Configuration
 
 ```toml
 [server]
@@ -15,37 +16,36 @@ roles = ["api", "web", "realtime"]
 cors_origins = ["https://desk.example.com"]
 
 [realtime]
-host = "0.0.0.0"
-port = 8001
 ping_interval_secs = 25
 ping_timeout_secs = 60
 ```
 
-| Clave | Efecto |
+| Key | Effect |
 |---|---|
-| `host` / `port` | listener del gateway (por defecto `0.0.0.0:8001`) |
-| `ping_interval_secs` | cada cuánto late el servidor |
-| `ping_timeout_secs` | cuánto espera antes de dar la conexión por muerta |
-| `[server] cors_origins` | orígenes permitidos en el handshake |
+| `host` / `port` | reserved: today they do not open a listener of their own; `/socket.io` lives on the main listener |
+| `ping_interval_secs` | how often the server sends a heartbeat |
+| `ping_timeout_secs` | how long it waits before declaring the connection dead |
+| `[server] cors_origins` | origins allowed in the handshake |
 
-El tamaño máximo de mensaje está fijado en **1 MiB** y no se configura por TOML.
-`[realtime] enabled` lo reporta `ferris doctor`, pero quien decide si el rol
-arranca es `[server] roles` junto con el feature compilado.
+The maximum message size is fixed at **1 MiB** and is not configurable through
+TOML. `[realtime] enabled` is reported by `ferris doctor`, but what decides whether
+the role starts is `[server] roles` together with the compiled feature.
 
-`realtime` es un **vertical de compilación**: un binario sin el feature no tiene
-socket.io. Si `[features] realtime = true` pero el binario no lo compiló, el
-arranque falla diciendo qué recompilar; no se ignora.
+`realtime` is a **compile-time vertical**: a binary without the feature has no
+socket.io. If `[features] realtime = true` but the binary did not compile it, boot
+fails saying what to rebuild; it is not ignored.
 
-## Conectar desde el navegador
+## Connecting from the browser
 
 ```js
 import { io } from "socket.io-client";
 
-// La sesión viaja en la cookie: el gateway la resuelve y autoriza la sala.
-const socket = io("http://localhost:8001", { withCredentials: true });
+// The session travels in the cookie: the gateway resolves it and authorizes the room.
+// Same origin as the site: there is no separate port 8001.
+const socket = io({ withCredentials: true });
 
 socket.on("connect", () => {
-  // Sala de DocType: requiere permiso de lectura; si no, llega `subscribe-error`.
+  // DocType room: requires read permission; otherwise `subscribe-error` arrives.
   socket.emit("subscribe-doc", { doctype: "Nota" });
 });
 
@@ -54,31 +54,31 @@ socket.on("subscribe-error", (err) => console.warn(err.error, err.room));
 socket.on("realtime", (event) => console.log("evento", event));
 ```
 
-Los eventos de cliente que el gateway entiende son `subscribe-doc`,
-`subscribe-list`, `subscribe-comments` (y sus `unsubscribe-*`), `typing`,
-`stop-typing`, `ping`, `activity`, `set-status` y `set-status-message`. Todo lo
-que el servidor empuja llega por el evento `realtime`.
+The client events the gateway understands are `subscribe-doc`, `subscribe-list`,
+`subscribe-comments` (and their `unsubscribe-*`), `typing`, `stop-typing`, `ping`,
+`activity`, `set-status` and `set-status-message`. Everything the server pushes
+arrives through the `realtime` event.
 
-El gateway usa `socketioxide`; el cliente es el de socket.io. La ruta del bundle
-del cliente depende de cómo lo sirvas (npm, CDN o tu propio build), no del
+The gateway uses `socketioxide`; the client is socket.io's. The client bundle's
+route depends on how you serve it (npm, CDN or your own build), not on the
 framework.
 
-## Salas
+## Rooms
 
-| Tipo | Nombre | Para qué |
+| Type | Name | What for |
 |---|---|---|
-| `User` | `user:<id>` | notificaciones personales |
-| `Doctype` | `doctype:<name>` | cambios de un tipo de documento |
-| `List` | `list:<doctype>:<view>` | refresco de una lista |
-| `Custom` | libre | lo que declare la app |
+| `User` | `user:<id>` | personal notifications |
+| `Doctype` | `doctype:<name>` | changes to a document type |
+| `List` | `list:<doctype>:<view>` | refreshing a list |
+| `Custom` | free | whatever the app declares |
 
-El host crea y destruye las salas de documento; las `Custom` las gestiona quien
-las usa.
+The host creates and destroys the document rooms; `Custom` ones are managed by
+whoever uses them.
 
-## Eventos
+## Events
 
-`ferris_realtime::EventType` cubre documento, lista, progreso, notificación y
-discusión:
+`ferris_realtime::EventType` covers document, list, progress, notification and
+discussion:
 
 ```text
 DocInsert, DocUpdate, DocDelete, DocSubmit, DocCancel, DocAmend, DocRename
@@ -88,72 +88,72 @@ Notification, Alert, Message
 Comment, CommentDelete
 ```
 
-El motor emite los de documento a través de `notify_doc_insert`,
+The engine emits the document ones through `notify_doc_insert`,
 `notify_doc_update`, `notify_doc_submit`, `notify_doc_cancel`,
-`notify_doc_delete` cuando el rol está activo.
+`notify_doc_delete` when the role is active.
 
-:::note[Evento no es garantía de entrega]
-Realtime es *best effort*: si el socket está caído, el evento se pierde. Para
-efectos que deben ocurrir, usa un job; para «refresca lo que el usuario está
-mirando», usa realtime.
+:::note[An event is not a delivery guarantee]
+Realtime is *best effort*: if the socket is down, the event is lost. For effects
+that must happen, use a job; for "refresh what the user is looking at", use
+realtime.
 :::
 
-## Publicar desde una app
+## Publishing from an app
 
-`io::publish` entrega al bus SSE y a la sala socket.io `channel:<channel>`:
-
-```rust
-use ferris::framework::io;
-
-io::publish("user:42:app:notas", "message", r#"{"texto":"listo"}"#)?;
-```
-
-Reglas:
-
-- el canal debe estar **declarado** en `describe().subscriptions`; el host rechaza
-  uno no declarado. La declaración es la aplicación de la política, no
-  documentación;
-- `event-type` es una cadena que el consumidor interpreta;
-- `payload` es un JSON;
-- si no hay un broadcaster de realtime registrado, la llamada **falla**. Un
-  `Ok(())` con un warning dejaría a la app creyendo que entregó algo que nadie
-  recibió.
+`events::publish` delivers to the SSE bus and to the socket.io room
+`channel:<channel>`:
 
 ```rust
-subscriptions: Some(vec![descriptor::Subscription {
-    channel: "user:42:app:notas".to_string(),
-}]),
+use ferris::framework::events;
+
+events::publish("user:42:app:notas", "message", r#"{"texto":"listo"}"#)?;
 ```
 
-### Cómo llega al navegador
+Rules:
 
-`io::publish` hace fan-out por dos vías:
+- the channel must be **declared** with `subscription` in `describe()`; the host
+  rejects one that is not declared. The declaration is how the policy is applied,
+  not documentation;
+- `event-type` is a string the consumer interprets;
+- `payload` is JSON;
+- if there is no realtime broadcaster registered, the call **fails**. An
+  `Ok(())` with a warning would leave the app believing it delivered something
+  nobody received.
 
-- **SSE**: `GET /events?channel=<canal>` con `EventSource`. Requiere sesión y el
-  canal debe estar en el namespace del llamante: `user:42` o `user:42:…`.
-  Publicar en `app:test` **no** llega a un navegador; hay que publicar en
-  `user:42:app:test`;
-- **socket.io**: se emite el evento `realtime` a la sala `channel:<canal>`, con
-  el mismo sobre que los eventos de documento.
+```wit
+// inside descriptor.declarations
+subscription("user:42:app:notas"),
+```
+
+### How it reaches the browser
+
+`events::publish` fans out over two paths:
+
+- **SSE**: `GET /events?channel=<channel>` with `EventSource`. It requires a
+  session and the channel must be in the caller's namespace: `user:42` or
+  `user:42:…`. Publishing to `app:test` does **not** reach a browser; you have to
+  publish to `user:42:app:test`;
+- **socket.io**: the `realtime` event is emitted to the `channel:<channel>` room,
+  with the same envelope as the document events.
 
 ```js
 const events = new EventSource("/events?channel=user:42:app:notas");
 events.addEventListener("message", (e) => console.log(e.data));
 ```
 
-:::caution[El nombre del canal no es una capacidad]
-El feed SSE filtra por el namespace `user:{id}` precisamente porque el payload es
-JSON crudo de la app: si el nombre del canal bastara, cualquiera podría escuchar
-`app:produccion`. Publica dentro del namespace del destinatario.
+:::caution[The channel name is not a capability]
+The SSE feed filters by the `user:{id}` namespace precisely because the payload is
+the app's raw JSON: if the channel name were enough, anyone could listen to
+`app:produccion`. Publish inside the recipient's namespace.
 :::
 
-## Notificaciones
+## Notifications
 
-`io::notify` es distinto de pubsub: no va a una sala, va a un destinatario por un
-canal de entrega del host.
+`events::notify` is different from pubsub: it does not go to a room, it goes to a
+recipient through a host delivery channel.
 
 ```rust
-io::notify(
+events::notify(
     &user.id,
     "in-app",
     "Reindexado",
@@ -161,43 +161,68 @@ io::notify(
 )?;
 ```
 
-Canales: `email`, `push`, `in-app`, `webhook`, `all`. La infraestructura de
-entrega es del host; la app nunca gestiona un servidor. `in-app` y `push`
-terminan en el mismo feed del Desk: se escribe un `Notification` para el
-destinatario y el servidor lo publica por SSE/socket.io. **No hay APNs ni FCM**;
-un `push` no despierta un móvil, solo una sesión abierta (y queda en el feed para
-la siguiente).
+Channels: `email`, `push`, `in-app`, `webhook`, `sms`, `all`. The delivery
+infrastructure belongs to the host; the app never manages a server. `in-app` and
+`push` end up in the same Desk feed: a `Notification` is written for the recipient
+and the server publishes it over SSE/socket.io. **There is no APNs or FCM**; a
+`push` does not wake a phone, only an open session (and it stays in the feed for
+the next one).
 
-## Reconexión
+### SMS
 
-socket.io reintenta con backoff y vuelve a emitir `connect`; el cliente debe
-**re-unirse a sus salas** en ese handler, porque una reconexión es una sesión
-nueva del servidor:
+`sms` sends `message` to the recipient through the configured provider. The host
+includes an HTTP webhook; there is no Twilio SDK:
+
+```rust
+events::notify("+34600000000", "sms", "Alerta", "Tu pedido está listo")?;
+```
+
+Configuration through the environment (no secrets in `ferris.toml`):
+
+| Variable | Use |
+|---|---|
+| `FERRIS_SMS_WEBHOOK_URL` | Mandatory. `POST` with `{"to","message","from"?}`; 2xx = delivered. |
+| `FERRIS_SMS_WEBHOOK_TOKEN` | Optional; sent as `Authorization: Bearer …`. |
+| `FERRIS_SMS_FROM` | Optional; sender the provider expects. |
+| `FERRIS_SMS_TIMEOUT_SECS` | Optional; default 10. |
+
+The response body may carry `id` or `message_id`; it is stored as `provider_id`.
+**Without a URL the channel fails closed**: `events::notify(..., "sms", ...)`
+returns an error and does not simulate a delivery. Each attempt (success or
+failure) is logged in the `SMS Log` DocType (`sms_to`, `title`, `message`,
+`status`, `provider`, `provider_id`, `error`), readable by `System Manager`.
+
+An installation with another provider registers its own `SmsPort`
+(`ferris_wasm::set_sms_port`) and the host uses it without changing the app.
+
+## Reconnection
+
+socket.io retries with backoff and emits `connect` again; the client must **rejoin
+its rooms** in that handler, because a reconnection is a new server session:
 
 ```js
 socket.on("connect", () => {
   socket.emit("subscribe-doc", { doctype: "Nota" });
-  refetch(); // lo que cambió mientras estabas fuera no llega por el socket
+  refetch(); // what changed while you were away does not arrive over the socket
 });
 ```
 
-`ping_interval_secs`/`ping_timeout_secs` deciden cuánto tarda el servidor en dar
-por muerta una conexión. Un valor de ping mayor que el timeout de un proxy
-intermedio produce desconexiones fantasma.
+`ping_interval_secs`/`ping_timeout_secs` decide how long the server takes to
+declare a connection dead. A ping value greater than an intermediate proxy's
+timeout produces ghost disconnections.
 
-## Cierre ordenado
+## Orderly shutdown
 
-Al drenar el proceso, las conexiones upgrade se cierran con el handshake de
-socket.io (`SocketIo::close()`), no esperando a que el navegador cierre la
-pestaña. Es lo que permite que un despliegue no se quede colgado en el
-`shutdown`.
+When draining the process, upgrade connections are closed with the socket.io
+handshake (`SocketIo::close()`), not by waiting for the browser to close the tab.
+That is what lets a deployment avoid getting stuck in `shutdown`.
 
 ## Checklist
 
-- [ ] El binario compiló `realtime` (`ferris info`).
-- [ ] El rol `realtime` está en `[server] roles`.
-- [ ] El proxy permite *upgrade* de WebSocket en `/socket.io/`.
-- [ ] Un canal publicado está en `subscriptions`.
-- [ ] El cliente se re-suscribe (`subscribe-doc`) tras reconectar.
-- [ ] Los canales pubsub están en `subscriptions` y dentro de `user:<id>` para
-      llegar al navegador.
+- [ ] The binary compiled `realtime` (`ferris info`).
+- [ ] The `realtime` role is in `[server] roles`.
+- [ ] The proxy allows WebSocket *upgrade* on `/socket.io/`.
+- [ ] A published channel is declared with `subscription`.
+- [ ] The client re-subscribes (`subscribe-doc`) after reconnecting.
+- [ ] The pubsub channels are declared with `subscription` and inside
+      `user:<id>` to reach the browser.

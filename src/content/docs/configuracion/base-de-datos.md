@@ -1,74 +1,107 @@
 ---
-title: Base de datos
-description: Motores SQLite, PostgreSQL y MySQL, cadena de conexión, pool, SSL y migraciones en Ferris.
+title: Database
+description: SQLite, PostgreSQL and MySQL engines, connection string, pool, SSL and migrations in Ferris.
 ---
 
-Ferris habla con SQLite, PostgreSQL y MySQL a través de un único punto de
-entrada, `ferris_db::create_pool`. Esa función aplica el modo SSL, crea el
-fichero SQLite si falta e instala la tabla de control de migraciones; ninguna
-otra ruta del framework abre un pool por su cuenta.
+Ferris talks to SQLite, PostgreSQL and MySQL through a single entry point,
+`ferris_db::create_pool`. That function applies the SSL mode, creates the SQLite
+file if it is missing and installs the migration ledger table; no other path in
+the framework opens a pool on its own.
 
-```toml
-[database]
-type = "postgres"
-host = "localhost"
-port = 5432
-name = "ferris_dev"
-user = "ferris"
-password = "ferris"
-max_connections = 20
-ssl_mode = "prefer"
-```
+:::note[Current state, not the vision]
+**One pool per backend, no `sqlx::Any`**: `Db` holds a `DbPool` (`SqlitePool`,
+`PgPool` or `MySqlPool`), rows and transactions are concrete and the public API
+does not change. **PostgreSQL** and **MySQL/MariaDB** have a live test in CI
+(`ferris-db/tests/{postgres,mysql}_live.rs`), in addition to the typed test with
+columns and child tables (`ferris-document/tests/typed_live.rs`).
 
-## Campos
-
-| Clave | Tipo | Por defecto | Notas |
-|---|---|---|---|
-| `type` | string | `"postgres"` | `postgres`, `postgresql`, `pg`, `mysql`, `mariadb`, `sqlite`, `sqlite3`. |
-| `host` | string | `"localhost"` | Ignorado por SQLite. |
-| `port` | u16 | `5432` | Ignorado por SQLite. |
-| `name` | string | `"ferris_dev"` | Base de datos; en SQLite, ruta del fichero o `:memory:`. |
-| `user` | string | `"ferris"` | Usuario del motor. |
-| `password` | string | `"ferris"` | Contraseña; se redacta en logs y en `config show`. |
-| `max_connections` | u32 | `20` | Techo del pool. Debe ser mayor que 0. |
-| `ssl_mode` | string | `"prefer"` | `disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full`. |
-
-El tipo se compara sin separadores y sin distinguir mayúsculas: `verify_full`,
-`verify-full` y `verifyfull` son el mismo modo. Un tipo o un `ssl_mode`
-desconocido es un **error**, no un fallback silencioso a PostgreSQL o
-`prefer`.
-
-:::caution
-Un `type` mal escrito es un **error**, no un fallback silencioso a PostgreSQL:
-`type = "postgress"` detiene el comando con la lista de valores aceptados.
-Conectar al motor equivocado es peor que no arrancar.
+**Columns and child tables**: the declared fields of a `DocType` have a real
+column and child tables (`Table`) are real tables; they are the **only** source of
+truth and the document is reconstructed from them (system columns, declared
+columns and child rows). There is no JSON blob per document. The only JSON that is
+stored is data in itself: fields declared `JSON` and the historical snapshots of
+`tab_version` and of the deletion tombstones (`Deleted Document`). The types are
+native: `Date` is `DATE` (`TEXT` in SQLite), `Datetime` is `TIMESTAMP`/`DATETIME`
+(`TEXT` in SQLite), `Currency`/`Percent` are `NUMERIC(21,9)`/`DECIMAL(21,9)`
+(`NUMERIC` in SQLite), `Check` is `BOOLEAN` and `Float` is
+`DOUBLE PRECISION`/`DOUBLE`/`REAL`. The list pushes filters and ordering down to
+the columns; only what is not a column stays in Rust.
 :::
 
-## Cadenas de conexión
+## Performance
 
-Ferris construye la URL a partir de los campos, con usuario, contraseña y
-nombre **percent-encoded** para que un `@`, `:` o `/` en la credencial no
-rompa la URL ni inyecte parámetros.
+- **SQLite**: WAL, `synchronous=NORMAL`, `busy_timeout=30s`, `wal_autocheckpoint`
+  every 1000 pages, a 4 MiB cache per connection and `mmap_size=0` (reads go
+  through the system page cache, without mapping a large DB inside the process's
+  RSS). The pool is limited to **one connection**: SQLite serialises writers and a
+  second connection only causes `database is locked` waits. The limit applies even
+  if `max_connections` says otherwise (`effective_max_connections`); a file, not
+  `:memory:`, uses WAL.
+- **PostgreSQL/MySQL**: pool with the `[database]` timings, per-connection prepared
+  statements and native types (no conversion to text).
+- **DDL**: the list of ensured tables is shared by `Db` identity, not by
+  `DocumentEngine`. Creating an engine per request (the logger does) no longer
+  repeats `CREATE TABLE`/`CREATE INDEX`.
+- **Queries**: the list pushes filters and ordering down to native columns;
+  declare `search_index` or `meta.indexes` for the fields you filter on.
+- **Search**: full-text index per engine (`FTS5`, `GIN`/`tsvector`, `FULLTEXT`),
+  created lazily and maintained on every write. The search is by **tokens/phrases**,
+  not substring; if the index is not available, the list falls back to the previous
+  scan. The `Password` and `Secret` columns are not indexed: a hash or a ciphertext
+  is not document text.
+- **Writes**: the document's columns and its child tables go in the same
+  transaction; the audit version is the expected second row, not an N+1.
+- **Logs**: bounded queue of 4096, batches of 64/50 ms outside the request path and
+  daily retention of `Path Log`/`API Request Log` (`FERRIS_LOG_RETENTION_DAYS`).
 
-| Motor | Forma |
+## Fields
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `type` | string | `"postgres"` | `postgres`, `postgresql`, `pg`, `mysql`, `mariadb`, `sqlite`, `sqlite3`. |
+| `host` | string | `"localhost"` | Ignored by SQLite. |
+| `port` | u16 | `5432` | Ignored by SQLite. |
+| `name` | string | `"ferris_dev"` | Database; in SQLite, file path or `:memory:`. |
+| `user` | string | `"ferris"` | Engine user. |
+| `password` | string | `"ferris"` | Password; redacted in logs and in `config show`. |
+| `max_connections` | u32 | `20` | Pool ceiling. Must be greater than 0. |
+| `ssl_mode` | string | `"prefer"` | `disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full`. |
+
+The type is compared without separators and case-insensitively: `verify_full`,
+`verify-full` and `verifyfull` are the same mode. An unknown type or `ssl_mode`
+is an **error**, not a silent fallback to PostgreSQL or `prefer`.
+
+:::caution
+A misspelt `type` is an **error**, not a silent fallback to PostgreSQL:
+`type = "postgress"` stops the command with the list of accepted values.
+Connecting to the wrong engine is worse than not booting.
+:::
+
+## Connection strings
+
+Ferris builds the URL from the fields, with user, password and name
+**percent-encoded** so that an `@`, `:` or `/` in the credential does not break the
+URL or inject parameters.
+
+| Engine | Form |
 |---|---|
-| PostgreSQL | `postgres://user:pass@host:port/db?sslmode=<modo>` |
-| MySQL | `mysql://user:pass@host:port/db?ssl-mode=<MODO>` |
-| SQLite (fichero) | `sqlite://<name>?mode=rwc` |
-| SQLite (memoria) | `sqlite::memory:` |
+| PostgreSQL | `postgres://user:pass@host:port/db?sslmode=<mode>` |
+| MySQL | `mysql://user:pass@host:port/db?ssl-mode=<MODE>` |
+| SQLite (file) | `sqlite://<name>?mode=rwc` |
+| SQLite (memory) | `sqlite::memory:` |
 
-`DATABASE_URL` se acepta como atajo, pero solo para PostgreSQL: se parsea a los
-campos estructurados y el valor original queda en `custom.database_url`. Un
-`sqlite://` o `mysql://` en esa variable no se aplica; se registra un aviso.
+`DATABASE_URL` is accepted as a shortcut, but only for PostgreSQL: it is parsed
+into the structured fields and the original value stays in `custom.database_url`.
+A `sqlite://` or `mysql://` in that variable is not applied; a warning is logged.
 
 ```bash
-DATABASE_URL='postgres://ferris:secreto@db.internal:5432/erp?sslmode=require' \
+DATABASE_URL='postgres://ferris:secret@db.internal:5432/erp?sslmode=require' \
   ferris migrate
 ```
 
-## SQLite local
+## Local SQLite
 
-SQLite es el camino sin servicios externos y el que genera `ferris new`.
+SQLite is the path without external services and the one `ferris new` generates.
 
 ```toml
 [database]
@@ -78,17 +111,36 @@ host = ""
 port = 0
 user = ""
 password = ""
-max_connections = 5
+max_connections = 1
 ssl_mode = "disable"
 ```
 
-- `name` relativo se resuelve contra el directorio del proyecto, porque el CLI
-  hace `cd` a `--dir` antes de ejecutar el comando.
-- `name = ":memory:"` o vacío usa `sqlite::memory:`. Un pool en memoria debe
-  quedarse en **una** conexión: una segunda vería otra base vacía.
-- `mode=rwc` crea el fichero si no existe.
-- `ssl_mode` no tiene efecto; se acepta para que el mismo esquema de
-  configuración sirva en los tres motores.
+- A relative `name` is resolved against the project directory, because the CLI
+  `cd`s to `--dir` before running the command.
+- `name = ":memory:"` or empty uses `sqlite::memory:`. An in-memory pool must stay
+  on **one** connection: a second one would see another, empty database.
+- `mode=rwc` creates the file if it does not exist.
+- `ssl_mode` has no effect; it is accepted so that the same configuration schema
+  works on all three engines.
+- `max_connections = 1` is the honest value: the driver caps it at one on SQLite.
+  The `site_config.json` that `ferris site new` generates already writes it that
+  way.
+
+### One writer, one process {#un-solo-escritor-un-solo-proceso}
+
+The API, the worker and the scheduler of the same process share the pool, so their
+writes are **queued** in the same session instead of competing for the file lock.
+What SQLite does not support is a second `ferris` process writing the same file:
+the 30 s `busy_timeout` absorbs a normal batch, but two independent processes will
+still take turns and can exhaust the wait.
+
+- Keep `worker` and `scheduler` in the same `ferris serve` as the API.
+- Do not start two processes against the same SQLite file.
+- `ferris doctor` warns (without being critical) if worker and scheduler share
+  SQLite with a `max_connections` greater than the cap; the value is ignored at
+  runtime.
+- To separate worker and scheduler into different processes, use PostgreSQL or
+  MySQL.
 
 ## PostgreSQL
 
@@ -99,13 +151,13 @@ host = "db.internal"
 port = 5432
 name = "erp"
 user = "ferris"
-password = "una-clave-larga"
+password = "a-long-key"
 max_connections = 40
 ssl_mode = "verify-full"
 ```
 
-En producción, `verify-full` es la única variante que verifica certificado y
-nombre de host. `require` cifra pero no autentica el servidor.
+In production, `verify-full` is the only variant that verifies both certificate
+and host name. `require` encrypts but does not authenticate the server.
 
 ```bash
 psql "postgres://ferris@db.internal:5432/erp" -c 'select 1'
@@ -120,81 +172,83 @@ host = "db.internal"
 port = 3306
 name = "erp"
 user = "ferris"
-password = "una-clave-larga"
+password = "a-long-key"
 max_connections = 40
 ssl_mode = "verify-full"
 ```
 
-MySQL usa la clave `ssl-mode` y sus propios nombres de modo; Ferris los traduce
-en el dialecto para no enviar `sslmode`, que MySQL ignora.
+MySQL uses the `ssl-mode` key and its own mode names; Ferris translates them in
+the dialect so as not to send `sslmode`, which MySQL ignores.
 
 ## Pool
 
-`create_pool` valida antes de abrir un socket:
+`create_pool` validates before opening a socket:
 
-- `create_pool` rechaza `max_connections = 0`; el CLI lo eleva a 1 antes de
-  construir la configuración;
-- un `min_connections` mayor que el máximo también es un error (sqlx lo
-  recortaría en silencio).
+- `create_pool` rejects `max_connections = 0`; the CLI raises it to 1 before
+  building the configuration;
+- a `min_connections` greater than the maximum is also an error (sqlx would
+  silently clamp it).
 
-El CLI fija `min_connections = 0` y deja los tiempos del pool en los valores
-del núcleo: `connect_timeout_secs = 10`, `idle_timeout_secs = 600`,
-`max_lifetime_secs = 1800`. Esos tres campos **no** se exponen en
-`config/ferris.toml`; el máximo de conexiones sí.
+The CLI sets `min_connections = 5` in the server (`SERVER_MIN_CONNECTIONS`) and
+leaves the pool timings at the core's values: `connect_timeout_secs = 10`,
+`idle_timeout_secs = 600`, `max_lifetime_secs = 1800`. Those three fields are
+**not** exposed in `config/ferris.toml`; the connection maximum is.
+
+On SQLite, `min_connections` is clamped to the effective maximum (1), just like the
+maximum: the configured value cannot open a second connection.
 
 :::tip
-Un `max_connections` alto no acelera nada si el servidor tiene menos CPU o el
-plan de conexiones del motor es pequeño. Ajusta el pool al límite de la base,
-no al número de peticiones concurrentes que te gustaría atender.
+A high `max_connections` speeds nothing up if the server has fewer CPUs or the
+engine's connection plan is small. Size the pool to the database's limit, not to
+the number of concurrent requests you would like to serve.
 :::
 
-## Migraciones
+## Migrations
 
 ```bash
-ferris migrate --dry-run    # lista las pendientes sin aplicar
-ferris migrate              # aplica hasta la última
-ferris migrate --target 12  # se detiene en una versión
-ferris migrate --force      # checksum distinto pasa a aviso
+ferris migrate --dry-run    # list the pending ones without applying
+ferris migrate              # apply up to the last one
+ferris migrate --target 12  # stop at one version
+ferris migrate --force      # a different checksum becomes a warning
 ```
 
-`ferris migrate` construye el runner desde el pool que va a migrar, de modo que
-dialecto y migraciones no pueden discrepar. Por cada DocType registrado genera
-una migración `create_table_<doctype>`; dos DocTypes con la misma versión
-derivada son un error explícito, no una tabla perdida.
+`ferris migrate` builds the runner from the pool it is going to migrate, so that
+dialect and migrations cannot disagree. For each registered DocType it generates a
+`create_table_<doctype>` migration; two DocTypes with the same derived version are
+an explicit error, not a lost table.
 
-Después de las tablas, el comando aplica las customizaciones de cada mundo de
-plugin (`plugins/<app>/customizations/*.json`). Es el modelo de fixtures de
-Frappe y se ejecuta en **migrate**, no al arrancar: una edición hecha en el Desk
-después del último export no se revierte por reiniciar.
+After the tables, the command applies the customizations of each plugin world
+(`plugins/<app>/customizations/*.json`). It is Frappe's fixtures model and runs in
+**migrate**, not at boot: an edit made in the Desk after the last export is not
+reverted by restarting.
 
-No hay comando de rollback. Las migraciones generadas llevan `down_sql`, pero
-el CLI no lo ejecuta; para volver atrás se restaura una copia o se escribe una
-migración nueva.
+There is no rollback command. The generated migrations carry `down_sql`, but the
+CLI does not run it; to go back, restore a copy or write a new migration.
 
-## Clasificación de errores
+## Error classification
 
-Los errores del driver se traducen una sola vez, en `ferris-db/src/error.rs`:
+Driver errors are translated once, in `ferris-db/src/error.rs`:
 
-| Error del driver | Variante |
+| Driver error | Variant |
 |---|---|
 | `PoolTimedOut`, `PoolClosed` | `DatabaseError::PoolExhausted` |
 | `Io`, `Tls` | `DatabaseError::Connection` |
 | `RowNotFound` | `DatabaseError::NotFound` |
-| violación unique, FK o check | `DatabaseError::Constraint` |
-| cualquier otro | `DatabaseError::Query` |
+| unique, FK or check violation | `DatabaseError::Constraint` |
+| anything else | `DatabaseError::Query` |
 
-Así el motor de documentos distingue un duplicado (`AlreadyExists`) de una fila
-ausente o de una consulta rota sin parsear el texto del mensaje. Los conflictos
-de transacción reintentables (deadlock, serialization failure, SQLite ocupado)
-también se reconocen en un único sitio.
+That way the document engine distinguishes a duplicate (`AlreadyExists`) from an
+absent row or a broken query without parsing the message text. Retryable
+transaction conflicts (deadlock, serialization failure, SQLite busy) are also
+recognised in a single place.
 
-## Diagnóstico
+## Diagnosis
 
 ```bash
 ferris doctor
 ferris info
 ```
 
-`doctor` valida la configuración de base de datos y, si procede, intenta
-conectarse. Un fallo de credenciales o de red aparece como check crítico, no
-como un arranque a medias.
+`doctor` validates the database configuration and, where applicable, tries to
+connect. A credential or network failure shows up as a critical check, not as a
+half-finished boot.

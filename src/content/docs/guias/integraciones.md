@@ -1,176 +1,194 @@
 ---
-title: Integraciones
-description: Webhooks, OAuth, Google, LDAP y las reglas de automatización, con sus DocTypes, secretos y límites de entrega.
+title: Integrations
+description: Webhooks, OAuth, Google, LDAP and automation rules, with their DocTypes, secrets and delivery limits.
 ---
 
-El crate `ferris-integrations` tiene dos capas separadas:
+The `ferris-integrations` crate has two separate layers:
 
-- **declaraciones** — los DocTypes y el workspace del Desk. Siempre están, aunque
-  el runtime no esté compilado, para que el Desk sepa qué *es* una integración;
-- **runtime** — detrás del feature `runtime`: hooks de documento que disparan
-  webhooks, flujos de automatización, reglas de asignación, hitos, auto-repeat,
-  recordatorios, auto-email y los adaptadores OAuth/Google/LDAP.
+- **declarations** — the DocTypes and the Desk workspace. They are always there,
+  even if the runtime is not compiled, so that the Desk knows what an integration
+  *is*;
+- **runtime** — behind the `runtime` feature: document hooks that fire webhooks,
+  automation flows, assignment rules, milestones, auto-repeat, reminders,
+  auto-email and the OAuth/Google/LDAP adapters.
 
-`ferris-server` enciende `runtime` con sus roles. Un build sin él muestra los
-DocTypes y no ejecuta nada.
+`ferris-server` turns on `runtime` with its roles. A build without it shows the
+DocTypes and runs nothing.
 
 ## DocTypes
 
-| DocType | Tipo | Para qué |
+| DocType | Type | What for |
 |---|---|---|
-| `Webhook` | lista | llamada HTTP disparada por un evento de documento |
-| `OAuth Provider` | lista | proveedor OAuth2 externo al que se delega |
-| `Connected App` | lista | aplicación externa contra la que se autentica Ferris |
-| `OAuth Client` | lista | cliente OAuth2 registrado en esta instalación |
-| `Social Login Key` | lista | proveedor de login social |
-| `Google Settings` | **single** | credenciales de Google |
-| `LDAP Settings` | **single** | directorio LDAP |
-| `Automation Flow` | lista | regla evento → acciones |
-| `Assignment Rule` | lista | asignación automática de documentos |
-| `Milestone` | lista | hito del ciclo de vida de un documento |
-| `Auto Repeat` | lista | duplicado recurrente de un documento |
-| `Auto Email Report` | lista | informe enviado por correo según calendario |
-| `Reminder` | lista | recordatorio programado |
-| `Push Notification` | lista | notificación in-app encolada |
-| `Google Contacts` / `Google Calendar` | lista | sincronización |
-| `Notification` | — | feed in-app (lo escribe este crate, lo declara `ferris-api`) |
+| `Webhook` | list | HTTP call triggered by a document event |
+| `OAuth Provider` | list | external OAuth2 provider to delegate to |
+| `Connected App` | list | external application Ferris authenticates against |
+| `OAuth Client` | list | OAuth2 client registered in this installation |
+| `Social Login Key` | list | social login provider |
+| `Google Settings` | **single** | Google credentials |
+| `LDAP Settings` | **single** | LDAP directory |
+| `Automation Flow` | list | event → actions rule |
+| `Assignment Rule` | list | automatic document assignment |
+| `Milestone` | list | milestone in a document's life cycle |
+| `Auto Repeat` | list | recurring duplicate of a document |
+| `Auto Email Report` | list | report emailed on a schedule |
+| `Reminder` | list | scheduled reminder |
+| `Push Notification` | list | queued in-app notification |
+| `Google Contacts` / `Google Calendar` | list | synchronization |
+| `Notification` | — | in-app feed (written by this crate, declared by `ferris-api`) |
 
-Todos los metadatos son `System Manager` por defecto: son configuración de
-instalación, no datos de negocio.
+All the metadata is `System Manager` by default: it is installation
+configuration, not business data.
 
 ## Webhooks
 
-Una fila `Webhook` se dispara cuando ocurre `webhook_docevent` sobre
-`webhook_doctype`:
+A `Webhook` row fires when `webhook_docevent` happens on `webhook_doctype`:
 
-| Campo | Nota |
+| Field | Note |
 |---|---|
-| `webhook_doctype` | DocType observado (obligatorio) |
+| `webhook_doctype` | watched DocType (mandatory) |
 | `webhook_docevent` | `after_insert`, `on_update`, `on_submit`, `on_cancel`, `on_trash` |
-| `condition` | expresión que decide si se dispara |
-| `request_url`, `request_method` | destino; `POST`, `PUT`, `PATCH` o `DELETE` |
-| `request_headers`, `request_body` | plantillas renderizadas contra el documento |
-| `webhook_secret` | campo `Secret`; firma el cuerpo |
-| `enabled` | interruptor |
+| `condition` | expression that decides whether it fires |
+| `request_url`, `request_method` | destination; `POST`, `PUT`, `PATCH` or `DELETE` |
+| `request_headers`, `request_body` | templates rendered against the document |
+| `webhook_secret` | `Secret` field; signs the body |
+| `enabled` | switch |
 
-### Firma
+### Signature
 
-Con `webhook_secret`, el cuerpo se firma con **HMAC-SHA256** y se envía en hex:
+With `webhook_secret`, the body is signed with **HMAC-SHA256** and sent in hex:
 
 ```text
 X-Ferris-Webhook-Signature: 5f2c…9ab
 ```
 
-Verifica la firma en el receptor antes de confiar en el cuerpo. Sin secreto no
-hay firma, y un receptor no puede distinguir un webhook legítimo de uno forjado.
+Verify the signature at the receiver before trusting the body. Without a secret
+there is no signature, and a receiver cannot tell a legitimate webhook from a
+forged one.
 
-### Entrega
+### Delivery
 
 ```text
-evento → condición → render de headers/body → POST → 2xx
-                                             → error → se registra y se devuelve
+event → condition → render headers/body → POST → 2xx
+                                            → error → logged and returned
 ```
 
-En la ruta de guardado la entrega es **best effort**: un endpoint lento o caído no
-debe dejar la escritura del documento esperando. El fallo se registra y se
-devuelve, pero el hook no lo propaga. Las entregas de `run_for_event` son
-secuenciales para conservar el orden por disparo.
+On the save path, delivery is **best effort**: a slow or down endpoint must not
+leave the document write waiting. The failure is logged and returned, but the hook
+does not propagate it. The deliveries from `run_for_event` are sequential to
+preserve per-trigger order.
 
-:::caution[Un webhook no es una transacción]
-El documento ya está escrito cuando el webhook sale. Si el receptor necesita
-consistencia, hazlo idempotente (una clave en el payload) y no asumas que llegará
-exactamente una vez.
+:::caution[A webhook is not a transaction]
+The document is already written when the webhook goes out. If the receiver needs
+consistency, make it idempotent (a key in the payload) and do not assume it will
+arrive exactly once.
 :::
 
-`[features] webhooks = false` desactiva **solo** el despacho de webhooks: la
-automatización, asignación, hitos y push siguen funcionando. Es un gate de
-runtime; si el binario no compiló `integrations`, el arranque falla al pedirlo.
+`[features] webhooks = false` disables **only** webhook dispatch: automation,
+assignment, milestones and push keep working. It is a runtime gate; if the binary
+did not compile `integrations`, boot fails when it is requested.
 
-## Automatización y reglas
+## Automation and rules
 
-`Automation Flow` conecta un evento con acciones; `Assignment Rule` asigna
-documentos nuevos a un usuario o rol; `Milestone` marca un punto del ciclo de
-vida. Los tres corren en el runtime y **no** se apagan con el flag `webhooks`.
+`Automation Flow` connects an event with actions; `Assignment Rule` assigns new
+documents to a user or role; `Milestone` marks a point in the life cycle. All three
+run in the runtime and are **not** turned off by the `webhooks` flag.
 
-Los jobs que necesitan (auto-repeat, recordatorios, auto-email) se registran en el
-despachador de la cola de la app, así que requieren un proceso con el rol
-`worker`. Ver [trabajos y scheduler](/guias/trabajos-y-scheduler/).
+The jobs they need (auto-repeat, reminders, auto-email) are registered in the
+app's queue dispatcher, so they require a process with the `worker` role. See
+[jobs and scheduler](/guias/trabajos-y-scheduler/).
 
-## Notificaciones push (in-app)
+## Push notifications (in-app)
 
-`Push Notification` es la entrada tipo SDK (título, cuerpo, usuario y documento
-opcional). No hay APNs ni FCM: la entrega es el **feed in-app** del framework,
-un `Notification` que la sesión abierta recibe por SSE/socket.io sin recargar.
+`Push Notification` is the SDK-like entry (title, body, user and optional
+document). There is no APNs or FCM: delivery is the framework's **in-app feed**, a
+`Notification` that the open session receives over SSE/socket.io without
+reloading.
 
 ```text
 Push Notification (Queued)
-  → sweep `integrations_push_delivery` (cada minuto)
-  → Notification (owned by el usuario) + publish al feed
+  → `integrations_push_delivery` sweep (every minute)
+  → Notification (owned by the user) + publish to the feed
   → Sent
-  → fallo: Failed + attempts + next_attempt_at → reintento con backoff
+  → failure: Failed + attempts + next_attempt_at → retry with backoff
 ```
 
-| Campo | Uso |
+| Field | Use |
 |---|---|
-| `title`, `body` | contenido del aviso |
-| `user` | destinatario (`Link` a `User`) |
-| `document_type`, `document_name` | ruta del Desk (`/app/<doctype>/<name>`) |
+| `title`, `body` | content of the notice |
+| `user` | recipient (`Link` to `User`) |
+| `document_type`, `document_name` | Desk route (`/app/<doctype>/<name>`) |
 | `status` | `Queued`, `Sent`, `Failed` |
-| `attempts` | intentos realizados; el sweep deja de reintentar al agotar el presupuesto |
-| `next_attempt_at` | cuándo toca el siguiente intento |
-| `error` | último fallo, visible en el Desk |
+| `attempts` | attempts made; the sweep stops retrying once the budget is spent |
+| `next_attempt_at` | when the next attempt is due |
+| `error` | last failure, visible in the Desk |
 
-Un fallo **no** deja la fila bloqueada en un estado intermedio: queda `Failed`
-con el error y la fecha del próximo intento. El backoff empieza en 60 s y se
-duplica por intento hasta una hora; tras 5 intentos la fila se conserva para
-inspección y no se vuelve a entregar. La entrega es **at-least-once**: un
-reinicio entre el `Notification` y la escritura de `Sent` puede repetir el
-aviso; los consumidores deben tolerarlo.
+A failure does **not** leave the row stuck in an intermediate state: it stays
+`Failed` with the error and the date of the next attempt. Backoff starts at 60 s
+and doubles per attempt up to one hour; after 5 attempts the row is kept for
+inspection and is not delivered again. Delivery is **at-least-once**: a restart
+between the `Notification` and the write of `Sent` can repeat the notice;
+consumers must tolerate it.
 
-El sweep corre de una de dos formas, nunca las dos: con rol `scheduler` lo
-enqueúa la programación `integrations_push_delivery` cada minuto; en un proceso
-solo `worker` (sin scheduler) el propio worker ejecuta el sweep en línea con la
-misma cadencia. Sin ninguno de los dos roles las filas esperan.
+The sweep runs in one of two ways, never both: with the `scheduler` role, the
+`integrations_push_delivery` schedule queues it every minute; in a `worker`-only
+process (no scheduler), the worker itself runs the sweep inline at the same
+cadence. Without either role the rows wait.
 
-:::note[El aviso llega a una sesión, no a un móvil]
-`push` es el nombre del canal, no un transporte de dispositivo. Sin APNs/FCM,
-un usuario sin el Desk abierto no recibe el aviso; lo verá en su
-`Notification` la próxima vez que abra sesión.
+:::note[The notice reaches a session, not a phone]
+`push` is the name of the channel, not a device transport. Without APNs/FCM, a
+user without the Desk open does not receive the notice; they will see it in their
+`Notification` the next time they sign in.
 :::
 
-## OAuth, Google y LDAP
+## OAuth, Google and LDAP
 
-- `OAuth Provider` describe un proveedor externo; `OAuth Client` un cliente
-  registrado aquí; `Connected App` la app externa contra la que Ferris se
-  autentica. El baile OAuth2/PKCE lo implementa `ferris-auth`, no el runtime de
-  integraciones.
-- `Google Settings` guarda `client_secret` y `refresh_token` en campos `Secret`.
-- `LDAP Settings` guarda `bind_password` en un campo `Secret` y describe el
-  directorio para autenticar usuarios.
+- `OAuth Provider` describes an external provider; `OAuth Client` a client
+  registered here; `Connected App` the external app Ferris authenticates against.
+  The OAuth2/PKCE dance is implemented by `ferris-auth`, not by the integrations
+  runtime.
+- `Google Settings` stores `client_secret` and `refresh_token` in `Secret` fields.
+- `LDAP Settings` stores `bind_password` in a `Secret` field and authenticates
+  users against an `ldap://`/`ldaps://` directory. With `bind_dn` as a template
+  (`uid={0},ou=people,dc=example,dc=com`) login binds directly with the password
+  sent; with a service DN (`cn=service,...`) it uses `bind_password` to search the
+  configured filter and then binds again with the DN found and the user's
+  password. `start_tls` enables StartTLS over `ldap://` and `timeout_seconds`
+  bounds the connection and each operation. The server validates the
+  configuration at boot and does not install the provider if `enabled` is off:
+  without configuration, `/api/auth/login` does not try LDAP.
+- The directory is authoritative for the first factor. `allow_local_fallback` is
+  `0` by default: a rejected bind does not fall back to the local password. If
+  enabled, the local password is only tried after a directory failure.
+  `auto_create_user` creates the `User` on the first successful bind;
+  `default_role` is applied **only on creation**. On an existing account `email`
+  and `full_name` are updated, never `roles`: the local `User` remains the source
+  of truth for permissions. An LDAP bind does not resurrect a disabled local
+  account.
 
-:::danger[Los secretos nunca se imprimen]
-`Debug` de estos tipos redacta el valor, y `ferris config show` enmascara. Si
-copias una fila a un log o a un ticket, estás filtrando la credencial: los campos
-`Secret` existen para que no tengas que hacerlo a mano.
+:::danger[Secrets are never printed]
+`Debug` for these types redacts the value, and `ferris config show` masks it. If
+you copy a row to a log or a ticket, you are leaking the credential: `Secret`
+fields exist so that you do not have to do it by hand.
 :::
 
-## Seguridad
+## Security
 
-- Los webhooks salen del host, no del guest: la app no abre sockets.
-- Un secreto de webhook es material del operador; no lo pongas en
-  `config` de una app (las claves `secret` son del operador, no del guest).
-- Las URLs de webhook deberían ser de confianza: no hay allow-list de destinos en
-  esta capa. Si necesitas una, ponla delante (egress del contenedor o proxy).
-- Firma siempre que el receptor vaya a actuar sobre el cuerpo.
+- Webhooks go out from the host, not from the guest: the app does not open
+  sockets.
+- A webhook secret is operator material; do not put it in an app's `config` (the
+  `secret` keys belong to the operator, not to the guest).
+- Webhook URLs should be trusted ones: there is no destination allow-list at this
+  layer. If you need one, put it in front (container egress or a proxy).
+- Always sign when the receiver is going to act on the body.
 
 ## Checklist
 
-- [ ] `integrations` compilado y el runtime encendido.
-- [ ] `[features] webhooks = true` si esperas entregas.
-- [ ] `webhook_doctype` y `webhook_docevent` coinciden con el evento real.
-- [ ] `condition` no filtra de más (una condición mal escrita no dispara nada).
-- [ ] El receptor verifica `X-Ferris-Webhook-Signature`.
-- [ ] Hay un `worker` consumiendo los jobs de auto-repeat/recordatorios.
-- [ ] El mismo `worker` ejecuta `integrations_push_delivery`; sin él las filas
-      `Push Notification` se quedan `Queued`.
-- [ ] Los campos `Secret` no se copian fuera de la base de datos.
+- [ ] `integrations` compiled and the runtime turned on.
+- [ ] `[features] webhooks = true` if you expect deliveries.
+- [ ] `webhook_doctype` and `webhook_docevent` match the real event.
+- [ ] `condition` does not over-filter (a badly written condition fires nothing).
+- [ ] The receiver verifies `X-Ferris-Webhook-Signature`.
+- [ ] There is a `worker` consuming the auto-repeat/reminder jobs.
+- [ ] The same `worker` runs `integrations_push_delivery`; without it the
+      `Push Notification` rows stay `Queued`.
+- [ ] `Secret` fields are not copied outside the database.

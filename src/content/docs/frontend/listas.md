@@ -1,148 +1,143 @@
 ---
-title: Listas y tablas
-description: ListView sobre ViewCore, columnas y filtros por metadata, orden, paginación con scroll virtual, selección múltiple y engagement.
+title: Lists and tables
+description: The list over the wasm core, metadata-driven columns and filters, the virtual table, multi-select and the collection views.
 ---
 
-La lista es la vista índice de un DocType (`/desk/:module/:doctype`). Todo lo que
-muestra sale de la metadata: columnas, filtros rápidos, campos de filtro
-avanzado y modos de vista.
+The list is the index view of a DocType (`/desk/:module/:doctype`). Everything it
+shows comes from the metadata: columns, quick filters, advanced filter fields and
+view modes. The page does not filter or sort in memory: it sends the commands to
+the core and paints the `ListView` that comes back.
 
-## Composición
+## Composition
 
 ```text
-ListView (views/list_view.rs)
-  └── ListService (views/services/list_service.rs)
-        └── ViewCore + ViewService (views/services/view_core.rs)
-              └── DocStore  (SSR en proceso | cliente REST)
+ListPage (pages/ListPage.tsx)
+  ├── use-list-view        core handle: list_open, commands, effects, saved view
+  ├── ListToolbar          quick filters, columns, order, import/export
+  ├── ListTable            sticky header + virtualised body
+  └── ListBanners          error, batch in progress, batch failure
 ```
 
-`ListService` añade solo lo que tiene sentido en una tabla: orden por columna,
-visibilidad de columnas, filtros rápidos y engagement. **No** reimplementa la
-carga, el filtrado ni la selección: eso vive en `ViewCore` y se alcanza por el
-trait `ViewService`.
+The core (`ferris-desk-core`) owns the state machine: `list_open` receives the
+metadata and the first page; `list_dispatch` receives the commands (`SetFilters`,
+`SetQuickFilters`, `SetOrder`, `Select`, `LoadMore`, …) and returns `ListView`
+plus the effects. The executor (`lib/effects.ts`) makes the requests and returns
+the result as the command the reducer expects.
 
-```rust
-pub struct ListService {
-    pub core: ViewCore,
-    pub order_by: RwSignal<String>,          // "creation desc"
-    pub visible_cols: RwSignal<HashSet<String>>,
-    pub quick_filters: RwSignal<Vec<Filter>>,
-    pub only_liked: RwSignal<bool>,
-    pub engagement: RwSignal<EngagementPage>,
-    pub all_columns: Memo<Vec<Column>>,
-    pub visible_columns: Memo<Vec<Column>>,
-    pub standard_filters: Memo<Vec<Column>>,
-    // …
-}
-```
+## Metadata-driven columns
 
-Los filtros rápidos y los avanzados son señales **distintas** a propósito: uno no
-borra al otro. Ambos se persist en la vista guardada (`SavedView`).
+`list_columns(meta)` proposes the columns and the saved list decides which ones
+are visible. With nothing saved, the `in_list_view` ones are used.
 
-## Columnas por metadata
+- The **Columns** menu (`ColumnPicker`) is the only writer: it materialises the
+  implicit "all" before hiding one and never leaves the table without columns.
+- The default order is `creation desc`; the order travels to the server in the
+  request, it is not applied over the page already loaded.
+- Each column's width is measured once and turned into a
+  `minmax(<measured>px, 1fr)` template. Header and rows receive **the same**
+  template: with `max-content` each grid would resolve on its own and the table
+  would misalign on a phone. The first column is capped on mobile so the title
+  stays visible.
 
-`all_columns` viene de `list_columns(meta)`; `visible_columns` filtra por el
-conjunto guardado. Sin nada guardado, el conjunto está vacío y se muestran las
-columnas por defecto de la metadata (`in_list_view`). El menú **Columnas**
-(`ListColumnPicker`) es su único escritor: materializa el «todas» implícito antes
-de ocultar una y nunca deja la tabla sin columnas. El orden por defecto es
-`creation desc`: una lista que arranca en orden de creación descendente es la que
-el usuario espera tras crear algo.
+## Filters
 
-`split_order("creation desc")` devuelve `("creation", true)`; sin dirección,
-ascendente. El orden se envía al motor en el `ListParams`, nunca se aplica en
-memoria sobre la página cargada.
-
-## Filtros
-
-| Origen | Dónde se edita | Persistencia |
+| Source | Where it is edited | What saves it |
 |---|---|---|
-| Filtros rápidos | fila sobre la tabla (`ListQuickFilters`) | `ListExtra.quick_filters` |
-| Filtro avanzado | agrupador (`ListFilterGroup`) | `SavedView::filters` |
-| Orden | menú de columna (`ListOrderByGroup`) | `ListExtra.order_by` |
-| Solo favoritos | corazón de la cabecera | estado de sesión |
+| Quick filters | row above the table (`QuickFilters`) | the saved view |
+| Advanced filter | panel with a draft and "Apply filters" (`FilterBuilder`) | the saved view |
+| Order | column menu (`OrderBy`) | the saved view |
+| Favourites only | heart in the header | session state |
 
-Los campos que ofrece el constructor avanzado son
-`filter_fields(meta)`; los rápidos son `standard_filter_fields(meta)` más los
-`Select`/`Check` del DocType. Un campo que la metadata no declare no aparece.
+Quick and advanced filters are **different** states on purpose: applying one does
+not clear the other. The advanced draft exists so that a half-written row does not
+reach the core; it is only sent on apply. The operators are the seven from the
+contract: `equals`, `like`, `in`, `gt`, `gte`, `lt` and `lte`, with the `or` flag
+to start a new group.
 
-:::tip
-Cada cambio de filtro entra en el mismo `ListParams` que la paginación, así que
-filtrar **resetea** la página: pedir "página 3 del filtro nuevo" devolvería filas
-de otro conjunto.
-:::
+A filter change starts the result set over: the loaded prefix belongs to the
+previous query, so the list reloads from its first row and returns the viewport
+to the top.
 
-## Paginación y scroll virtual
+The saved view (order, columns and filters) is persisted in local storage with
+the key `ferris.view.<module>.<doctype>.<view>`, synchronized to the account's
+`view_preferences`, and restored on open. The last opened collection view of
+each DocType is stored beside it (`ferris.view.last_view.<doctype>`): the
+DocType index opens it while that view is still enabled, otherwise the declared
+`default_view`, otherwise the list. Explicit view routes do not redirect.
 
-`LIST_PAGE_SIZE` es 20. La tabla (`components/views/list/table.rs`) virtualiza el
-cuerpo: solo construye las filas alrededor del viewport, y al acercarse al final
-del conjunto cargado pide la página siguiente.
+## Virtual scroll
 
-- La cabecera es sticky y queda **fuera** de la ventana virtual.
-- `LOAD_MORE_THRESHOLD` (4 filas) da el margen de antelación para que el append no
-  se note.
-- El scroll se lee con `use_virtual_scroll`, que expone `start_index`/`end_index`
-  como señales.
+- The table virtualises the body (`lib/virtual.ts`): it only builds the rows
+  around the viewport and, as it approaches the end of the loaded set, asks the
+  core for the next page and appends it. There is no pager and no page size
+  control: the list is one continuous scroll.
+- A page shorter than the viewport is topped up until the list scrolls or the
+  server's total is reached (`has_more` / `loading_more` come from the core).
+- The header is sticky and stays **outside** the virtual window.
+- The total is read from the response (`rows`, `total`). Rows are not counted on
+  the client.
 
-El total y la página se leen del `ApiResponse` del servidor (`rows`, `total`). No
-se cuentan filas en el cliente.
+## Selection and bulk operations
 
-## Selección y acciones masivas
+The selection is a set of names. With rows marked, the bar offers:
 
-La selección es un conjunto de nombres; las acciones se publican en la top bar
-como `TopBarAction` y, cuando hay filas marcadas, en el menú de selección
-(`SelectionMenuSpec`):
+- **reload** the list (a new query, not a `location.reload()`);
+- **export** the loaded rows or the selection with the visible columns (client),
+  or the **filtered** set as CSV/JSON through `GET /api/data/export/{doctype}`
+  (server);
+  both require `allow_export` and `Export`;
+- **import** from CSV or JSON (`DataImportDialog`), if it declares `allow_import`
+  and the role has `Import`;
+- **bulk update** (`BulkUpdateDialog`, `POST /api/data/bulk-update/{doctype}`);
+- **delete** the selection with `POST /api/data/bulk-delete/{doctype}` and a
+  confirmation; the server requires `Delete` per document.
 
-- **recargar** la página actual;
-- **exportar** la página cargada o solo la selección (con las columnas visibles);
-- **eliminar** la selección, con diálogo de confirmación;
-- acciones adicionales declaradas por plugins en `list.toolbar.bulk`.
-
-Los `Callback` de esas acciones se crean **en el cuerpo del componente**, una sola
-vez. Un `Callback` creado dentro del efecto que publica la barra pertenece a la
-arena de esa ejecución: en el siguiente re-render, el botón visible apuntaría a un
-valor muerto.
+Import and update are **server** operations: the UI sends the batch and the
+server authorizes row by row and returns a report with the failures. The UI does
+not write in a loop or retry on its own. The dialogs are loaded with `lazy()` so
+their editors do not go into the list chunk.
 
 ## Engagement
 
-`engagement` trae en **una** petición el estado de "me gusta" y el número de
-comentarios de todas las filas visibles (`DocStore::engagement`). Pedirlo por fila
-sería un N+1 sobre la tabla entera. El corazón de la cabecera filtra por
-`only_liked`.
+Likes and comments are requested **once per page** from
+`POST /api/engagement/{doctype}` with the names just loaded; an append requests
+only the suffix. Requesting them per row would be an N+1 over the whole table.
+The heart only reflects the result the server returns.
 
-## Estados
+## States
 
-Toda lista pinta tres estados y no los confunde:
+Every list paints three states and does not confuse them:
 
-1. **cargando** — `ListLoadingSkeleton`, que es también lo que el SSR deja hasta
-   que el cliente resuelve;
-2. **vacío** — `ListEmptyBlock`, que distingue "no hay documentos" de "el filtro
-   no devuelve nada";
-3. **error** — `ListErrorBanner` con el mensaje del servidor y un reintento.
+1. **loading** — `ListSkeleton`, with `role="status"` and text for screen
+   readers;
+2. **empty** — distinguishes "there are no documents" from "the filter returns
+   nothing";
+3. **error** — banner with the server message and a real retry.
 
-`loading` arranca en `true`: si empezara en `false`, la primera pasada
-de hidratación pintaría el estado vacío donde el servidor reservó el skeleton y la
-estructura saltaría al hidratar.
+`loading` starts as `true`: a list that starts as "empty" and jumps to rows
+flickers and, on a route with `restore`, overwrites the restored selection.
 
-## Slots
+## Other collection views
 
-| Slot | Uso |
-|---|---|
-| `list.before_table` | banners o barras sobre el resultado |
-| `list.toolbar.bulk` | acciones masivas de la app |
-| `list.row.actions` | acciones por fila (`data-row` con el nombre) |
+The same DocType and the same module, one URL per mode; the bar switcher only
+offers the modes the definition turns on and always links to the explicit mode
+(including `…/list` or `?view=list`), so choosing a view is never bounced back
+to the remembered one.
 
-## Otras vistas de colección
+- **Kanban** (`/kanban/:doctype` or `/desk/:module/:doctype/kanban`): groups by a
+  `Select` field; moving a card waits for the write and only then reloads. A
+  `docstatus` is not moved by `update`, so that group becomes read-only.
+- **Calendar** (`/calendar[/:doctype]`): groups by the declared date field, with
+  `creation` as fallback and a notice when that happens.
+- **Tree** (`/tree/:doctype`): requires `is_tree` and a `tree_parent_field` that
+  is a `Link` to the same DocType; without that configuration it says so, it does
+  not draw an empty tree.
+- **Gantt** (`/gantt/:doctype`): bars over the declared dates.
+- **Report** (`/report/:name` and the `report` mode): declared filters and a
+  results table; script reports run on the server with Rhai.
 
-- `KanbanView`: agrupa por un campo `Select` multi-valor de la metadata. Mover una
-  tarjeta **espera** la escritura y solo después recarga; un `docstatus` no se
-  mueve por `update`, así que ese grupo sale de solo lectura.
-- `CalendarView`: agrupa por el campo de fecha declarado (`date_field`), con
-  fallback a `creation` y un aviso cuando ocurre.
-- `ReportView`: filtros declarados en el informe y tabla de resultados.
+None of them encodes a DocType: the route's `:doctype` and its metadata decide
+everything.
 
-Ninguna de las tres codifica un DocType: el `:doctype` de la ruta y su metadata lo
-deciden todo.
-
-Siguiente: [Dashboards y widgets](/frontend/dashboards-y-widgets/) y la
-[receta de listas](/guias/listas-y-vistas/).
+Next: [Dashboards and widgets](/frontend/dashboards-y-widgets/) and the
+[lists recipe](/guias/listas-y-vistas/).

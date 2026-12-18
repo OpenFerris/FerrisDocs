@@ -1,44 +1,44 @@
 ---
 title: ferris generate
-description: Los artefactos que genera la CLI —WIT, schema.json, tipos TypeScript y plantillas Typst—, dónde los escribe y qué no puede generar.
+description: The artifacts the CLI generates —WIT, schema.json, TypeScript types and Typst templates—, where it writes them and what it cannot generate.
 ---
 
-`ferris generate` escribe artefactos **derivados** en el proyecto. Cada
-generador es real: no hay un “generado” que consista en no escribir nada.
+`ferris generate` writes **derived** artifacts into the project. Every generator
+is real: there is no "generated" that consists of writing nothing.
 
 ```bash
 ferris generate [-w WHAT] [-o OUT_DIR] [--force]
 ```
 
-| Flag | Por defecto | Efecto |
+| Flag | Default | Effect |
 |---|---|---|
-| `-w`, `--what <WHAT>` | `all` | Qué generar: `all`, `schema`, `api`, `models`, `routes`, `typescript`, `wit`, `templates`. |
-| `-o`, `--out-dir <DIR>` | `.` | Raíz donde se escriben las salidas. |
-| `--force` | desactivado | Sobrescribe ficheros existentes. |
+| `-w`, `--what <WHAT>` | `all` | What to generate: `all`, `schema`, `api`, `models`, `routes`, `typescript`, `wit`, `templates`. |
+| `-o`, `--out-dir <DIR>` | `.` | Root where the outputs are written. |
+| `--force` | off | Overwrites existing files. |
 
-`--out-dir` es relativo al directorio del proyecto (el que fija `--dir`).
+`--out-dir` is relative to the project directory (the one `--dir` sets).
 
-## Salidas por valor
+## Outputs by value
 
-| `--what` | Escribe | Fuente |
+| `--what` | Writes | Source |
 |---|---|---|
-| `wit` | `<out>/wit/ferris.wit` | El WIT del framework. |
-| `schema` | `<out>/config/schema.json` | El registro de DocTypes del proceso. |
-| `typescript` | `<out>/web/src/types/generated.ts` | El mismo registro. |
-| `templates` | `<out>/templates/print/<stem>.typ` | Las plantillas Typst incluidas. |
-| `all` | `wit`, luego `templates`, `schema` y `typescript`. | — |
+| `wit` | `<out>/wit/ferris.wit` | The framework's WIT. |
+| `schema` | `<out>/config/schema.json` | The process's DocType registry. |
+| `typescript` | `<out>/web/src/types/generated.ts` | The same registry. |
+| `templates` | `<out>/templates/print/<stem>.typ` | The bundled Typst templates. |
+| `all` | `wit`, then `templates`, `schema` and `typescript`. | — |
 
 ### `wit`
 
-Copia `ferris-wasm/wit/ferris.wit` desde la raíz del framework. Si no la
-encuentra, el error dice dónde buscó y sugiere `FERRIS_HOME`. Es la forma de
-refrescar el contrato de un proyecto tras actualizar el framework; el fichero
-generado debe seguir siendo idéntico al del framework, porque el invitado se
-compila contra él.
+Copies `ferris-wasm/wit/ferris.wit` from the framework root. If it cannot find
+it, the error says where it looked and suggests `FERRIS_HOME`. This is how to
+refresh a project's contract after updating the framework; the generated file
+must remain identical to the framework's, because the guest is compiled against
+it.
 
 ### `schema`
 
-Escribe un documento JSON con esta forma:
+Writes a JSON document with this shape:
 
 ```json
 {
@@ -48,34 +48,34 @@ Escribe un documento JSON con esta forma:
 }
 ```
 
-Cada DocType incluye nombre, módulo, descripción, `naming_series`, workflow,
+Each DocType includes name, module, description, `naming_series`, workflow,
 flags (`is_submittable`, `is_tree`, `is_single`, `is_child_table`,
 `track_changes`, `allow_rename`, `allow_copy`, `allow_delete`, `allow_print`,
-`allow_email`, `allow_attach`) y sus campos con `fieldname`, `label`,
+`allow_email`, `allow_attach`) and its fields with `fieldname`, `label`,
 `fieldtype`, `options`, `default`, `reqd`, `read_only`, `hidden`, `depends_on`,
 `description`, `in_list_view`, `in_standard_filter`, `in_global_search`,
-`unique`, `search_index`, `permlevel`, `print_hide` y `report_hide`.
+`unique`, `search_index`, `permlevel`, `print_hide` and `report_hide`.
 
 ### `typescript`
 
-Escribe interfaces con los campos estándar (`name`, `owner`, `creation`,
-`modified`, `modified_by`, `docstatus`) más los del DocType. El tipo se deduce del
-fieldtype: `Check` → `boolean`; `Int`, `Float`, `Currency`, `Percent`, `Rating` y
-`Duration` → `number`; `Table`, `JSON` y `Geolocation` →
-`Record<string, unknown>`; el resto → `string`. Un campo obligatorio (`reqd`) no
-lleva `?`.
+Writes interfaces with the standard fields (`name`, `owner`, `creation`,
+`modified`, `modified_by`, `docstatus`) plus the DocType's own. The type is
+inferred from the fieldtype: `Check` → `boolean`; `Int`, `Float`, `Currency`,
+`Percent`, `Rating` and `Duration` → `number`; `Table`, `JSON` and
+`Geolocation` → `Record<string, unknown>`; the rest → `string`. A required
+field (`reqd`) does not carry `?`.
 
 ### `templates`
 
-Escribe una plantilla `.typ` por cada plantilla incluida en `ferris-print`
-(`BUILTIN_TEMPLATES`) en `templates/print/`. Sin `--force` se niega a sobrescribir
-en cuanto encuentra un fichero existente; las plantillas anteriores a esa en el
-orden de la lista pueden haberse escrito ya.
+Writes one `.typ` template per template bundled in `ferris-print`
+(`BUILTIN_TEMPLATES`) under `templates/print/`. Without `--force` it refuses to
+overwrite as soon as it finds an existing file; template files earlier than that
+one in the list order may already have been written.
 
 ### `api`, `models`, `routes`
 
-Estos tres **no** se generan y el comando lo dice con un error explícito (el
-texto nombra el valor pedido; este es el de `api`):
+These three are **not** generated and the command says so with an explicit error
+(the text names the requested value; this is the one for `api`):
 
 ```text
 Cannot generate API routes from the CLI. Ferris apps are WIT/WASM components:
@@ -84,47 +84,48 @@ runtime at load time, so the CLI process has no doctype registry to generate
 from.
 ```
 
-Una app Ferris no tiene modelos Rust ni rutas que la CLI pueda derivar: el
-DocType se declara en el descriptor del invitado y el host lo registra al cargar
-el componente.
+A Ferris app has no Rust models or routes the CLI could derive: the DocType is
+declared in the guest's descriptor and the host registers it when it loads the
+component.
 
-## El registro en el proceso de la CLI
+## The registry in the CLI process
 
-`schema` y `typescript` leen el registro global de DocTypes. La CLI **no** carga
-el catálogo del framework ni los DocTypes de las apps: eso ocurre al arrancar el
-servidor (`serve`, `run`, `dev`) y en `doctor`. Si el registro está vacío, el
-comando avisa (`doctype registry is empty in the CLI process…`) y escribe el
-fichero igualmente, con la lista vacía y un comentario que lo explica.
+`schema` and `typescript` read the global DocType registry. The CLI does **not**
+load the framework catalogue or the apps' DocTypes: that happens when the server
+boots (`serve`, `run`, `dev`) and in `doctor`. If the registry is empty, the
+command warns (`doctype registry is empty in the CLI process…`) and writes the
+file anyway, with an empty list and a comment explaining it.
 
-Por eso estos dos generadores sirven para volcar lo que el proceso conoce, no
-para descubrir la metadata de una app en marcha; para eso está la API de
-metadatos del servidor.
+That is why these two generators are good for dumping what the process knows,
+not for discovering the metadata of a running app; for that there is the
+server's metadata API.
 
-## Ejemplos
+## Examples
 
 ```bash
-# todo lo generable
+# everything generatable
 ferris generate
 
-# refrescar el contrato WIT tras actualizar el framework
+# refresh the WIT contract after updating the framework
 ferris generate --what wit --force
 
-# schema y tipos en una carpeta de artefactos
+# schema and types into an artifacts folder
 ferris generate --what schema --out-dir build/gen
 ferris generate --what typescript --out-dir build/gen
 
-# plantillas de impresión en el proyecto
+# print templates in the project
 ferris generate --what templates
 ```
 
-:::caution Sin `--force` no se sobrescribe
-Cada salida comprueba su ruta antes de escribir. Un fichero existente produce
-`<ruta> already exists. Pass --force to overwrite.` y deja el original intacto.
+:::caution Without `--force` nothing is overwritten
+Each output checks its path before writing. An existing file produces
+`<path> already exists. Pass --force to overwrite.` and leaves the original
+intact.
 :::
 
-:::tip WIT y contrato
-`ferris generate --what wit` y el `wit/ferris.wit` que escribe `ferris new` salen
-de la misma fuente. Si actualizas el framework, regenera el WIT y recompila la
-app; el contrato es la frontera entre invitado y host. Ver
-[el contrato WIT](/apps/wit/).
+:::tip WIT and contract
+`ferris generate --what wit` and the `wit/ferris.wit` that `ferris new` writes
+come from the same source. If you update the framework, regenerate the WIT and
+rebuild the app; the contract is the boundary between guest and host. See
+[the WIT contract](/apps/wit/).
 :::

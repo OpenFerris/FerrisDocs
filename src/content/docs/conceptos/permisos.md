@@ -1,34 +1,35 @@
 ---
-title: Permisos
-description: DocPerm, el motor de políticas con deny-wins, el atajo de owner, los niveles de campo y las capas de personalización del sitio.
+title: Permissions
+description: DocPerm, the policy engine with deny-wins, the owner shortcut, field levels and the site customization layers.
 ---
 
-Hay tres capas y conviene no confundirlas: **`PermissionRule`** (la fila
-`DocPerm` que declara la app), la **política instalada** (`PolicyStatement`s que el
-motor evalúa en cada comprobación) y la **personalización del sitio**
-(`Custom DocPerm`, que se funde sobre las reglas antes de instalar la política y
-antes de servir la metadata). Se aplican en ese orden: la declaración, el override
-del sitio y, con ambas, la política que decide cada petición.
+There are three layers and it is worth not confusing them: **`PermissionRule`**
+(the `DocPerm` row the app declares), the **installed policy** (`PolicyStatement`s
+the engine evaluates on every check) and the **site customization**
+(`Custom DocPerm`, which is merged over the rules before installing the policy and
+before serving the metadata). They apply in that order: the declaration, the site
+override and, with both, the policy that decides each request.
 
-## Las acciones
+## The actions
 
 ```rust
 pub enum Permission {
     Read, Write, Create, Delete, Submit, Cancel, Amend,
-    Print, Email, Share, Report, Import, Export, Manage,
+    Print, Email, Share, Report, Import, Export,
+    SetUserPermissions, Manage,
 }
 ```
 
-`Permission::grants(action)` devuelve `true` si son iguales **o** si la concedida
-es `Manage`. Es decir: en una política instalada, `Manage` significa todas.
+`Permission::grants(action)` returns `true` if they are equal **or** if the
+granted one is `Manage`. That is: in an installed policy, `Manage` means all of
+them.
 
-En una **fila** `DocPerm`, en cambio, `check(Manage)` equivale a
-`read && write && delete`. Son dos semánticas distintas: la
-traducción de una fila a política itera solo los 13 derechos de `DOC_RIGHTS`
-(`Manage` excluido), así que una fila de tres derechos nunca se convierte en una
-de trece.
+In a `DocPerm` **row**, by contrast, `check(Manage)` is equivalent to
+`read && write && delete`. They are two different semantics: the translation of a
+row into a policy iterates only the 14 rights of `DOC_RIGHTS` (`Manage` excluded),
+so a three-right row never becomes a fourteen-right one.
 
-## La fila `DocPerm`
+## The `DocPerm` row
 
 ```rust
 pub struct PermissionRule {
@@ -36,45 +37,47 @@ pub struct PermissionRule {
     pub read: bool, pub write: bool, pub create: bool, pub delete: bool,
     pub submit: bool, pub cancel: bool, pub amend: bool,
     pub print: bool, pub email: bool, pub share: bool, pub report: bool,
-    pub import: bool, pub export: bool,
+    pub import: bool, pub export: bool, pub set_user_permissions: bool,
     pub permlevel: u8, pub if_owner: bool, pub apply_to_all_doctypes: bool,
     pub custom_permissions: Vec<String>,
 }
 ```
 
-`Default` es todo `false`: una regla que no nombra un derecho no concede nada.
+`Default` is all `false`: a rule that does not name a right grants nothing.
 
-## De la fila a la política
+## From the row to the policy
 
-`doc_type_policy(doctype, rules, caps)` traduce cada regla y devuelve también las
-que **no** pudo representar, para que el llamante las registre en lugar de
-perderlas en silencio:
+`doc_type_policy(doctype, rules, caps)` translates each rule and also returns
+those it **could not** represent, so the caller registers them instead of losing
+them silently:
 
-| Motivo | Regla descartada |
+| Reason | Discarded rule |
 |---|---|
-| `Permlevel` | `permlevel != 0`. Los niveles son permisos de campo, no de documento; concederlos como derechos de documento daría acceso a todos los campos. |
-| `NoRole` | Rol vacío: no está en la lista de roles de nadie. |
-| `OwnerOnlyCreate` | `if_owner` cuyo único derecho era `create` (el owner no aplica a un documento que aún no existe). |
-| `NoRights` | Ningún derecho sobrevivió a los filtros de capacidad. |
+| `Permlevel` | `permlevel != 0`. Levels are field permissions, not document ones; granting them as document rights would give access to every field. |
+| `NoRole` | Empty role: it is not in anyone's role list. |
+| `OwnerOnlyCreate` | `if_owner` whose only right was `create` (the owner does not apply to a document that does not exist yet). |
+| `NoRights` | No right survived the capability filters. |
 
-Los filtros de capacidad se aplican como "el derecho no se concede", no como un
-deny (porque un deny en este motor es un veto global): un DocType no submittable
-pierde `submit` y uno sin `allow_import` pierde `import`.
+Capability filters are applied as "the right is not granted", not as a deny
+(because a deny in this engine is a global veto): a non-submittable DocType loses
+`submit`, one without `allow_import` loses `import` and one without `allow_export`
+loses `export`. `set_user_permissions` does not depend on a DocType capability: it
+delegates `User Permission` management without handing over the role matrix.
 
-Forma del recurso, doble a propósito porque Ferris identifica un documento de dos
-maneras:
+Shape of the resource, doubled on purpose because Ferris identifies a document in
+two ways:
 
 ```text
-Resource::new(doctype, "*")       // "¿puede este rol tocar este DocType?"
-Resource::new("doctype", doctype) // sonda a nivel de DocType (SSR, realtime)
+Resource::new(doctype, "*")       // "can this role touch this DocType?"
+Resource::new("doctype", doctype) // DocType-level probe (server, realtime)
 ```
 
-Una sola alcanzaría solo la mitad del framework. En una regla con
-`apply_to_all_doctypes`, ambas se sustituyen por `("*", "*")`. El rol `All` no se
-guarda en cada usuario: se traduce a `Principal::everyone()`, que casa con
-cualquier principal **autenticado**.
+A single one would only reach half the framework. In a rule with
+`apply_to_all_doctypes`, both are replaced by `("*", "*")`. The `All` role is not
+stored on every user: it translates to `Principal::everyone()`, which matches any
+**authenticated** principal.
 
-## Evaluación
+## Evaluation
 
 ```text
 check_permission(user, resource, action)
@@ -85,116 +88,134 @@ check_permission(user, resource, action)
   └─ atajo de owner para Read | Write | Amend
 ```
 
-Propiedades: **deny gana siempre** (un `Deny` de un rol anula el `Allow` de otro);
-**sin sentencia no hay acceso** (el motor por defecto solo concede todo a
-`System Manager`, no hay lectura global para `Everyone`); los principales
-**incluyen el usuario mismo**, no solo sus roles, o una política por usuario sería
-inalcanzable; y hay **jerarquía de roles** (`role_hierarchy`), consultada al
-comparar un principal de tipo `Role`.
+Properties: **deny always wins** (a `Deny` from one role cancels the `Allow` from
+another); **without a statement there is no access** (the default engine only
+grants everything to `System Manager`, there is no global read for `Everyone`);
+principals **include the user itself**, not only their roles, or a per-user policy
+would be unreachable; and there is a **role hierarchy** (`role_hierarchy`),
+consulted when comparing a principal of type `Role`.
 
-## El atajo de owner
+## The owner shortcut
 
-Después de la política, si la acción es `Read`, `Write` o `Amend` y
-`resource.owner == user.id`, se concede. Nunca para `Delete`, `Submit`, `Cancel`,
-`Import`, `Export`, `Print`, `Email`, `Share`, `Report` ni `Manage`.
+After the policy, if the action is `Read`, `Write` or `Amend` and
+`resource.owner == user.id`, it is granted. Never for `Delete`, `Submit`,
+`Cancel`, `Import`, `Export`, `Print`, `Email`, `Share`, `Report` or `Manage`.
 
-El owner **siempre viene de la fila almacenada**, jamás del body. El motor lee la
-columna `owner` y la pasa como `trusted_owner`; un `PUT` con `{"owner": "<yo>"}`
-se rechaza con `400` antes de autorizar. Leer el owner del mapa mezclado
-permitiría tomar el control de un documento ajeno y persistir el cambio sin
-rastro.
+The owner **always comes from the stored row**, never from the body. The engine
+reads the `owner` column and passes it as `trusted_owner`; a `PUT` with
+`{"owner": "<me>"}` is rejected with `400` before authorizing. Reading the owner
+from the merged map would allow taking control of someone else's document and
+persisting the change without a trace.
 
-Un Single no tiene atajo de owner: su único documento es global y se autoriza solo
-por rol.
+A Single has no owner shortcut: its single document is global and is authorized by
+role only.
 
 ## `if_owner`
 
-`DocPerm.if_owner` no se puede expresar con rol + recurso, porque el recurso
-identifica al dueño del documento, no al solicitante. Se representa con una
-condición en la sentencia:
+`DocPerm.if_owner` cannot be expressed with role + resource, because the resource
+identifies the document owner, not the requester. It is represented with a
+condition in the statement:
 
 ```rust
 statement.with_condition("is_owner", Value::Bool(true))
 ```
 
-`OWNER_CONDITION` es `"is_owner"`, y el contexto de la comprobación lo rellena con
-`owner == user.id && !owner.is_empty()`. Una condición cuyo key no está en el
-contexto **no casa**: el contexto debe rellenar `is_owner` en cada llamada, o toda
-regla condicionada queda inalcanzable.
+`OWNER_CONDITION` is `"is_owner"`, and the check context fills it with
+`owner == user.id && !owner.is_empty()`. A condition whose key is not in the
+context **does not match**: the context must fill `is_owner` on every call, or
+every conditioned rule becomes unreachable.
 
-## Niveles de campo (`permlevel`)
+## Field levels (`permlevel`)
 
-`permlevel` es un nivel de permiso **de campo**, no de documento, resuelto por
+`permlevel` is a **field** permission level, not a document one, resolved by
 `has_permlevel_access(rules, user, action, permlevel)`:
 
-- `permlevel == 0` → el documento: si el llamante pasó la comprobación de
-  documento, pasa esta.
-- `permlevel > 0` → hace falta una fila `DocPerm` con **ese** `permlevel`, el
-  derecho pedido y uno de los roles del llamante (o `All`).
-- `System Manager` alcanza todos los niveles.
+- `permlevel == 0` → the document: if the caller passed the document check, it
+  passes this one.
+- `permlevel > 0` → a `DocPerm` row is required with **that** `permlevel`, the
+  requested right and one of the caller's roles (or `All`). Those rows can come
+  from the declaration, from `tabCustomDocPerm` or from `tabDocPerm`; the Role
+  Permission Manager writes to the last one and `effective_meta` merges it, so a
+  level > 0 row created through API/CLI/UI really restricts the field.
+- `System Manager` and `Administrator` reach every level.
 
-Efectos en el motor:
+Effects in the engine:
 
-| Situación | Qué hace |
+| Situation | What it does |
 |---|---|
-| Campo de lectura restringido | `redact_read` lo **elimina** del documento devuelto. |
-| Campo de escritura restringida | `apply_field_permissions_write` lo **quita** del body; el valor almacenado sobrevive. |
-| `Password` | Se enmascara en toda lectura HTTP, incluido System Manager. |
-| `Secret` | Se enmascara **siempre**; el texto plano solo por `read_secret` en un contexto de servidor. |
-| Campo con `mask` | Se devuelve enmascarado salvo que un rol tenga el permiso `mask` en ese `permlevel` (`All` incluido). |
+| Read-restricted field | `redact_read` **removes** it from the returned document. |
+| Write-restricted field | `apply_field_permissions_write` **drops** it from the body; the stored value survives. |
+| `Password` | Masked on every HTTP read, including System Manager. |
+| `Secret` | Masked **always**; the plaintext only through `read_secret` in a server context. |
+| Field with `mask` | Returned masked unless a role has the `mask` permission at that `permlevel` (`All` included). |
 
 ## `Custom DocPerm`
 
-Es la capa del sitio: la app trae sus `DocPerm`, y una edición de permisos guarda
-un override en `tabCustomDocPerm`. Dos lectores deben coincidir o el Desk y el
-motor concederían cosas distintas: `effective_meta` funde los overrides en el
-payload de metadata, e `install_policies_with_role_permissions` los funde en la
-política de runtime. Ambos pasan por `merge_rules`, la única definición de qué
-significa un override: sin `select`, la fila reemplaza la regla del mismo
-`(role, permlevel)`; con `select`, reemplaza **todas** las reglas de ese role. Un
-`custom_permissions` mal formado es un error de serialización, nunca una concesión
-vacía silenciosa.
+It is the site layer: the app brings its `DocPerm` rows, and a permissions edit
+stores an override in `tabCustomDocPerm`. Two readers must agree or the Desk and
+the engine would grant different things: `effective_meta` merges the overrides
+into the metadata payload, and `install_policies_with_role_permissions` merges
+them into the runtime policy. Both go through `merge_rules`, the only definition
+of what an override means: without `select`, the row replaces the rule for the
+same `(role, permlevel)`; with `select`, it replaces **all** the rules for that
+role. A malformed `custom_permissions` is a serialization error, never a silent
+empty grant.
 
-## Permission Type y custom_permissions
+## Visible modules and pages/reports per role
 
-Un `Permission Type` declara un derecho con nombre propio (`approve`, `verify`, …)
-para un DocType. La **declaración** vive en `tabPermissionType`; la **asignación**
-a roles vive en `Custom DocPerm.custom_permissions`, como lista de cadenas, y se
-consulta con `has_custom_permission(pool, user, doctype, perm_type)` o
+`User.allow_modules` is an optional JSON array. Empty means "all"; with values,
+`/api/modules`, `/api/workspaces` and `/api/workspace/{name}` only return the pages
+whose `Workspace.module` is in the list. It is a visibility filter, never an
+authorization: the server still checks every document. `System Manager` and
+`Administrator` keep the full view.
+
+`Page` and `Report` are DocTypes with the normal `DocPerm` matrix, so the Role
+Permission Manager already grants read access per role to a page. A stored report
+adds `Report.allowed_roles` (JSON array): empty means `System Manager` only,
+`All` opens it to every authenticated user and a list names the roles. The native
+`/api/report/*` endpoints check that list and respond `403` before running
+anything; the SQL and the script remain unpublished.
+
+## Permission Type and custom_permissions {#permission-type-y-custom_permissions}
+
+A `Permission Type` declares a right with its own name (`approve`, `verify`, …)
+for a DocType. The **declaration** lives in `tabPermissionType`; the **assignment**
+to roles lives in `Custom DocPerm.custom_permissions`, as a list of strings, and is
+queried with `has_custom_permission(pool, user, doctype, perm_type)` or
 `has_custom_permission_on(…, Some(owner), …)`.
 
-La primera es a nivel de DocType y por eso **ignora** las reglas `if_owner` (no
-puede saber el owner). La segunda recibe el owner y aplica la semántica completa.
-`System Manager` devuelve `true` en ambas. La comparación de nombres es por texto
-recortado, porque el tipo lo define la app.
+The first one is DocType-level and therefore **ignores** `if_owner` rules (it
+cannot know the owner). The second receives the owner and applies the full
+semantics. `System Manager` returns `true` in both. Name comparison is by trimmed
+text, because the type is defined by the app.
 
-## `ReadScope`: qué filas puede listar
+## `ReadScope`: which rows it can list
 
-`Decision` responde por un recurso; una lista necesita la respuesta **antes** de la
-primera fila, porque aplicar `LIMIT` antes de filtrar acortaría la página y haría
-que `total` contara filas invisibles.
+`Decision` answers for one resource; a list needs the answer **before** the first
+row, because applying `LIMIT` before filtering would shorten the page and make
+`total` count invisible rows.
 
 ```rust
 pub enum ReadScope { All, Owner, PerRow, None }
 ```
 
-`PermissionEngine::read_scope` analiza las sentencias que podrían alcanzar el
-DocType: un `Deny` que cubre todas las filas → `None`; un `Allow` universal →
-`All`; cualquier allow/deny parcial → `PerRow` (se evalúa fila a fila, como
-`check`); y si no hay nada universal → `Owner` (`WHERE owner = ?`), porque el atajo
-de owner concede lectura sobre las propias.
+`PermissionEngine::read_scope` analyzes the statements that could reach the
+DocType: a `Deny` covering all rows → `None`; a universal `Allow` → `All`; any
+partial allow/deny → `PerRow` (evaluated row by row, like `check`); and if there
+is nothing universal → `Owner` (`WHERE owner = ?`), because the owner shortcut
+grants read access to one's own rows.
 
-Una sentencia con `name` concreto, o con una condición distinta de
-`is_owner = true`, cae siempre en `PerRow`: no hay expresión SQL portable para
-ella. Las filas compartidas (`tab_share`) se cargan una vez por página como
-conjunto de nombres, no con una consulta por fila.
+A statement with a concrete `name`, or with a condition other than
+`is_owner = true`, always falls into `PerRow`: there is no portable SQL expression
+for it. Shared rows (`tab_share`) are loaded once per page as a set of names, not
+with a query per row.
 
-## Metadata vs política instalada
+## Metadata vs installed policy
 
-El Desk recibe `DynPermissionRule`s para decidir qué **ofrecer**
-(`DynMeta::offers_create`). Eso es una regla de affordance, no de autorización: si
-dice `true` de más, la petición acaba en `403`. La autorización real la decide el
-motor con la política **instalada**, que se instala al arrancar con
-`set_global_engine` antes de servir peticiones; una comprobación anterior ve el
-motor por defecto (solo System Manager). El estado es procesal, así que los tests
-que instalan un motor propio deben serializarse entre sí.
+The Desk receives `DynPermissionRule`s to decide what to **offer**
+(`DynMeta::offers_create`). That is an affordance rule, not an authorization one:
+if it says `true` too often, the request ends in `403`. The real authorization is
+decided by the engine with the **installed** policy, which is installed at startup
+with `set_global_engine` before serving requests; a check before that sees the
+default engine (System Manager only). The state is process-wide, so tests that
+install their own engine must be serialized with each other.

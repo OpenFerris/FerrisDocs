@@ -1,13 +1,13 @@
 ---
-title: Servicios
-description: "Ficheros, email, búsqueda, realtime, trabajos y scheduler: qué hace cada sección, sus defaults y su relación con las features."
+title: Services
+description: "Files, email, search, realtime, jobs and scheduler: what each section does, its defaults and its relation to the features."
 ---
 
-Las verticales se configuran en secciones propias y se encienden en dos capas:
-la feature de Cargo decide si el código existe y `[features]` si el proceso lo
-arranca.
+Vertical subsystems are configured in their own sections and switched on in two
+layers: the Cargo feature decides whether the code exists and `[features]` whether
+the process starts it.
 
-## Ficheros — `[files]`
+## Files — `[files]`
 
 ```toml
 [files]
@@ -19,29 +19,29 @@ image_optimization = true
 image_quality = 85
 ```
 
-| Clave | Por defecto | Notas |
+| Key | Default | Notes |
 |---|---|---|
-| `backend` | `"local"` | `local`, `s3`, `azure`, `gcs` o `memory`. |
-| `local_path` | `"./files"` | Raíz del backend local. |
-| `max_file_size_mb` | `50` | Límite por fichero. |
-| `allowed_extensions` | `[]` | Vacío significa "sin lista blanca". |
-| `image_optimization` | `true` | Optimización de imágenes al subir. |
-| `image_quality` | `85` | Calidad resultante. |
-| `cdn_url` | sin definir | Prefijo público para servir adjuntos. |
+| `backend` | `"local"` | `local`, `s3`, `azure`, `gcs` or `memory`. |
+| `local_path` | `"./files"` | Root of the local backend. |
+| `max_file_size_mb` | `50` | Limit per file. |
+| `allowed_extensions` | `[]` | Empty means "no allowlist". |
+| `image_optimization` | `true` | Image optimisation on upload. |
+| `image_quality` | `85` | Resulting quality. |
+| `cdn_url` | undefined | Public prefix for serving attachments. |
 
-Backends remotos: `s3` usa `bucket`, `region`, `endpoint`, `access_key_id`,
-`secret_access_key` y `force_path_style`; `azure` usa `account`, `container` y
-`access_key`; `gcs` usa `bucket` y `credentials_path`. Todos son opcionales y
-solo se leen si `backend` los selecciona.
+Remote backends: `s3` uses `bucket`, `region`, `endpoint`, `access_key_id`,
+`secret_access_key` and `force_path_style`; `azure` uses `account`, `container`
+and `access_key`; `gcs` uses `bucket` and `credentials_path`. All are optional and
+are only read if `backend` selects them.
 
-La feature `files` compila el store, `/api/files` y las descargas firmadas
-`/files/{*path}`. `[features] files = false` deja la API de ficheros sin montar.
+The `files` feature compiles the store, `/api/files` and the signed downloads
+`/files/{*path}`. `[features] files = false` leaves the file API unmounted.
 
 :::caution
-El servidor monta `FileStore::open_shared()`, que toma la raíz de
-`FERRIS_FILES_DIR` (o del directorio temporal) y usa los valores por defecto del
-store: hoy `[files] backend`, `local_path`, límites y calidad de imagen no se
-proyectan sobre él. Fija `FERRIS_FILES_DIR` si necesitas una ruta concreta.
+The server mounts `FileStore::open_shared()`, which takes the root from
+`FERRIS_FILES_DIR` (or the temporary directory) and uses the store's default
+values: today `[files] backend`, `local_path`, limits and image quality are not
+projected onto it. Set `FERRIS_FILES_DIR` if you need a specific path.
 :::
 
 ## Email — `[email]`
@@ -62,7 +62,7 @@ smtp_username = "soporte"
 smtp_password = "..."
 smtp_tls = false
 smtp_starttls = true
-# Entrante: con `imap_host` arranca el poller IMAP de esta cuenta.
+# Inbound: with `imap_host` the IMAP poller of this account starts.
 imap_host = "imap.example.com"
 imap_port = 993
 imap_username = "soporte"
@@ -71,37 +71,37 @@ imap_tls = true
 imap_starttls = false
 ```
 
-| Clave | Por defecto | Notas |
+| Key | Default | Notes |
 |---|---|---|
-| `default_account` | `"default"` | Se acepta; el hub usa la **primera** cuenta del array. |
-| `accounts` | `[]` | Sin cuentas, los envíos encolados fallan con un aviso claro. |
-| `queue_concurrency` | `10` | Workers del worker de email. |
-| `retry_delay_secs` | `60` | Base del backoff. |
-| `imap_host` | — | Activa el poller IMAP de la cuenta; ausente o vacío lo desactiva. |
-| `imap_port` | `993`/`143` | 993 con `imap_tls`, 143 con `imap_starttls`. |
-| `imap_username` | `email` | Usuario del buzón; si falta se usa la dirección. |
-| `imap_password` | — | Credencial del buzón. |
-| `imap_tls` / `imap_starttls` | `false`/`false` | Excluyentes; sin ninguno la cuenta se rechaza (no se autentica en claro). |
+| `default_account` | `"default"` | Accepted; the hub uses the **first** account in the array. |
+| `accounts` | `[]` | With no accounts, queued sends fail with a clear warning. |
+| `queue_concurrency` | `10` | Workers of the email worker. |
+| `retry_delay_secs` | `60` | Backoff base. |
+| `imap_host` | — | Activates the account's IMAP poller; absent or empty disables it. |
+| `imap_port` | `993`/`143` | 993 with `imap_tls`, 143 with `imap_starttls`. |
+| `imap_username` | `email` | Mailbox user; if missing the address is used. |
+| `imap_password` | — | Mailbox credential. |
+| `imap_tls` / `imap_starttls` | `false`/`false` | Mutually exclusive; with neither the account is rejected (it does not authenticate in clear). |
 
-`smtp_tls` es TLS implícito (normalmente puerto 465); `smtp_starttls` es el
-upgrade sobre un puerto de submission (587). Son excluyentes en la práctica.
-Lo mismo con `imap_tls` e `imap_starttls` (993 frente a 143).
+`smtp_tls` is implicit TLS (usually port 465); `smtp_starttls` is the upgrade over
+a submission port (587). They are mutually exclusive in practice. The same goes
+for `imap_tls` and `imap_starttls` (993 versus 143).
 
-La feature `email` compila el hub y su worker, y depende de `jobs`. La cola de
-email se drena con la misma infraestructura que los trabajos normales. El
-**poller IMAP** de cada cuenta arranca en el proceso que tiene rol `worker` o
-`scheduler`, y se apaga con el `shutdown`; hace polling cada 60 s (no usa IDLE),
-guarda cada mensaje como `Inbound Email` y lo marca `\Seen` solo después de
-guardarlo. La guía de [Email](/guias/email/) describe el flujo y los límites.
+The `email` feature compiles the hub and its worker, and depends on `jobs`. The
+email queue is drained with the same infrastructure as normal jobs. Each account's
+**IMAP poller** starts in the process that has the `worker` or `scheduler` role,
+and shuts down with `shutdown`; it polls every 60 s (it does not use IDLE), stores
+each message as `Inbound Email` and marks it `\Seen` only after storing it. The
+[Email](/guias/email/) guide describes the flow and the limits.
 
 :::danger
-`smtp_password` e `imap_password` son cadenas en claro en `config/ferris.toml`;
-no se cifran con `[secrets]`. Usa permisos de fichero o un gestor de secretos
-que genere el fichero al arrancar. El transporte usa `rustls` (`ring`), nunca
-`native-tls`, y nunca registra la contraseña.
+`smtp_password` and `imap_password` are plain strings in `config/ferris.toml`;
+they are not encrypted with `[secrets]`. Use file permissions or a secret manager
+that generates the file at boot. The transport uses `rustls` (`ring`), never
+`native-tls`, and never logs the password.
 :::
 
-## Búsqueda — `[search]`
+## Search — `[search]`
 
 ```toml
 [search]
@@ -112,12 +112,12 @@ index_prefix = "ferris"
 batch_size = 1000
 ```
 
-Los campos existen para una instalación con servicio de búsqueda externo. Hoy
-`/api/search` **no** consume `host` ni `api_key`: es una búsqueda acotada del
-Desk sobre la base de datos, que recorre los DocTypes con
-`in_global_search` y limita resultados y número de DocTypes. No hay índice
-externo ni sincronización. `[features] search = false` desmonta la ruta y
-responde `404`. La feature de Cargo no existe: el código vive en `ferris-api`.
+The fields exist for an installation with an external search service. Today
+`/api/search` does **not** consume `host` or `api_key`: it is a scoped Desk search
+over the database, which walks the DocTypes with `in_global_search` and limits
+results and the number of DocTypes. There is no external index or synchronisation.
+`[features] search = false` unmounts the route and responds `404`. The Cargo
+feature does not exist: the code lives in `ferris-api`.
 
 ## Realtime — `[realtime]`
 
@@ -128,18 +128,18 @@ ping_interval_secs = 25
 ping_timeout_secs = 60
 ```
 
-Socket.IO se sirve en el **mismo listener** que la API, bajo `/socket.io`; no
-abre un segundo puerto en `ferris serve`. `ping_interval_secs` y
-`ping_timeout_secs` alimentan el motor de socketioxide. `host`, `port`,
-`workers`, `max_connections_per_worker` y `redis_channel` forman parte del
-modelo del núcleo, pero el servidor unificado no los usa para bindear ni para
-dimensionar el proceso. Tampoco hay un bus entre réplicas: un evento solo
-alcanza a los clientes conectados al mismo proceso.
+Socket.IO is served on the **same listener** as the API, under `/socket.io`; it
+does not open a second port in `ferris serve`. `ping_interval_secs` and
+`ping_timeout_secs` feed the socketioxide engine. `host`, `port`, `workers`,
+`max_connections_per_worker` and `redis_channel` are part of the core model, but
+the unified server does not use them to bind or to size the process. There is no
+bus between replicas either: an event only reaches the clients connected to the
+same process.
 
-La feature `realtime` compila el motor y su capa; `[features] realtime = false`
-elimina el rol y la ruta.
+The `realtime` feature compiles the engine and its layer; `[features] realtime =
+false` removes the role and the route.
 
-## Trabajos — `[jobs]`
+## Jobs — `[jobs]`
 
 ```toml
 [jobs]
@@ -152,22 +152,22 @@ retry_backoff_base_secs = 60
 dead_letter_queue = "dead_letter"
 ```
 
-| Clave | Efecto |
+| Key | Effect |
 |---|---|
-| `default_queue` | Cola que consumen el worker de la app y el scheduler. |
-| `worker_concurrency` | Tareas simultáneas por worker; se fuerza a ≥ 1. |
-| `poll_interval_ms` | Cadencia de sondeo de la cola. |
-| `default_timeout_secs` | Valor del modelo; cada job lleva su propio timeout. |
-| `max_retries` | Valor del modelo; cada job lleva su propio máximo. |
-| `retry_backoff_base_secs` | Base del backoff exponencial. |
-| `dead_letter_queue` | Cola de los trabajos que no se pudieron entregar. |
+| `default_queue` | Queue consumed by the app worker and the scheduler. |
+| `worker_concurrency` | Concurrent tasks per worker; forced to ≥ 1. |
+| `poll_interval_ms` | Queue polling cadence. |
+| `default_timeout_secs` | Model value; each job carries its own timeout. |
+| `max_retries` | Model value; each job carries its own maximum. |
+| `retry_backoff_base_secs` | Base of the exponential backoff. |
+| `dead_letter_queue` | Queue for jobs that could not be delivered. |
 
-La cola usa Redis si `[redis] url` responde; si no, cae a una cola respaldada
-por la base de datos, y el cambio queda en el log.
+The queue uses Redis if `[redis] url` responds; if not, it falls back to a
+database-backed queue, and the switch is written to the log.
 
-`queues` describe colas adicionales para consumidores propios; el worker del
-servidor consume `default_queue`. La feature `jobs` compila la cola y el rol
-`worker`; `[features] jobs = false` los elimina.
+`queues` describes additional queues for your own consumers; the server worker
+consumes `default_queue`. The `jobs` feature compiles the queue and the `worker`
+role; `[features] jobs = false` removes them.
 
 ## Scheduler — `[scheduler]`
 
@@ -180,11 +180,11 @@ max_concurrent_jobs = 100
 history_retention_days = 30
 ```
 
-El scheduler ejecuta cron y encola los trabajos en `default_queue`. Necesita la
-feature `scheduler` (que depende de `jobs`) y se arranca con
-`ferris serve --scheduler`. Además del flag de configuración, el rol comprueba
-`System Settings.enable_scheduler`: un operador puede parar el cron desde el Desk
-sin relanzar el proceso con otro conjunto de roles.
+The scheduler runs cron and enqueues the jobs in `default_queue`. It needs the
+`scheduler` feature (which depends on `jobs`) and is started with
+`ferris serve --scheduler`. Besides the configuration flag, the role checks
+`System Settings.enable_scheduler`: an operator can stop the cron from the Desk
+without relaunching the process with another set of roles.
 
 ## Redis — `[redis]`
 
@@ -194,18 +194,18 @@ url = "redis://localhost:6379"
 max_connections = 20
 ```
 
-Redis es opcional: lo usa la cola cuando está disponible. Sin él, los trabajos
-siguen funcionando contra la base de datos y el realtime mantiene su estado en
-proceso. `REDIS_URL=redis://:clave@redis.internal:6379` sustituye la URL; la
-contraseña se redacta en `ferris config show` y en los `Debug` del tipo.
+Redis is optional: the queue uses it when available. Without it, jobs keep working
+against the database and realtime keeps its state in process.
+`REDIS_URL=redis://:key@redis.internal:6379` replaces the URL; the password is
+redacted in `ferris config show` and in the type's `Debug` impls.
 
-## Resumen de dependencias
+## Dependency summary
 
-| Servicio | Feature de Cargo | Flag `[features]` | Necesita |
+| Service | Cargo feature | `[features]` flag | Needs |
 |---|---|---|---|
-| Ficheros | `files` | `files` | Store local u objeto. |
-| Email | `email` | `email` | `jobs`; cuentas SMTP. |
-| Búsqueda | — | `search` | Nada externo. |
-| Realtime | `realtime` | `realtime` | Nada; usa el listener principal. |
-| Trabajos | `jobs` | `jobs` | Base de datos; Redis opcional. |
+| Files | `files` | `files` | Local or object store. |
+| Email | `email` | `email` | `jobs`; SMTP accounts. |
+| Search | — | `search` | Nothing external. |
+| Realtime | `realtime` | `realtime` | Nothing; uses the main listener. |
+| Jobs | `jobs` | `jobs` | Database; Redis optional. |
 | Scheduler | `scheduler` | `scheduler` | `jobs`; `System Settings`. |

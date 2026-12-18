@@ -1,163 +1,192 @@
 ---
-title: Referencia de comandos
-description: El binario ferris, cómo invocarlo desde Docker, sus flags globales, códigos de salida y comandos.
+title: Command reference
+description: The ferris binary, how to invoke it from Docker, its global flags, exit codes and commands.
 ---
 
-`ferris` es la CLI del framework: un único binario, `ferris`, del paquete
-`ferris-cli` (la misma versión que `[workspace.package]`), que arranca el
-servidor, compila apps WASM, migra bases de datos y diagnostica el proyecto.
-Todo lo que hay en esta sección describe el comportamiento del código de este
-repositorio con el toolchain **Rust 1.98.1**.
+`ferris` is the framework's CLI: a single binary, `ferris`, from the
+`ferris-cli` package (the same version as `[workspace.package]`), which starts
+the server, compiles WASM apps, migrates databases and diagnoses the project.
+Everything in this section describes the behaviour of this repository's code
+with the **Rust 1.100.0** toolchain.
 
-## Invocación canónica
+## Canonical invocation
 
-El repositorio se desarrolla dentro del servicio `ferris` de `compose.yaml`, que
-monta el checkout en `/workspace`. La forma de ejecutar la CLI sin instalar nada
-en el host es:
+The repository is developed inside the `ferris` service of `compose.yaml`, which
+mounts the checkout at `/workspace`. The way to run the CLI without installing
+anything on the host is:
 
 ```bash
-docker compose run --rm ferris cargo run -p ferris-cli -- <comando>
+docker compose run --rm ferris cargo run -p ferris-cli -- <command>
 ```
 
-Por ejemplo:
+For example:
 
 ```bash
 docker compose run --rm ferris cargo run -p ferris-cli -- --version
 docker compose run --rm ferris cargo run -p ferris-cli -- info
 ```
 
-Para repetir comandos sin recompilar, construye el binario una vez:
+To repeat commands without recompiling, build the product once. `make build`
+compiles the Desk, `ferris` and `ferris-appd`; `make bin` compiles only the two
+binaries:
 
 ```bash
-docker compose run --rm ferris cargo build -p ferris-cli --release
+docker compose run --rm ferris make PROFILE=release bin
 docker compose run --rm ferris /workspace/target/release/ferris --version
+docker compose run --rm ferris /workspace/target/release/ferris-appd --help
 ```
 
-El paquete se llama `ferris-cli`, pero el `[[bin]]` se llama `ferris`; el
-artefacto es `/workspace/target/release/ferris`.
+The package is called `ferris-cli`, but the `[[bin]]` is called `ferris`; the
+artifact is `/workspace/target/release/ferris`. `ferris-appd` must sit next to
+the former (or in `FERRIS_APPD_BIN`): it is the process that hosts the apps whose
+handlers the host detects.
 
-## Proyecto y directorio de trabajo
+## Project and working directory
 
-Los comandos que operan sobre un proyecto (`migrate`, `doctor`, `dev`, `serve`)
-leen `config/ferris.toml` del directorio actual. Un proyecto creado con
-`ferris new` es un componente WASM independiente y no incluye la CLI, así que
-hay que entrar en su directorio y llamar al binario por ruta:
+Commands that operate on a project read the *bench* configuration: the loader
+walks up from the current directory until it finds `config/ferris.toml`, so
+`ferris build` and `ferris dev` work the same from the bench root or from
+`apps/<app>/`. The bench is created with `ferris init` in an existing folder and
+the available commands depend on where you are: `ferris --help` inside a site,
+an app or an uninitialised folder shows different sets (see
+[ferris init and context](/cli/init-y-contexto/)). A bench does **not** include
+the CLI: its apps are WIT/WASM components the server hosts, and the CLI lives in
+the framework installation, so you invoke it by path from the bench directory:
 
 ```bash
-docker compose run --rm --workdir /workspace/my-app \
+docker compose run --rm --workdir /workspace/bench \
   ferris /workspace/target/release/ferris doctor
 ```
 
-Los comandos que abren un puerto (`dev`, `serve`) necesitan publicarlo:
+Commands that open a port (`dev`, `serve`) need it published:
 
 ```bash
-docker compose run --rm --service-ports --workdir /workspace/my-app \
-  ferris /workspace/target/release/ferris dev
+docker compose run --rm --service-ports --workdir /workspace/bench \
+  ferris /workspace/target/release/ferris dev --app billing
 ```
 
-`--service-ports` aplica los mapeos declarados en `compose.yaml`; sin él, el
-contenedor escucha en su red interna pero el navegador del host no lo alcanza.
+`--service-ports` applies the mappings declared in `compose.yaml`; without it,
+the container listens on its internal network but the host browser cannot reach
+it.
 
-Un proyecto creado con `ferris new` **no** incluye la CLI: genera un componente
-WIT/WASM (`cdylib` para `wasm32-wasip2`) que el servidor hospeda. La CLI vive en
-la instalación del framework.
+`ferris new` and `ferris generate --what wit` copy
+`ferris-wasm/wit/ferris.wit` from the framework root. That root is resolved, in
+order, with `FERRIS_HOME`, the layout next to the executable
+(`<prefix>/share/ferris`), `FERRIS_DATA_DIR`, the compile-time workspace layout
+and, as a last resort, the copy of the WIT embedded in the binary, which is
+extracted to a temporary directory.
 
-`ferris new` y `ferris generate --what wit` copian `ferris-wasm/wit/ferris.wit`
-desde la raíz del framework. Esa raíz se resuelve, por orden, con `FERRIS_HOME`,
-el layout junto al ejecutable (`<prefix>/share/ferris`), `FERRIS_DATA_DIR`, el
-layout del workspace en tiempo de compilación y, como último recurso, la copia
-del WIT embebida en el binario, que se extrae a un directorio temporal.
+## Commands
 
-## Flags globales
-
-| Flag | Efecto |
+| Command | What it does |
 |---|---|
-| `-v`, `--verbose` | Sube el log de `ferris` a `debug` y, en `ferris dev`, deja de pasar `--quiet` a `cargo`. |
-| `-c`, `--config <FILE>` | Usa ese fichero de configuración. Debe existir: si no, el comando falla con `ConfigError::NotFound`. |
-| `-d`, `--dir <DIR>` | Directorio de trabajo del proyecto. Debe ser un directorio; si no lo es, el proceso sale con código 1. |
+| `ferris init` | Turns an existing folder into a bench (`config/`, `apps/`, `sites/`). |
+| `ferris new` | Creates an app in `apps/<name>`; `--standalone` creates a single-app project outside a bench. |
+| `ferris site` | Creates, queries, enables, migrates and deletes sites, and installs apps into them. |
+| `ferris app` | Manages the global catalogue of apps. |
+| `ferris dev` / `build` / `deploy` | Development, compilation and deployment of an app. |
+| `ferris serve` / `run` | Serves the bench, a site (`--site`) or all of them (`--all-sites`). |
+| `ferris migrate` / `backup` / `restore` | Work on the database and files of the site you are in, or of the bench. |
+| `ferris doctor` / `info` / `config` | Diagnosis and configuration of the bench. |
 
-Los tres son `global = true`, así que valen antes o después del subcomando:
+## Global flags
+
+| Flag | Effect |
+|---|---|
+| `-v`, `--verbose` | Raises the `ferris` log to `debug` and, in `ferris dev`, stops passing `--quiet` to `cargo`. |
+| `-c`, `--config <FILE>` | Uses that configuration file. It must exist: otherwise the command fails with `ConfigError::NotFound`. |
+| `-d`, `--dir <DIR>` | Project working directory. It must be a directory; otherwise the process exits with code 1. |
+
+All three are `global = true`, so they work before or after the subcommand:
 
 ```bash
 ferris --dir /srv/app doctor
 ferris doctor --dir /srv/app
 ```
 
-`--dir` no es lo mismo que el `--into` de `ferris new`: `--dir` mueve el proceso
-al proyecto y hace que todas las rutas relativas (`Cargo.toml`, `config/`,
-`plugins/`, `target/`) se resuelvan ahí. `main` hace `set_current_dir` una sola
-vez, tras cargar la configuración.
+`--dir` is not the same as `ferris new`'s `--into`: `--dir` moves the process to
+the project and makes every relative path (`Cargo.toml`, `config/`, `plugins/`,
+`target/`) resolve there. `main` calls `set_current_dir` once, after loading the
+configuration.
 
-## Cómo se descubre la configuración
+## How the configuration is discovered
 
-`CliConfig::load` resuelve el fichero así:
+`CliConfig::load` resolves the file like this:
 
-1. `--config <FILE>`: se usa tal cual; si no existe, es un error.
-2. `--dir <DIR>`: `<DIR>/config/ferris.toml`.
-3. Sin flags: `<cwd>/config/ferris.toml`.
+1. `--config <FILE>`: used as is; if it does not exist, it is an error.
+2. `--dir <DIR>`: walks up from `<DIR>` until it finds `config/ferris.toml`.
+3. No flags: the same, walking up from the current directory.
 
-Si el fichero no existe y no se pidió explícitamente, el comando arranca con los
-valores por defecto y aplica variables de entorno; no es un error. Sobre el
-fichero cargado se aplican siempre los *overrides* de entorno (`DATABASE_URL`,
-`REDIS_URL`, `FERRIS_JWT_SECRET`, `SERVER_HOST`, `SERVER_PORT`,
-`FERRIS_REALTIME`, `FERRIS_UNLOCK_SOURCE`, `FERRIS_TLS_*`, `FERRIS_CA_*`, …).
+Without `--config`, the root it finds becomes the *bench root*: the directory
+containing `config/ferris.toml`, `apps/` and `sites/`. That is why a command run
+inside `apps/billing/` still reads the bench configuration and writes to the
+right catalogue. With `--config`, the bench root is the parent of the `config/`
+directory holding the file, or the current directory if the file does not live
+in a `config/`.
 
-Dos comprobaciones ocurren en cada arranque, para cualquier comando:
+If the file does not exist and it was not explicitly requested, the command
+starts with the defaults and applies environment variables; that is not an
+error. The environment *overrides* are always applied on top of the loaded file
+(`DATABASE_URL`, `REDIS_URL`, `SERVER_HOST`, `SERVER_PORT`, `FERRIS_REALTIME`,
+`FERRIS_UNLOCK_SOURCE`, `FERRIS_TLS_*`, `FERRIS_CA_*`, …).
 
-- un `[auth] jwt_secret` igual a `change-me-in-production` es un error duro;
-- una `[secrets] key` malformada es fatal, porque nada escrito en esa ejecución
-  podría descifrarse después.
+Two checks happen on every boot, for any command:
 
-## Salida, logging y códigos de salida
+- the password and MFA policy is validated when `[auth]` is loaded;
+- a malformed `[secrets] key` is fatal, because nothing written in that run could
+  be decrypted afterwards.
 
-El filtro de log se construye como `ferris=<nivel>,warn`: `info` por defecto,
-`debug` con `--verbose`, y `warn` para el resto de crates. `RUST_LOG` **no** se
-lee; el nivel se cambia con `--verbose`. En `dev --hot-reload front|both` el
-proceso cede el control a cargo-leptos, que instala su propio logger.
+## Output, logging and exit codes
 
-| Código | Cuándo |
+The log filter is built as `ferris=<level>,warn`: `info` by default, `debug`
+with `--verbose`, and `warn` for the rest of the crates. `RUST_LOG` is **not**
+read; the level is changed with `--verbose`. `ferris dev` starts the server
+in-process and serves the SPA bundle built with Bun; it does not delegate to a
+second development server.
+
+| Code | When |
 |---|---|
-| `0` | El comando terminó bien. |
-| `1` | El comando devolvió un error; se imprime `Command failed: …` y se sale. |
-| `2` | Error de argumentos de clap (flag desconocido, falta un valor). Sin argumentos se imprime la ayuda. |
+| `0` | The command finished successfully. |
+| `1` | The command returned an error; `Command failed: …` is printed and it exits. |
+| `2` | Clap argument error (unknown flag, missing value). With no arguments the help is printed. |
 
-`ferris shell <comando…>` es la excepción: si el comando interno falla, la CLI
-devuelve su propio error con código 1, no el código del hijo.
+`ferris shell <command…>` is the exception: if the inner command fails, the CLI
+returns its own error with code 1, not the child's code.
 
-## Comandos
+## Commands
 
-| Comando | Qué hace | Cuándo usarlo |
+| Command | What it does | When to use it |
 |---|---|---|
-| [`ferris new`](/cli/new/) | Crea un proyecto WIT/WASM con config, toolchain y WIT. | Empezar una app. |
-| [`ferris dev`](/cli/dev/) | Servidor de desarrollo con API, Desk y realtime, más recarga del plugin. | Programar la app. |
-| [`ferris serve`](/cli/serve-y-run/) | Servidor con roles elegidos por flags. | Arrancar una instancia concreta. |
-| [`ferris run`](/cli/serve-y-run/) | Servidor con los roles de `server.roles`. | Arrancar con la configuración del proyecto. |
-| [`ferris build`](/cli/build-y-deploy/) | Compila el componente y lo deja en `plugins/<app>.wasm`. | Publicar el artefacto. |
-| [`ferris deploy`](/cli/build-y-deploy/) | Docker, Kubernetes, binario o serverless (no implementado). | Desplegar el artefacto. |
-| [`ferris app`](/cli/app/) | Instala, lista, habilita y retira componentes en `plugins/`. | Gestionar las apps publicadas. |
-| [`ferris migrate`](/cli/migrate/) | Migraciones de esquema y customizaciones de mundos de plugin. | Preparar o actualizar la base. |
-| [`ferris generate`](/cli/generate/) | WIT, `schema.json`, tipos TypeScript y plantillas Typst. | Sincronizar artefactos derivados. |
-| [`ferris tenant`](/cli/tenant/) | Alta, baja y migración de tenants. | Multi-tenant. |
-| [`ferris shell`](/cli/shell-benchmark/) | REPL o passthrough de subcomandos. | Encadenar sin salir de la CLI. |
-| [`ferris benchmark`](/cli/shell-benchmark/) | API, base de datos, realtime, jobs y print. | Medir antes de optimizar. |
-| [`ferris info`](/cli/info-doctor-config/) | Versión, features compiladas, toolchain y proyecto. | Adjuntar a un issue. |
-| [`ferris doctor`](/cli/info-doctor-config/) | Chequeos de salud, con la matriz de features como crítico. | Diagnosticar un arranque fallido. |
-| [`ferris config`](/cli/info-doctor-config/) | `show`/`set`/`get`/`reset`/`edit` con las claves sensibles redactadas. | Ajustar `config/ferris.toml`. |
-| [`ferris role-permissions`](/cli/role-permissions/) | Lee y escribe filas `DocPerm` en la base. | Permisos por rol y DocType. |
+| [`ferris new`](/cli/new/) | Creates a bench (`apps/` + `config/` + `sites/`) or a `--standalone` app. | Starting a project. |
+| [`ferris dev`](/cli/dev/) | Development server with API, Desk and realtime, plus plugin reload. | Programming the app. |
+| [`ferris serve`](/cli/serve-y-run/) | Server with roles from flags, `--site` or `--all-sites`. | Starting a specific instance. |
+| [`ferris run`](/cli/serve-y-run/) | Server with the roles from `server.roles`. | Starting with the project configuration. |
+| [`ferris build`](/cli/build-y-deploy/) | Compiles the component and writes the catalogue package into `apps/<app>/`. | Publishing the artifact. |
+| [`ferris deploy`](/cli/build-y-deploy/) | Docker, Kubernetes, binary or serverless (not implemented). | Deploying the artifact. |
+| [`ferris app`](/cli/app/) | Installs, lists, enables and removes apps from the `apps/` catalogue. | Managing the global catalogue. |
+| [`ferris migrate`](/cli/migrate/) | Schema migrations and plugin-world customizations. | Preparing or updating the database. |
+| [`ferris generate`](/cli/generate/) | WIT, `schema.json`, TypeScript types and Typst templates. | Syncing derived artifacts. |
+| [`ferris tenant`](/cli/tenant/) | Creating, deleting and migrating tenants. | Multi-tenancy. |
+| [`ferris shell`](/cli/shell-benchmark/) | REPL or subcommand passthrough. | Chaining without leaving the CLI. |
+| [`ferris benchmark`](/cli/shell-benchmark/) | API, database, realtime, jobs and print. | Measuring before optimising. |
+| [`ferris info`](/cli/info-doctor-config/) | Version, compiled features, toolchain and project. | Attaching to an issue. |
+| [`ferris doctor`](/cli/info-doctor-config/) | Health checks, with the feature matrix as critical. | Diagnosing a failed boot. |
+| [`ferris config`](/cli/info-doctor-config/) | `show`/`set`/`get`/`reset`/`edit` with sensitive keys redacted. | Adjusting `config/ferris.toml`. |
+| [`ferris role-permissions`](/cli/role-permissions/) | Reads and writes `DocPerm` rows in the database. | Permissions per role and DocType. |
 
-## Disponibilidad según las features de Cargo
+## Availability according to Cargo features
 
-`dev`, `build`, `deploy` y `app` solo existen si la CLI se compiló con la feature
-`wasm` (está en el conjunto por defecto). Una compilación mínima
-(`--no-default-features --features api`) no los ofrece, y `serve`/`run`/`doctor`
-responden con la matriz de features que sí se compiló. Consulta
-[features de compilación](/configuracion/features/) para el conjunto completo.
+`dev`, `build`, `deploy` and `app` only exist if the CLI was compiled with the
+`wasm` feature (it is in the default set). A minimal build
+(`--no-default-features --features api`) does not offer them, and
+`serve`/`run`/`doctor` reply with the feature matrix that was actually compiled.
+See [compile-time features](/configuracion/features/) for the full set.
 
-:::tip[Compilar el binario con otros gates]
+:::tip[Building the binary with other gates]
 ```bash
 docker compose run --rm ferris \
   cargo build -p ferris-cli --release --features full
 ```
-El binario resultante sigue siendo `/workspace/target/release/ferris`; `full`
-añade todos los subsistemas.
+The resulting binary is still `/workspace/target/release/ferris`; `full` adds all
+subsystems.
 :::
