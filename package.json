@@ -16,6 +16,7 @@
     "check": "astro check"
   },
   "dependencies": {
+    "@astrojs/markdown-satteri": "^0.4.10",
     "@astrojs/starlight": "^0.43.1",
     "astro": "^7.4.13",
     "starlight-versions": "^0.10.2"

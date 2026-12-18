@@ -76,7 +76,7 @@ wins: `ferris-server/src/router/` is the complete route table and
 - **Operate in production** → [operations](/operaciones/) and
   [host features](/referencia/host-features/).
 
-:::caution[Status 0.4.5 (pre-1.0)]
+:::caution[Status 0.5.0 (pre-1.0)]
 Ferris is not 1.0 yet: until that version, a **minor** can change the HTTP API or
 the app contract. For anything long-lived, pin a commit or a tag. The full
 policy is in [Versioning](/referencia/versionado/).

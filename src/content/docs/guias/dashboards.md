@@ -5,7 +5,8 @@ description: Declare a dashboard as a document or from an app, seed its widgets,
 
 A dashboard is a route and an ordered list of widget instances. It can be
 declared in two ways and the Desk treats them the same: a `Dashboard` document
-or an app's `describe().dashboards`.
+or a `Dashboard` fixture in the app's `fixtures/*.json` (the fixture owns the
+app's desktop and mobile lists).
 
 ## Option A: `Dashboard` document
 
@@ -16,37 +17,52 @@ The path without recompiling. The document's `name` **is** the dashboard id.
 | `label` | header title (if missing, the id is used) |
 | `route` | Desk URL, e.g. `/proyectos` |
 | `is_default` | show it on `/` (the first one wins) |
-| `style` | `DashboardStyle` object (`background`, `gap_px`, `padding_px`, `border_radius`, `title_full_screen`) |
-| `widgets` | child `Dashboard Widget` table with the placements |
+| `style` | `DashboardStyle` object (`background`, `background_custom`, `gap_px`, `columns`, `row_height_px`, `max_rows`, `title_full_screen`, `expandable`) |
+| `widgets` / `mobile_widgets` | child `Dashboard Widget` tables with the desktop (64 × 36) and mobile (36 × 64) placements |
 
 Each `Dashboard Widget` row is a `WidgetInstance`:
 
 | Field | Meaning |
 |---|---|
 | `widget_id` | unique id inside the dashboard (if missing, `row-{idx}`) |
+| `parent_widget` | container id for flattened `host.container` children |
 | `widget` | `owner.name` reference, e.g. `host.stat` |
 | `label` | this instance's own title |
 | `params` | values as `[[name, value], …]` |
 | `style` | the instance's `StyleSpec` |
-| `span`, `col`, `row`, `rows` | box in the 12-column grid |
+| `span`, `col`, `row`, `rows` | exact box in the list's stage cells: desktop 64 × 36, mobile 36 × 64 |
 
-## Option B: from the app
+## Option B: from the app (fixture)
+
+The app ships `fixtures/dashboards.json` with a `Dashboard` row. `widgets` uses
+desktop 64 × 36 cells and `mobile_widgets` independent 36 × 64 cells:
 
 ```json
-// the app's describe()
 {
-  "dashboards": [{
-    "id": "ops-overview",
+  "doctype": "Dashboard",
+  "records": [{
+    "name": "ops-overview",
     "label": "Operations",
     "route": "/ops-overview",
-    "default": false,
-    "style": { "gap_px": 16, "padding_px": 24 },
+    "is_default": false,
+    "style": { "gap_px": 16, "expandable": true },
     "widgets": [
-      { "id": "borradores", "widget": "host.stat",
-        "params": [["doctype", "Task"], ["docstatus", "0"], ["title", "Drafts"]],
-        "span": 3, "rows": 2 },
-      { "id": "tendencia", "widget": "host.trend",
-        "params": [["doctype", "Task"], ["days", "30"]], "span": 6, "rows": 4 }
+      { "widget_id": "borradores", "widget": "host.stat",
+        "params": [["doctype", "Task"], ["docstatus", "draft"], ["title", "Drafts"]],
+        "span": 21, "rows": 9 },
+      { "widget_id": "recientes", "widget": "host.table",
+        "params": [["doctype", "Work Part"], ["filters", "[[\"workflow_state\",\"equals\",\"Submitted\"]]"],
+                   ["columns", "[{\"field\":\"name\"},{\"field\":\"date\",\"label\":\"Fecha\"}]"]],
+        "span": 64, "rows": 6 }
+    ],
+    "mobile_widgets": [
+      { "widget_id": "borradores", "widget": "host.stat",
+        "params": [["doctype", "Task"], ["docstatus", "draft"], ["title", "Drafts"]],
+        "span": 36, "rows": 9 },
+      { "widget_id": "recientes", "widget": "host.table",
+        "params": [["doctype", "Work Part"], ["filters", "[[\"workflow_state\",\"equals\",\"Submitted\"]]"],
+                   ["columns", "[{\"field\":\"name\"},{\"field\":\"date\",\"label\":\"Fecha\"}]"]],
+        "span": 36, "rows": 11 }
     ]
   }]
 }
@@ -69,9 +85,11 @@ that seed, and from then on the saved row wins.
 
 ## Geometry and style
 
-- `span` goes from 1 to 12; `rows` from 1 to 64; each row is 72 px.
-- A `size`/`min` declared in the widget definition sets the starting size and
-  the minimum the builder lets it shrink to.
+- `span` and `rows` are exact cells of the list's stage (desktop 64 × 36, mobile
+  36 × 64); nothing is scaled.
+- A `Widget` definition's `span`/`rows`/`min_span`/`min_rows` set the desktop
+  starting size and minimum; `mobile_span`/`mobile_rows`/`mobile_min_span`/
+  `mobile_min_rows` set the mobile ones.
 - A widget without cells (missing `col`/`row`) is placed in the first free slot
   when normalizing. That is why a hand-written seed needs no coordinates.
 - Style is resolved in three levels: Desk global → declared → saved override. The
@@ -89,11 +107,21 @@ Anyone with the edit right enters edit mode from the top bar:
 
 1. drag to move and use the corner to resize (confirmed on release);
 2. open the palette and add widgets from the catalogue, grouped by `category`;
-3. adjust title, subtitle, size and parameters in the properties panel;
-4. save: the full list and the dashboard configuration are sent.
+3. select a `host.container` tile to make the palette add widgets **inside**
+   its mini grid, where each child is a normal widget with its own drag, resize,
+   parameters and style; the container itself has independent style properties
+   (background, border, padding, radius, shadow) in **Customization**;
+4. adjust title, subtitle, size and parameters in the properties panel;
+5. save: the full list and the dashboard configuration are sent.
 
 "Cancel" restores the snapshot from when edit mode was entered, not the original
 seed.
+
+A widget definition can be hidden from the visual palette by turning off
+`visible_in_editor` on its `Widget` DocType row (or setting it in a
+`fixtures/*.json` row). It stays resolvable for explicit dashboard documents,
+seeds, fixtures and saved layouts, so private widgets are added by configuration
+rather than offered globally in the editor.
 
 ## Permissions
 

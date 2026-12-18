@@ -55,7 +55,7 @@ ferris app install apps/mi-app
 | NAME-04 `MUST` | No acuñes nombres a mano ni reserves una serie antes de tiempo. En un lote usa `ref`/`$ref`; el motor acuña el nombre dentro de la transacción. | Revisión de `data::write`/`data::apply`. |
 | NAME-05 `MUST` | Los `fieldname` son `snake_case`, en inglés, estables y sin prefijos decorativos (`custom_`, `my_`, `tmp_`). | `rg` del JSON del DocType. |
 | NAME-06 `MUST` | Los DocType son `PascalCase`, en singular y por concepto (`Task`, no `Tasks`; `Sales Invoice`, no `Invoices`). Las tablas hijas se nombran `<Padre> <Parte>` (`Sales Invoice Item`). | Revisión de `doctype.name`. |
-| NAME-07 `MUST` | Los nombres de app, widgets y rutas propias son `kebab-case`; las rutas no pisan prefijos del framework. | `describe()`, `plugin.toml`, router. |
+| NAME-07 `MUST` | Los nombres de app, widgets y rutas propias son `kebab-case`; las rutas no pisan prefijos del framework. | `fixtures/*.json`, `plugin.toml`, router. |
 | NAME-08 `MUST` | No renombres un `fieldname` con datos en producción sin migración explícita; en `0.x` se cambia la forma y se migran los datos, sin alias ni campos “viejos”. | Diff + migración. |
 | NAME-09 `SHOULD` | Declara `title_field` (etiqueta humana en links), `search_fields` (búsqueda global) y `sort_field`/`sort_order` (orden por defecto) cuando aporten valor. | `GET /api/doctype/meta/{doctype}`. |
 | NAME-10 `NEVER` | No uses el `name` como campo editable si la estrategia es del motor (`series`, `uuid`, `random`, `auto_increment`, `expression`, `script`). | Prueba de create con `name` explícito. |

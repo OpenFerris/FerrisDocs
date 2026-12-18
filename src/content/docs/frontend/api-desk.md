@@ -89,6 +89,7 @@ The server's HTTP contract comes from the OpenAPI each `Module` publishes
 | Session | `POST /api/auth/login`, `GET /api/auth/session`, `POST /api/auth/logout`, `/api/auth/preferences`, MFA and recovery | `app/session.tsx` |
 | Navigation | `GET /api/modules`, `GET/PUT /api/desk-layout` | `lib/modules.ts`, `lib/desktop.ts` |
 | Workspace pages | `GET/PUT/DELETE /api/workspace/{name}`, `POST …/reset`, `GET /api/workspaces` | `lib/workspaces.ts` |
+| Workspace dashboard | `/desk/workspace/:workspace` paints `Workspace.dashboard`; `/desk/workspace/:workspace/:doctype` (list), `/new`, `/:name` (document) and `?view=…`/`?filters=…` | `pages/WorkspacePage.tsx` |
 | Extensions | `GET /api/ui-extensions` (dashboards, widgets, pages) | `lib/ui-feed.tsx` |
 | Data | `POST /api/resource/{doctype}/list`, `/api/doctype/{doctype}` and the document routes | `effects/form.ts`, `effects/list.ts`, `lib/meta.ts` |
 | Import and bulk update | `POST /api/data/import/{doctype}`, `POST /api/data/bulk-update/{doctype}` | `components/list/DataImportDialog.tsx`, `BulkUpdateDialog.tsx` |

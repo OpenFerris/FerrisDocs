@@ -83,7 +83,7 @@ In every case:
 5. you validate with `wasm-tools validate` and `wasm-tools component wit`;
 6. you leave the file in `plugins/<app>.wasm`.
 
-The `0.4.5` contract declares the nine exports **and** the 62 imported functions
+The `0.5.0` contract declares the nine exports **and** the 62 imported functions
 as `async func`: every call to the host is awaited. The `request` and `response`
 bodies are `stream<u8>`; outbound HTTP stays as `list<u8>`. It is not a language
 preference: the world fixes the lift and the types. See
@@ -101,8 +101,8 @@ preference: the world fixes the lift and the types. See
 | you do not want to install an extra runtime | Rust or C |
 
 :::tip[Test the contract before choosing]
-A minimal `describe()` and a route that answers `ok` are enough to validate the
-toolchain end to end. Do it before writing the logic: discovering a packaging
+A minimal `describe()` plus a `Route` fixture that answers `ok` is enough to
+validate the toolchain end to end. Do it before writing the logic: discovering a packaging
 problem with a thousand lines on top is more expensive.
 :::
 

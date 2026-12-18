@@ -34,10 +34,10 @@ Desk and the apps use it.
 | `Dashboard` / `Dashboard Widget` | Dashboard and its cards |
 | `Widget` / `Widget Param` | Desk widget (custom element) and the parameter schema it shares with `DocType Action` |
 | `Kanban Board`, `Calendar View`, `List Filter`, `Page` | Saved views and pages |
-| `Dashboard Chart`, `Number Card`, `Custom HTML Block` | Definitions that reference `Workspace Chart`, `Workspace Number Card` and `Workspace Custom Block` |
+| `Dashboard Chart`, `Number Card`, `Custom HTML Block` | Definitions used by dashboards (charts, number cards and custom HTML blocks) |
 | `DocType Layout` | Form layout referenced by `Workspace Link` |
 | `Module Onboarding` | Onboarding flow referenced by `Workspace` |
-| `Workspace` + `Workspace Link`, `Workspace Shortcut`, `Workspace Chart`, `Workspace Number Card`, `Workspace Quick List`, `Workspace Custom Block` | Desk navigation and its blocks (`Shortcut`, `Chart`, etc. are the field labels, not the DocTypes) |
+| `Workspace` + `Workspace Link` + `Workspace Default Link` | Desk navigation and its links. A workspace keeps identity, roles, `links` and `default_links`; it no longer carries shortcuts/charts/number cards/quick lists/custom blocks and gains `dashboard` (the id of its native dashboard). `Workspace Link` admits `link_type=URL` with a `url` column, `filters` (JSON) and `roles` (a `Table MultiSelect` that limits the link to those roles). `Workspace Default Link` maps a `role` to the link the workspace opens on entry (`link` = a workspace link target or `dashboard`) |
 | `Domain` | Domain a workspace or shortcut is restricted to |
 | `Country`, `Currency`, `Language`, `Translation` | GEO data (`GEO` module) |
 

@@ -1,13 +1,13 @@
 ---
 title: Guides
-description: Practical Ferris 0.4.5 recipes — presentation, scripts, public site, jobs, realtime, files, email, reports, integrations and multi-tenant.
+description: Practical Ferris 0.5.0 recipes — presentation, scripts, public site, jobs, realtime, files, email, reports, integrations and multi-tenant.
 ---
 
 Each guide solves a concrete problem with the real code and configuration of
-Ferris `0.4.5`. They are not Rust tutorials: they assume you can read a
+Ferris `0.5.0`. They are not Rust tutorials: they assume you can read a
 `Cargo.toml` and that the project already boots. Ferris has 25 crates split
 across two workspaces and compiles with Rust `1.100.0`; the plugin contract is
-`ferris:framework@0.4.5`.
+`ferris:framework@0.5.0`.
 
 ## Desk and presentation
 

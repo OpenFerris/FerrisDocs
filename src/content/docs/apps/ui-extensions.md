@@ -4,11 +4,12 @@ description: How an app adds pages, dashboards, widgets and its own document vie
 ---
 
 The Desk defines the **frame**: the grid, the chrome, the top bar and the form's
-save. The app contributes definitions from `describe()` and the meeting point is a
-single feed. There are no named mount points: the Desk is an SPA and an app that
-wants to touch a view does so from its own JavaScript over the DOM, with the
-stable hooks below. Actions are not a mount point: they are declared as metadata
-(`DocType Action`) and the Desk paints them in the gap each row chooses.
+save. The app contributes **fixture definitions** of framework DocTypes
+(`Dashboard`, `Widget`, `UI Extension`, `Workspace`, `Folder`) and the meeting
+point is the feed. There are no named mount points: the Desk is an SPA and an
+app that wants to touch a view does so from its own JavaScript over the DOM,
+with the stable hooks below. Actions are not a mount point: they are declared as
+metadata (`DocType Action`) and the Desk paints them in the gap each row chooses.
 
 ## The feed
 
@@ -36,26 +37,19 @@ GET /api/ui-extensions
 does not change and detect a reload, a saved dashboard or an edited widget when it
 does.
 
-Widgets are seeded into the `Widget` DocType and saved dashboards are added
-separately; a read failure is logged and the rest keeps serving.
-
-The `form-view` `declaration` carries no slot name: it is the only **slot** the
-contract defines and the feed publishes it with `slot: "form.view"`. There is no
-catalogue of anchors or per-slot asset loader. Actions — a document, selection,
-row or global button — do not travel in this feed: they are `DocType Action` rows
-in the DocType metadata or in `GET /api/actions`, and are declared in
-`actions/*.json`. For a visual change the metadata does not cover, the app uses
-its JavaScript over the DOM hooks, not a slot the Desk does not paint.
+Widgets, dashboards, UI extensions and workspaces are applied as
+`fixtures/*.json` rows of their DocTypes and read back from the database. A read
+failure is logged and the rest keeps serving.
 
 ## What an app can extend
 
-| Surface | What it provides | Who draws |
-|---|---|---|
-| App page (`website`) | Its own route with its element, with or without chrome | The Desk mounts the component on the route |
-| Dashboard | A grid page with widget instances | The Desk paints the frame; the widget draws its body |
-| Code widget | A `ferris-*` with script and CSS stored in the `Widget` DocType | The app, inside the host card |
-| `form-view` | Replaces the **body** of a DocType's form | The app; the chrome and the save remain the host's |
-| Action (`DocType Action`) | A document, collection, row or global button, with rules, parameters and confirmation | The Desk, in the gap `placement` declares |
+| Surface | Fixture DocType | What it provides | Who draws |
+|---|---|---|---|
+| App page (`website`) | descriptor `website` declaration | Its own route with its element, with or without chrome | The Desk mounts the component on the route |
+| Dashboard | `Dashboard` | A grid page with desktop and mobile widget lists | The Desk paints the frame; the widget draws its body |
+| Code widget | `Widget` | A `ferris-*` with script and CSS stored in the DocType | The app, inside the host card |
+| `form-view` | `UI Extension` | Replaces the **body** of a DocType's form | The app; the chrome and the save remain the host's |
+| Action (`DocType Action`) | `actions/*.json` | A document, collection, row or global button | The Desk, in the gap `placement` declares |
 
 Everything else — a column in the list, a panel in the form, a control that is
 not an action — has no reserved gap: the app inserts it from its JavaScript over
@@ -72,13 +66,26 @@ practical guide, with the selection, row and `Button` recipes, is in
 [Actions](/apps/acciones/); the field contract and the response envelope, in
 [Actions, Links and Customize](/conceptos/actions-links-customize/#doctype-action).
 
-## `form-view`: the declared document view
+## `UI Extension`: the declared form view
 
-It is the only extension declaration the Desk consumes today. It replaces the
-form's body, not the route: the top bar, the save, the history and the
-permissions remain the host's.
+A `UI Extension` fixture row replaces the form's body, not the route: the top bar,
+the save, the history and the permissions remain the host's.
 
-- It must name its `doctype`; without `doctype` it never matches.
+```json
+{
+  "doctype": "UI Extension",
+  "records": [{
+    "name": "nota-vista",
+    "slot": "form.view",
+    "target_doctype": "Nota",
+    "component": "nota-vista",
+    "label": "Note view",
+    "props": [["$titulo", "titulo"]]
+  }]
+}
+```
+
+- It must name `target_doctype`; without it the view never matches a form.
 - `component` is the name of the custom element the app defines: `nota-vista` is
   mounted as `<ferris-nota-vista>`, inside an open shadow root, with the app's CSS
   adopted and without escaping to the rest of the Desk.
@@ -101,69 +108,46 @@ data still goes through the server's permissions.
 
 ## Widgets
 
-A widget has two levels:
+A widget has two levels, both fixture rows:
 
-1. **definition** (`widget-def`): published to the global catalogue under
+1. **definition** (`Widget`): published to the global catalogue under
    `owner.name` and any dashboard can instantiate it;
-2. **instance** (`widget-instance`): a placement with parameters and size in the
-   `grid-12` grid.
+2. **placement** (`Dashboard Widget`): a row inside a `Dashboard` with its
+   parameters and box in **stage cells** (desktop 64 × 36, mobile 36 × 64).
 
-```wit
-record widget-def {
-    name: string,
-    label: string,
-    component: string,
-    code-path: option<string>,
-    script: option<string>,
-    stylesheet: option<string>,
-    ssr: option<string>,
-    renderer: option<string>,
-    kind: string,
-    params: list<widget-param>,
-    events: list<string>,
-    size: option<grid-size>,
-    min: option<grid-size>,
-    style: option<style-spec>,
-    // …
+```json
+{
+  "doctype": "Widget",
+  "records": [{
+    "name": "mi-app.tareas",
+    "app": "mi-app",
+    "widget_name": "tareas",
+    "label": "Tareas",
+    "component": "tareas",
+    "kind": "chart",
+    "span": 32, "rows": 6,
+    "min_span": 16, "min_rows": 3,
+    "mobile_span": 18, "mobile_rows": 11,
+    "mobile_min_span": 9, "mobile_min_rows": 6,
+    "code_path": "ui/widgets/tareas.js",
+    "script": "export default class extends HTMLElement { … }"
+  }]
 }
 ```
 
-`name` is kebab-case (lowercase, digits and hyphens). The definition owns the
-custom element: N instances mount N independent copies. `events` lists the events
+`name` is the document name (`app.widget`), `widget_name` is kebab-case (lowercase
+and hyphens). The definition owns the custom element: N instances mount N
+independent copies. `span`/`rows` and `min_span`/`min_rows` are desktop 64 × 36
+cells; `mobile_span`/`mobile_rows` and `mobile_min_span`/`mobile_min_rows` are
+mobile 36 × 64 cells. No 12-unit scaling is applied. `events` lists the events
 the definition declares, and the gap publishes `data-widget` and `data-instance`
 to correlate each copy with its placement.
 
-```wit
-record widget-instance {
-    id: string,
-    widget: string,               // "mi-app.tareas" or "tareas"
-    label: option<string>,
-    params: list<tuple<string, string>>,
-    span: option<u8>,             // 1..=12
-    col: option<u8>,
-    row: option<u16>,             // 0 = first free cell
-    rows: option<u8>,             // 1..=64 rows of 72 px
-    style: option<style-spec>,
-}
-```
-
-### What the host does with a widget
-
-The host owns the card: the title, the subtitle and the frame are its own. If the
-reference does not resolve, it paints an explicit placeholder that names the
-widget; if it resolves, it leaves the gap with `aria-busy` while loading and then
-mounts the body, which depends on the definition:
-
-- **Native widget** (`host.stat`, `host.trend`, `host.table`): the Desk draws it
-  with real data from the list endpoint, as the signed-in user. There is no module
-  to load (`renderer` in the row).
-- **Code widget**: the Desk loads the `code_url` module and mounts the
-  `ferris-<component>` in the gap's shadow root, with `data-widget`,
-  `data-component`, `data-label` and `data-params`. The module and the stylesheet
-  come from the `Widget` DocType row, not from the app manifest.
-- An empty `component`, a URL outside `/api/widgets/…` or `/plugins/…`, or an
-  element the app never defines leave a visible error with a retry button. An
-  `iframe` is never mounted pretending to be a widget.
+Container children (`host.container`) are flattened inside each dashboard list
+with `parent_widget`: the container is a normal row and each child is a following
+row with `parent_widget` naming its container's `widget_id` (the parent must
+appear earlier; a dangling or forward reference is treated as a top-level row).
+The host rebuilds nested children in declaration order up to 8 levels.
 
 ### Where the bytes come from
 
@@ -174,80 +158,82 @@ mounts the body, which depends on the definition:
 | `/api/widgets/<app>/<name>/style.css` | the stored `stylesheet` |
 | `/plugins/<app>/widget/<widget>?params=…` | `ui-widget(...)`: the HTML the app returns |
 
-If `code-path` is declared, the module is served at that original route
+If `code_path` is declared, the module is served at that original route
 (`/plugins/<app>/asset/…`) so that its relative `import`s resolve; without
-`code-path`, the module is served from `/api/widgets/…/script.js` and must be
+`code_path`, the module is served from `/api/widgets/…/script.js` and must be
 self-contained. On the `ui-widget` route, the parameters travel as a JSON array of
 pairs in the query; in a card, the instance passes those same pairs to the element
 in `data-params`, with its reference in `data-widget`.
 
-The `ui-widget` export is still in the contract and the host publishes it at
-`/plugins/<app>/widget/<widget>`: it is full HTML, not a fragment for the grid. A
-`DocType Action` with `action_type = Widget` navigates to that route. Dashboard
-cards, on the other hand, mount the custom element; they do not consume that HTML.
-
-## Workspaces and folders
-
-`folder` groups icons in the Desk grid and `workspace` is a sidebar section. Their
-`items` are flat rows with `id` and an optional `parent` (the group must appear
-first); the host rebuilds the tree. `icon` is a **Lucide id from the full
-catalogue** —not a closed list, so any icon from <https://lucide.dev/icons> is
-valid—, an inline SVG or an image URL; the Desk resolves the id directly and
-sanitises the SVG before mounting it. Grid folders and buttons accept the three
-forms, and the folder editor has a "Custom icon" field to paste the id, the SVG or
-the URL. In a link, `doctype` wins over `href`.
-
-## Assets
-
-The `asset` `declaration` lists the scripts and stylesheets the Desk loads to
-define your custom elements. They are served at `/plugins/<app>/asset/<path>` with
-the content type deduced from the extension (`js`, `css`, `json`, `html`, `svg`,
-`png`, `jpg`, `webp`, `woff2`, `wasm`; the rest falls back to
-`application/octet-stream`).
-
-```wit
-asset("assets/nota.js"),
-asset("assets/nota.css"),
-```
-
-A `.js` asset that matches a widget's `code-path` can be served from the edited
-`Widget` DocType row, so that a Desk edit wins over the embedded copy and the
-relative imports keep resolving.
-
-**The app's build is the app's responsibility.** The server does not compile
-`.ts`/`.vue`/`.scss`, does not run a bundler or watch the assets: `ui-asset`
-returns the bytes the guest has under `assets/`. What the host does guarantee is
-the browser cache:
-
-- Every response carries a weak `ETag` (SHA-256 of the bytes), so a `GET` with
-  `If-None-Match` is answered `304` with no body.
-- A name with a hash (`app.3f2a1b9c.js`, `app-3f2a1b9c.js`) or a
-  `?v=`/`?hash=`/`?version=`/`?digest=` query with a digest is served
-  `Cache-Control: public, max-age=31536000, immutable`.
-- A name without a hash is served `public, max-age=300, must-revalidate`: the
-  browser revalidates cheaply instead of keeping a stale copy.
-
-The current `plugin.toml` brings no per-asset hashes, so the host computes them
-from the bytes; if your pipeline already emits hashed names, use them and the
-response will be immutable with no extra configuration.
-
 ## Dashboards
 
-```wit
-record dashboard {
-    id: string,
-    label: string,
-    route: string,
-    default: bool,
-    style: option<dashboard-style>,
-    widgets: list<widget-instance>,
+A dashboard is a `Dashboard` fixture row with its desktop and mobile widget
+lists:
+
+```json
+{
+  "doctype": "Dashboard",
+  "records": [{
+    "name": "sales-overview",
+    "label": "Sales",
+    "route": "/sales-overview",
+    "widgets": [
+      { "widget_id": "monthly", "widget": "mi-app.sales-chart",
+        "span": 32, "col": 0, "row": 0, "rows": 6 }
+    ],
+    "mobile_widgets": [
+      { "widget_id": "monthly", "widget": "mi-app.sales-chart",
+        "span": 36, "col": 0, "row": 0, "rows": 11 }
+    ]
+  }]
 }
 ```
 
+`widgets` is the desktop 64 × 36 arrangement and `mobile_widgets` the independent
+mobile 36 × 64 arrangement; coordinates and footprints are exact cells of their
+stage. An empty `mobile_widgets` list derives a proportional mobile seed from the
+desktop list. Container children use `parent_widget` within each list
+independently.
+
 `route` cannot be `/` or start with a reserved Desk prefix (`/api`, `/plugins`,
-`/desk`, `/dashboard`, `/app`, `/settings`, …). The dashboard marked `default` is
-the one shown at the dashboard root. An invalid or duplicate route is discarded
-with a warning in the log.
+`/desk`, `/dashboard`, `/app`, `/settings`, …). The dashboard marked `is_default`
+is the one shown at the dashboard root. An invalid or duplicate route is
+discarded with a warning in the log.
+
+## Workspaces and folders
+
+`Folder` groups icons in the Desk grid and `Workspace` is a sidebar section:
+
+```json
+{
+  "doctype": "Folder",
+  "records": [{ "name": "apps", "label": "Apps", "icon": "package" }]
+}
+```
+
+```json
+{
+  "doctype": "Workspace",
+  "records": [{
+    "name": "mi-app",
+    "label": "Mi app",
+    "title": "Mi app",
+    "module": "mi-app",
+    "icon": "package",
+    "folder": "apps",
+    "type": "Workspace",
+    "standard": true,
+    "public": true,
+    "links": [
+      { "type": "Link", "label": "Nota", "link_type": "DocType", "link_to": "Nota" }
+    ]
+  }]
+}
+```
+
+`icon` is a **Lucide id from the full catalogue** —not a closed list, so any
+icon from <https://lucide.dev/icons> is valid—, an inline SVG or an image URL;
+the Desk resolves the id directly and sanitises the SVG before mounting it.
 
 ## Website
 

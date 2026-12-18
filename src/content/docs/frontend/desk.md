@@ -25,7 +25,7 @@ allow or deny.
 | `/desk/:module/:doctype/new` | `FormPage` | New document. It is a literal in addition to a valid `:name`; the router prioritises the literal. |
 | `/desk/:module/:doctype/:name` | `DocRoute` | The third segment is a `layout`, a collection word (`list`, `kanban`, `calendar`, `tree`, `gantt`, `report`) or a document name. |
 | `/report/:name` | `ReportPage` | Legacy report routes. |
-| `/workspace/:name` | `WorkspacePage` | A saved workspace page. |
+| `/desk/workspace/:workspace` | `WorkspacePage` | A workspace: paints its native dashboard. Sub-routes `/desk/workspace/:workspace/:doctype` (list), `/new`, `/:name` (document) and `?view=list|kanban|calendar|tree|gantt|report` for the collection. |
 | `/kanban/:doctype`, `/calendar[/:doctype]`, `/tree/:doctype`, `/gantt/:doctype` | the collection views | Legacy routes that still work; the switcher links to the canonical ones. |
 | `/settings[/…]` | `SettingsPage` | Each section is a real URL: General, Permissions, DocTypes, Workspaces, Security and About. |
 | `*` | `PluginPage` | Page declared by an app. It is the last route on purpose: nothing falls into a silent 404. |
@@ -65,8 +65,14 @@ breadcrumbs → status → secondary icons → view switcher → primary action 
 
 There is no second action row in the page body. Search, notifications and the
 account menu stay global even when a route owns the rest of the bar.
+On a phone the bar keeps its navigation row (back/site mark, search,
+notifications, account) and paints the route row only when that row would carry
+at least one real element: a crumb or full-screen title, an action, a switcher,
+the menu or a shell global action. A read-only dashboard without the expand
+button (or a plugin page with no action) drops that row instead of painting an
+empty band.
 
-## Workspaces: `/desk` and `/workspace/:name`
+## Workspaces: `/desk` and `/desk/workspace/:workspace`
 
 - **The grid** (`/desk`) comes from `GET /api/modules` (the workspaces the apps
   declare) and from `GET /api/desk-layout` (order, folders and hidden icons).
@@ -79,14 +85,28 @@ account menu stay global even when a route owns the rest of the bar.
   icon is the **Ferris logo** as inline SVG (the same one used by the site and the
   favicon), not a Lucide name. A folder or workspace icon accepts a Lucide id, an
   inline `<svg>` (which the Desk sanitises) or an image URL.
-- **A workspace page** (`/workspace/:name`) is data, not schema:
-  `GET /api/workspace/{name}` returns flags, roles and a `blocks` object with the
-  keys `links`, `shortcuts`, `charts`, `number_cards`, `quick_lists` and
-  `custom_blocks`. Each block paints what its document declares and, if the
-  target does not exist, says so instead of inventing a series. `PUT` saves (it
-  accepts both the `blocks` object and the flat `shortcuts`/`links`/… tables,
-  which are normalised inside), `DELETE` removes a non-standard page and
-  `POST /api/workspace/{name}/reset` reapplies the app's declaration.
+- **A workspace** (`/desk/workspace/:workspace`) keeps its identity, roles and
+  navigation `links`; it no longer carries its own body (shortcuts, charts,
+  number cards, quick lists or custom blocks). It gains `dashboard`: the id of
+  the native dashboard painted at `/desk/workspace/:workspace` (it may be a
+  dashboard declared by an app or a `Dashboard` document). `GET /api/workspace/{name}`
+  returns flags, roles and a `links` collection; `Workspace Link` rows of type
+  `DocType` generate `/desk/workspace/<ws>/<doctype>` and accept `filters`
+  (fixed JSON filters) that travel in `?filters=` and are applied as base,
+  visible, non-removable filters combined with `AND` with the user's. `link_type=URL`
+  with a `url` column replaces the old `Workspace Shortcut`. `PUT` saves, `DELETE`
+  removes a non-standard page and `POST /api/workspace/{name}/reset` reapplies
+  the app's declaration. Inside the workspace: `/desk/workspace/:workspace/:doctype`
+  (list), `/new`, `/:name` (document) and `?view=list|kanban|calendar|tree|gantt|report`
+  to pick the collection. El primer item de todo workspace es siempre
+  **Dashboard** (`/desk/workspace/<ws>`): `/api/modules` lo deriva, no se guarda
+  en `links`, así que no puede faltar ni borrarse. El dashboard del workspace
+  lleva el widget host `host.links`, que pinta los enlaces agrupados (DocTypes,
+  rutas y URLs) como la antigua página; en los builtin se genera como primer
+  widget del board.
+- The builtin workspaces receive a host-generated dashboard (id = the workspace
+  name, route `/board/<name>`) with stats of their first DocTypes and a table of
+  recent items; it is editable by layout like any dashboard.
 
 `ferris-api` rebuilds `Workspace.content` from the child tables on every write:
 the `content` you read is a cache, not a blob to be edited by hand.
@@ -105,7 +125,31 @@ handle. In icon mode the labels disappear and the tooltips come from
   `/settings`), the last one chosen wins.
 - Order and groupings are the user's preference (`User.sidebar_preferences`,
   served by `/api/auth/preferences`); `localStorage` is only an instant-paint
-  cache.
+  cache. The mobile bottom bar, its **More** screen and the settings tab editor
+  apply that same overlay, so a hidden link cannot return by changing device.
+- The mobile bar's installation defaults are the `Mobile Navigation` Single
+  (`global_tabs`, `workspace_tabs`); each account layers its own
+  `mobile_preferences.tabs` over them. Home is always the first global tab.
+- A tab key is not limited to a workspace: the settings card adds DocTypes,
+  Desk routes and external URLs. The stored key carries its type:
+  `doctype:<Name>` (optionally `doctype:<module>/<Name>` outside a workspace),
+  `route:/desk/...`, `url:https://...`, `workspace:<name>` (global bar only), or
+  a bare workspace name / workspace-link key. A bare key is always resolved as
+  one of the workspace's own links, so hiding that link removes the tab instead
+  of turning it into an unrelated route.
+- `Workspace Link.roles` (`Table MultiSelect` over `Role`) limits a link to the
+  users holding one of those roles; empty means everyone the workspace admits.
+  A group whose every child is filtered out is not drawn. The filter runs on the
+  server (`/api/modules`, `workspace.list`, the page read), so a restricted link
+  is never shipped to a browser that could render it.
+- `Workspace.default_links` (`Workspace Default Link`: `role` + `link`) chooses
+  the link opened when entering the workspace. Rows are evaluated in order: the
+  first role the viewer holds wins, then the role-less row, then the workspace
+  dashboard. `link` is the target of one of the workspace's links (its route or
+  URL) or the literal `dashboard`; an unknown target falls back to the
+  dashboard. The resolved route travels as `default_route` in `/api/modules`
+  and the workspace read, and the Desk uses it for the grid tile, the workspace
+  switcher and the global mobile tab.
 - `Ctrl+K` / `Cmd+K` opens the global search palette: favourites and recents with
   an empty query and results from `/api/search` as soon as you type.
 - Notifications arrive over SSE from `/api/notifications/stream`. The unread

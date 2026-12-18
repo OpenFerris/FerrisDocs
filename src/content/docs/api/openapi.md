@@ -17,7 +17,7 @@ list of registered methods. It is OpenAPI **3.0.3**.
   "openapi": "3.0.3",
   "info": {
     "title": "Ferris API",
-    "version": "0.4.5",
+    "version": "0.5.0",
     "description": "Ferris REST, JSON-RPC and batch API."
   },
   "x-ferris-methods": ["files.list"],

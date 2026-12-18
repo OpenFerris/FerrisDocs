@@ -1,9 +1,9 @@
 ---
 title: Asynchronous execution and threads
-description: The 62 imported functions and nine asynchronous exports of the 0.4.5 contract, the stream<u8> bodies, the instance pool, the durable outbox and the opt-in thread policy.
+description: The 62 imported functions and nine asynchronous exports of the 0.5.0 contract, the stream<u8> bodies, the instance pool, the durable outbox and the opt-in thread policy.
 ---
 
-The `0.4.5` contract is asynchronous in both directions: the 62 functions of the
+The `0.5.0` contract is asynchronous in both directions: the 62 functions of the
 imported interfaces and the world's nine exports are `async func`, and the bodies
 of the app's request and response are `stream<u8>`. The default target of a new
 app is still `wasm32-wasip3`; threads are still an opt-in exception that cannot be
@@ -11,7 +11,7 @@ published today.
 
 ## The whole contract is asynchronous
 
-Since `ferris:framework@0.4.5`, the 62 imported functions —`data`, `http`,
+Since `ferris:framework@0.5.0`, the 62 imported functions —`data`, `http`,
 `streams`, `datagrams`, `dns`, `platform`, `config`, `cache`, `jobs`, `pki`,
 `process` and `events`— and the nine exports of the `ferris-app` world are
 `async func`:
@@ -119,7 +119,7 @@ It also pins `wasm32-wasip3` and `wasm32-wasip2` in `rust-toolchain.toml`, so th
 same checkout can build a new app and an older one. An app created before `0.4.0`
 that declares `wasm32-wasip2` **keeps building there**: the app's declaration
 rules and upgrading `ferris` does not move it off its target. To load it on a
-`0.4.5` host it has to be recompiled against the new contract (WIT `0.4.5`,
+`0.5.0` host it has to be recompiled against the new contract (WIT `0.5.0`,
 `async` imports and exports) and its bodies adapted to `stream<u8>`; the target
 can stay preview 2. The full order in which `ferris build` and `ferris dev`
 resolve the target is in [`ferris build`](/cli/build-y-deploy/).

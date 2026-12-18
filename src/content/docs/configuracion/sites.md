@@ -39,12 +39,18 @@ sites/                              # FERRIS_SITES_DIR or <bench>/sites
 apps/                               # GLOBAL scope (FERRIS_APPS_DIR)
 └── <app>/
     ├── <app>.wasm
-    ├── plugin.toml                 # manifest + [config] defaults
-    ├── world/                      # TEMPLATE copied into the site
+    ├── plugin.toml                 # generated from world/plugin.toml
+    ├── world/                      # durable metadata source + TEMPLATE copied into the site
+    │   ├── plugin.toml             # manifest source
     │   ├── customizations/
-    │   ├── data/
+    │   ├── data/                   # runtime-only in an instance
     │   ├── files/
-    │   └── secrets/
+    │   ├── secrets/
+    │   ├── doctypes/
+    │   ├── fixtures/
+    │   ├── hooks.json
+    │   ├── locales/
+    │   └── docperm.toml
     └── assets/
 ```
 
@@ -288,6 +294,10 @@ currency = "EUR"
 ```
 
 A package is a directory with `plugin.toml`, `<name>.wasm` and `world/`.
+`world/plugin.toml` is the manifest source; `ferris build` generates the
+package-root `plugin.toml` from it. `world/locales/` and `world/docperm.toml`
+travel inside the template: `ferris site install-app` copies them with the rest
+of the instance world and applies the permissions to that site.
 
 ## Commands
 

@@ -184,7 +184,7 @@ Antes de escribir código, decide qué pieza resuelve el problema:
 | Guardar datos con permisos, formulario y lista | `doctypes/*.json` | una tabla propia en `/world` |
 | Una regla que debe cumplirse siempre | hook `validate` / `Server Script` | `depends_on` o un Client Script |
 | Una operación de servidor reutilizable | método publicado (`/api/method`) | una ruta nueva si basta un método |
-| Un endpoint HTTP propio | `route` en `describe()` | `/plugins/<app>/*` en producción |
+| Un endpoint HTTP propio | fila `Route` en `fixtures/*.json` | `/plugins/<app>/*` en producción |
 | Varias escrituras atómicas | `data::apply` con `ref`/`$ref` | un bucle de `data::write` |
 | Trabajo largo o reintentable | `jobs::enqueue` / `jobs::schedule` | hacerlo dentro de `handle-request` |
 | Un botón sobre un documento o una lista | `DocType Action` en `actions/*.json` | inyectar HTML en la barra |
@@ -362,8 +362,8 @@ Una regla de negocio va en `validate` (o `patch`), no en `depends_on`:
 Una app que solo aporta DocTypes, permisos y navegación **no necesita** rutas ni
 métodos. Si necesita API:
 
-- `route` en `describe()` → `handle-request` con el `route-id` declarado.
-- `method` en `describe()` → `POST /api/method/<name>` con
+- fila `Route` en `fixtures/*.json` → `handle-request` con `route-id` = su `name`.
+- fila `Method` en `fixtures/*.json` → `POST /api/method/<name>` con
   `route-id = "method:<name>"`.
 - El host **no interpreta placeholders**: te pasa el `path` restante y lo
   parseas tú.
@@ -383,7 +383,7 @@ Lo mínimo para que un DocType sea usable en el Desk:
 1. Un `folder` (“Apps”, icono `package`).
 2. Un `workspace` con `items` que apunten al DocType
    (`doctype: "Task"`, `route: None`).
-3. Opcional: `form-view`, `widget`, `dashboard`, `website`, `asset`.
+3. Opcional: filas `UI Extension`, `Widget` y `Dashboard` en `fixtures/*.json`, y `website`/`asset` en `describe()`.
 
 Un DocType sin workspace es accesible por URL pero no aparece en el menú.
 
@@ -796,7 +796,7 @@ Matriz de dónde poner código:
 | Quiero | Usa | Límite |
 |---|---|---|
 | Validar/mutar en el ciclo del documento | `doctype-event` o `Server Script` | El motor es la autoridad. |
-| Reaccionar a un DocType ajeno | `hooks.json` + método publicado | Requiere el método en `describe()`. |
+| Reaccionar a un DocType ajeno | `hooks.json` + método publicado | Requiere la fila `Method` del app en `fixtures/*.json`. |
 | Ajustar el formulario en el navegador | `Client Script` | No es seguridad. |
 | Un cálculo determinista antes de validar | `patch` | Devuelve solo campos declarados. |
 | Una operación reutilizable | método publicado | Sin estado global. |
@@ -856,11 +856,16 @@ Detalle en `references/documentos-rutas-ciclo.md` y `/apps/data/`.
 ## 12. Descriptor, rutas y métodos
 
 `describe()` devuelve `descriptor { capabilities, declarations, version }`.
-`declarations` es una **lista plana**; cada variante declara una cosa:
+`declarations` es una **lista plana** de declaraciones de runtime:
+`theme`, `website`, `config`, `locale`, `asset`, `subscription`, `auth-mode`,
+`http-policy`, `tls-client`, `tls-server`, `requires-app`.
 
-`route`, `theme`, `folder`, `workspace`, `method`, `form-view`, `widget`,
-`dashboard`, `website`, `config`, `locale`, `asset`, `subscription`,
-`auth-mode`, `http-policy`, `tls-client`, `tls-server`, `requires-app`.
+Las definiciones de **routes, methods, folders, workspaces, form views, widgets
+y dashboards** son **fixtures** en `fixtures/*.json` de los DocTypes `Route`,
+`Method`, `Folder`, `Workspace`, `UI Extension`, `Widget` y `Dashboard`. El
+pipeline de fixtures sella el `app` de esas filas; no viajan por `describe()`.
+El scaffold `ferris new` escribe `fixtures/route.json`, `fixtures/method.json`,
+`fixtures/folder.json` y `fixtures/workspace.json`.
 
 Reglas:
 
@@ -869,13 +874,14 @@ Reglas:
   `config`, `scheduler`, `notifications`, `pubsub`).
 - Una específica se declara **y** el operador la aprueba en `grants.toml`; sin
   aprobación, `permission-denied` con el nombre de la capability.
-- `route.path` es un prefijo por segmentos; gana el match más largo. `/` y los
-  primeros segmentos reservados (`api`, `desk`, `plugins`, `static`, `files`,
-  `events`, `socket.io`, `pkg`, `health`, `login`, `logout`, `assets`,
-  `favicon.ico`) se rechazan.
+- Una `Route` declara `name` (route id), `path`, `method`, `kind`, `auth`,
+  `body_limit`, `tls_server` y `listener`. `path` es un prefijo por segmentos;
+  gana el match más largo. `/` y los primeros segmentos reservados (`api`,
+  `desk`, `plugins`, `static`, `files`, `events`, `socket.io`, `pkg`, `health`,
+  `login`, `logout`, `assets`, `favicon.ico`) se rechazan.
 - `auth`: `none` (anónimo), `session` (401 antes de despachar) o
-  `capability("<name>")` (`x-ferris-capability` contra `route.<name>.token`).
-- `method` se publica en `/api/method/<name>`; llega a `handle-request` con
+  `capability:<name>` (`x-ferris-capability` contra `route.<name>.token`).
+- Una `Method` se publica en `/api/method/<name>`; llega a `handle-request` con
   `route-id = "method:<name>"`. `overrides = true` no crea: reemplaza el handler
   de ese nombre y exige la capability `overrides` y un método debajo.
 - Un `config` es **schema**, no valor. `value-type`: `string`, `number`, `bool`
@@ -884,7 +890,7 @@ Reglas:
   arranque/instalación falla.
 - Un cambio de declaración exige recargar; una **ruta nueva** exige reiniciar.
 
-En producción, el entry point es la ruta declarada o
+En producción, el entry point es la ruta definida en `fixtures/route.json` o
 `/api/plugins/<app>/*`; `/plugins/<app>/*` (forward genérico) solo existe en
 `ferris dev`.
 
@@ -902,6 +908,103 @@ No hay slots de extensión. Las cinco superficies soportadas:
 | `form-view` | Reemplaza el **cuerpo** del formulario de un DocType; la barra, el guardado y los permisos siguen siendo del host. |
 | `DocType Action` | Botón de documento, colección, fila o global, con reglas, parámetros y confirmación. |
 
+- Un `Workspace` (fixture) declara sus `links` y `dashboard`: el id del
+  dashboard nativo que pinta `/desk/workspace/:workspace`; `folder` apunta a una
+  fila `Folder`. No lleva shortcuts,
+  charts, number cards, quick lists ni custom blocks. Los items DocType generan
+  `/desk/workspace/<ws>/<doctype>` y admiten `filters` (JSON) que viajan en
+  `?filters=` como filtros base, visibles y no removibles. `/api/modules` añade
+  siempre **Dashboard** como primer item, sin guardarlo en `links`.
+- Para reproducir la antigua página de enlaces dentro del dashboard, declara el
+  widget host `host.links` con `params: [["workspace", "<ws>"], ["title", "Links"]]`;
+  pinta la navegación agrupada del workspace (DocTypes, rutas y URLs).
+- `host.container` es un widget envoltorio: su cuerpo es un mini grid de
+  instancias normales (`children` en el layout guardado de cada escenario). El
+  contenedor se mueve/redimensiona/estiliza como cualquier tile (fondo, borde,
+  radio, padding, sombra en `style`); sus hijos se añaden desde el catálogo con
+  el contenedor seleccionado y se mueven/redimensionan/editan dentro de su grid
+  interna con las mismas reglas y mínimos. El grid interno usa las mismas
+  celdas que el escenario (columnas = `span` del contenedor, filas = `rows`) y
+  admite contenedores anidados hasta 8 niveles; al redimensionar el contenedor
+  los hijos se renormalizan o se descartan si no caben. Los hijos viajan en
+  `WidgetInstance.children` por escenario; un widget que no es contenedor
+  descarta `children`. En el fixture `Dashboard`, las filas `Dashboard Widget`
+  llevan `parent_widget` con el `widget_id` del contenedor (el padre antes;
+  referencia huérfana o futura pasa a primer nivel; el host reconstruye
+  `children` en orden hasta 8 niveles). Tamaño por defecto 32 × 12 escritorio y
+  18 × 21 móvil (mínimo 11 × 6 / 6 × 11) y padding de 8 px sin superficie.
+- Todo widget puede ocultarse del catálogo del editor visual con
+  `visible_in_editor = false` en su fila del DocType `Widget` (o en un fixture
+  `fixtures/*.json` con `doctype: "Widget"`). La definición sigue en el feed y
+  se resuelve por referencia para dashboards declarados, fixtures, documentos
+  `Dashboard` y layouts guardados; solo desaparece de la paleta **Add widget**.
+  Un seed de app sin valor explícito no pisa la elección del administrador.
+- Todo widget acepta el parámetro reservado `visible_when` (pestaña
+  **Avanzado** del inspector): árbol JSON `all`/`any`/`not` con hojas
+  `{"doc":"campo","op":"equals","value":"…"}` (documento actual del dashboard),
+  `{"method":"app.metodo","args":{…},"field":"…"}` (POST `/api/method/…`; por
+  defecto compara el resultado con `true`) y `{"query":"nombre",…}` con
+  `{"queries":{…},"visible_when":…}`. Mismos operadores que `host.action`.
+  Oculto conserva siempre su celda y tamaño (`visibility: hidden` en vista); en
+  edición se muestra para poder seleccionarlo; JSON/consulta/método fallido
+  hace fail-open visible.
+- `host.action` pinta un botón que llena su tile: `params` incluye `label`
+  (texto o clave del catálogo; con `title` se sustituye `{title}` en la
+  traducción), `action` (`navigate`, `url` o `method`),
+  `route`/`href`/`method`, `args` (JSON), `icon`, `variant` (`default`/
+  `primary`, `outline`, `secondary`, `ghost`, `destructive`/`danger`, `accent`,
+  `warning`, `success`, `info`, `muted`, `bordered`, `link`), `disabled`
+  (booleano estático) y `conditions` (JSON) para reglas según datos. El texto
+  y el icono escalan con el tile.
+- `host.action.conditions` declara `queries` con nombre (cualquier DocType,
+  `filters`, `order_by`, `limit`, `fields`, u `operation`/`field` agregado) y
+  reglas `disabled_when`, `hidden_when` y `variant_when` con `all`/`any`/`not`
+  y hojas `{query, field, op, value}` (`equals`, `not_equals`, `contains`,
+  `not_contains`, `in`, `not_in`, `gt`, `gte`, `lt`, `lte`, `exists`, `empty`,
+  `matches`). Las consultas list exponen `count`, `exists` y el último
+  documento (`field: "workflow_state"`); las agregadas exponen `value`,
+  `count`, `total` y `exists`. Un fallo de consulta o JSON deja el botón
+  usable (fail-open).
+- `host.stat` es el KPI: llena el tile y escala el número con su altura
+  (container queries), así que su tamaño de letra cambia al redimensionarlo.
+  Acepta `docstatus` (`all`/`draft`/`submitted`/`cancelled`), `filters` (JSON
+  `[[campo, operador, valor]]` o `{campo: valor}`), `aggregate`
+  (`count`/`sum`/`avg`/`min`/`max`) y `field` (campo numérico de la
+  agregación); formatea el resultado con el locale de la cuenta.
+- `host.table` acepta `filters` (mismo JSON) para listar solo los documentos
+  que cumplen la condición y `columns` (array JSON de campos o `{field, label}`)
+  para declarar las columnas visibles y su orden; vacío mantiene
+  Nombre/Creado/Estado. La declaración fija la proyección `fields` del listado,
+  usa las etiquetas del DocType o el override, formatea números/monedas con el
+  locale y la precisión del campo, pinta Checks como ✓/— y `status`/`docstatus`
+  como badge. `host.trend` acepta `date_field`, `aggregate`, `field` y `filters`
+  para pintar tendencias por fecha de trabajo o importe además del recuento por
+  `creation`.
+- La navegación móvil tiene dos capas: los defaults del Single `Mobile
+  Navigation` y el override por cuenta en `User.mobile_preferences.tabs`. La
+  barra inferior, su pantalla **More** y `host.links` aplican el mismo
+  `User.sidebar_preferences` que el rail; un enlace oculto no reaparece al
+  cambiar de dispositivo. La app puede sembrar esas preferencias por usuario
+  (por ejemplo al vincular un empleado), pero son presentación, no permisos.
+- Una pestaña no tiene por qué ser un workspace: las claves admiten
+  `doctype:<Name>` (o `doctype:<module>/<Name>` fuera de un workspace),
+  `route:/desk/...`, `url:https://...` y, en la barra global,
+  `workspace:<name>`. Una clave sin prefijo se resuelve siempre como un enlace
+  del workspace, así que ocultar ese enlace quita la pestaña en vez de
+  convertirla en una ruta suelta.
+- Un DocType elige la vista de colección inicial con `default_view` (`list` por
+  defecto; `kanban`, `calendar`, `tree`, `gantt`, `report` si están habilitadas).
+  El Desk recuerda además la última vista abierta por cuenta en
+  `User.view_preferences` y la usa al entrar al índice del DocType mientras siga
+  habilitada; las rutas explícitas (`.../list`, `.../calendar`, `?view=list`) no
+  se redirigen.
+- `Workspace Link.roles` (Table MultiSelect sobre `Role`) limita un enlace a
+  quienes tienen alguno de esos roles; vacío = todos los admitidos por el
+  workspace, y un grupo sin hijos visibles no se pinta. `Workspace.default_links`
+  (`Workspace Default Link`: `role` + `link`) decide qué enlace abre el
+  workspace al entrar: gana la primera fila cuyo rol tenga el usuario, luego la
+  fila sin rol, luego el dashboard. El servidor resuelve y envía `default_route`;
+  el cliente no replica la regla.
 - `form-view` **debe** nombrar su `doctype`; sin él nunca coincide. El elemento
   se monta como `<ferris-<component>>` en un shadow root abierto; recibe
   `data-doctype`, `data-name`, `data-module`, `data-owner`, `data-component`,
@@ -909,8 +1012,27 @@ No hay slots de extensión. Las cinco superficies soportadas:
   emite `ferris-document` con `{ doctype, name, module, document }`.
 - Si la app falla al montar el `form-view`, **no** hay fallback al formulario de
   metadata: es un reemplazo explícito.
-- Un widget tiene definición (`widget-def`, nombre kebab-case) e instancia
-  (colocación en la rejilla). El host pinta la tarjeta; la app pinta el cuerpo.
+- Un `Dashboard` (fixture) separa `widgets` (escritorio 64 × 36) y
+  `mobile_widgets` (móvil 36 × 64), en celdas exactas de cada escenario; vacío
+  en `mobile_widgets` deriva proporcionalmente la vista móvil de `widgets`.
+  Los hijos de contenedores van aplanados con `parent_widget` dentro de cada
+  lista.
+- Un widget tiene definición (`Widget`, `name` = `app.widget`, `widget_name`
+  kebab-case) e instancia (fila `Dashboard Widget`). El host pinta el marco y,
+  en los widgets host, el cuerpo; la app pinta el cuerpo de sus widgets. Los
+  widgets host no llevan fondo, borde ni sombra por defecto: solo padding; una
+  instancia puede declarar su propio `style` (fondo, borde, radio, padding,
+  sombra). El DocType `Widget` añade `visible_in_editor` (por defecto visible)
+  para ocultar el widget de la paleta del editor sin dejar de resolverlo en
+  layouts explícitos de fixtures o documentos.
+- La rejilla es un escenario fijo: **64 × 36** celdas en desktop (16:9,
+  1280 × 720) y **36 × 64** en móvil (9:16, 360 × 640). Todo se declara en
+  celdas exactas del escenario: `span`/`rows`/`col`/`row` de cada fila y
+  `span`/`rows`/`min_span`/`min_rows` (escritorio) y `mobile_span`/`mobile_rows`/
+  `mobile_min_span`/`mobile_min_rows` (móvil) del `Widget`. No existe la unidad
+  histórica 12 × 12 ni escalado. Un widget que no cabe en el escenario no se
+  pinta y el escenario no crece. Cada dashboard guarda una colocación desktop y
+  otra móvil.
 - Una acción se declara en `actions/*.json`, no en `describe()`. `action` es un
   método, una ruta o `app/widget`; el servidor solo ejecuta `Server Action`.
 - Los assets se sirven en `/plugins/<app>/asset/<path>`; el host no compila
@@ -955,6 +1077,11 @@ con IDs y método de comprobación, está en `references/estandares.md`.
   `workspace.<name>.label`, `workspace.folder.<name>.label`,
   `workspace.<workspace>.item.<text>.label`, `theme.<id>.label`,
   `dashboard.<id>.label`, `widget.<name>.label`.
+
+Un workspace ya no es una página de bloques: conserva identidad, roles y `links`
+y pinta su dashboard nativo (`Workspace.dashboard`, que puede ser un dashboard
+declarado por la app o un documento `Dashboard`). Si necesitas una página con
+bloques, usa `dashboard` o `website`.
 - **Las claves propias de la app llevan `app.<app>.`** (label de acción,
   descripción de método, label de extensión, parámetro): el host las traduce si
   existen y muestra el texto si no.
@@ -1094,7 +1221,7 @@ Matriz de mantenimiento:
 | `404` en `/plugins/<app>/algo` con `serve` | el forward genérico solo existe en `dev` | usa la ruta declarada o `/api/plugins/<app>/*` |
 | no instancia | es un core module o el world no es el contrato | `wasm-tools component wit`; copia el WIT exacto |
 | `403` con `permission-denied("…")` | falta una capability específica o su aprobación | declara y aprueba en `grants.toml`; `ferris app list` |
-| la ruta responde `404` | no hay `route` declarada, choca con un prefijo o falta reiniciar | revisa el log `declared route not mounted` |
+| la ruta responde `404` | no hay fila `Route` en `fixtures/*.json`, choca con un prefijo o falta reiniciar | revisa el log `declared route not mounted` |
 | el evento no llega | DocType distinto, punto inexistente, kebab-case incorrecto o un handler abortó | revisa el DocType y `/apps/ciclo-de-vida/` |
 | `422` al escribir desde un hook | un `before-*` no puede reentrar en la propia app | usa `write-disposition: silent` o encola |
 | `409` al guardar | `expected-version` desactualizado o clave de idempotencia reusada | recarga el documento; no reuses la clave con otro lote |

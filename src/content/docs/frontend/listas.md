@@ -54,28 +54,37 @@ reach the core; it is only sent on apply. The operators are the seven from the
 contract: `equals`, `like`, `in`, `gt`, `gte`, `lt` and `lte`, with the `or` flag
 to start a new group.
 
-A filter change goes in the same request as pagination, so filtering **resets**
-the page: "page 3 of the new filter" would return rows from another set.
+A filter change starts the result set over: the loaded prefix belongs to the
+previous query, so the list reloads from its first row and returns the viewport
+to the top.
 
 The saved view (order, columns and filters) is persisted in local storage with
-the key `ferris.view.<module>.<doctype>.<view>` and restored on open.
+the key `ferris.view.<module>.<doctype>.<view>`, synchronized to the account's
+`view_preferences`, and restored on open. The last opened collection view of
+each DocType is stored beside it (`ferris.view.last_view.<doctype>`): the
+DocType index opens it while that view is still enabled, otherwise the declared
+`default_view`, otherwise the list. Explicit view routes do not redirect.
 
-## Pagination and virtual scroll
+## Virtual scroll
 
 - The table virtualises the body (`lib/virtual.ts`): it only builds the rows
-  around the viewport and, as it approaches the end of the loaded set, requests
-  the next page.
+  around the viewport and, as it approaches the end of the loaded set, asks the
+  core for the next page and appends it. There is no pager and no page size
+  control: the list is one continuous scroll.
+- A page shorter than the viewport is topped up until the list scrolls or the
+  server's total is reached (`has_more` / `loading_more` come from the core).
 - The header is sticky and stays **outside** the virtual window.
-- The total and the page are read from the response (`rows`, `total`). Rows are
-  not counted on the client.
+- The total is read from the response (`rows`, `total`). Rows are not counted on
+  the client.
 
 ## Selection and bulk operations
 
 The selection is a set of names. With rows marked, the bar offers:
 
-- **reload** the current page (a new query, not a `location.reload()`);
-- **export** the page or the selection with the visible columns (client), or the
-  **filtered** set as CSV/JSON through `GET /api/data/export/{doctype}` (server);
+- **reload** the list (a new query, not a `location.reload()`);
+- **export** the loaded rows or the selection with the visible columns (client),
+  or the **filtered** set as CSV/JSON through `GET /api/data/export/{doctype}`
+  (server);
   both require `allow_export` and `Export`;
 - **import** from CSV or JSON (`DataImportDialog`), if it declares `allow_import`
   and the role has `Import`;
@@ -111,7 +120,9 @@ flickers and, on a route with `restore`, overwrites the restored selection.
 ## Other collection views
 
 The same DocType and the same module, one URL per mode; the bar switcher only
-offers the modes the definition turns on.
+offers the modes the definition turns on and always links to the explicit mode
+(including `…/list` or `?view=list`), so choosing a view is never bounced back
+to the remembered one.
 
 - **Kanban** (`/kanban/:doctype` or `/desk/:module/:doctype/kanban`): groups by a
   `Select` field; moving a card waits for the write and only then reloads. A

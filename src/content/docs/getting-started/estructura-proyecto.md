@@ -87,10 +87,10 @@ framework wraps in a component; an app older than `0.4.0` that declares
 `src/lib.rs` implements the `ferris-app` world. The exports are `describe`,
 `handle_request`, `doctype_event`, `handle_stream`, `handle_stream_event`,
 `handle_datagram`, `handle_job`, `ui_asset` and `ui_widget`, all `async fn` since
-the `0.4.5` contract; the 62 imported functions are `async` too and the
+the `0.5.0` contract; the 62 imported functions are `async` too and the
 `request`/`response` bodies are `stream<u8>`. `describe()` declares capabilities
-and routes; DocTypes live in `doctypes/*.json`. There is no `main` and no direct
-database access.
+and routes; DocTypes live in `world/doctypes/*.json` (the durable metadata tree
+is `world/`). There is no `main` and no direct database access.
 
 `wit/ferris.wit` is a byte-for-byte copy of the host contract. Do not edit it by
 hand: if the contract changes, copy it again. `ferris doctor` compares the copy's
@@ -106,8 +106,9 @@ apps/billing/
 ├── plugins/
 │   └── billing.wasm     # development component
 ├── billing.wasm         # catalogue package: the component
-├── plugin.toml          # manifest + default [config]
-├── world/               # TEMPLATE that is copied to a site
+├── plugin.toml          # generated from world/plugin.toml (manifest + [config])
+├── world/               # durable metadata source + TEMPLATE copied to a site
+│   ├── plugin.toml      # the manifest source
 │   ├── customizations/
 │   ├── data/
 │   ├── files/
@@ -119,7 +120,9 @@ apps/billing/
 │   ├── print_formats/
 │   ├── actions/
 │   ├── server_scripts/
-│   └── client_scripts/
+│   ├── client_scripts/
+│   ├── locales/         # world/locales/<tag>.toml
+│   └── docperm.toml
 └── assets/              # UI assets, if the app has them
 ```
 
@@ -128,41 +131,48 @@ apps/billing/
   `target/wasm32-wasip3/debug/` (or `target/wasm32-wasip2/debug/` in a legacy
   app), without going through it.
 - `billing.wasm` + `plugin.toml` + `world/` form the package that
-  `ferris site install-app` copies. Existing `plugin.toml` and `world/` are
-  **not** overwritten: the manifest stores the version and the operator may have
-  adjusted them.
-- `world/customizations/` is filled by copying `apps/billing/customizations/*.json`
-  if they exist. The template's `data/`, `files/` and `secrets/` are created
-  empty.
+  `ferris site install-app` copies. `world/` is the single source: `ferris build`
+  regenerates the package-root `plugin.toml` from `world/plugin.toml` and never
+  copies metadata from the source root.
+- `world/customizations/` holds the exported customization files directly; the
+  template's `data/`, `files/` and `secrets/` are runtime-only and created empty
+  in the installed world.
 
 ## The world in development
 
-`[apps] wasm_dir = "apps"` makes the catalogue `apps/`. The **world** of an app is
-`<wasm_dir>/<app>`, so in the bench it is the `apps/billing/` directory itself:
+The durable source is `apps/billing/world/`: doctypes, fixtures, hooks, locales,
+docperm, grants, scripts and `plugin.toml` all live there. `ferris dev` watches
+`world/` and mirrors those durable entries into the runtime world
+`<bench>/plugins/billing/` (or `plugins/billing/` in a standalone app), which is
+mounted at `/world` inside the sandbox and is the only thing the guest can write:
 
 ```text
-apps/billing/
-├── customizations/      # exported Custom Field / Property Setter
-├── data/
-├── files/
-├── secrets/             # never served over HTTP
-├── doctypes/            # durable app metadata
+world/                   # source: edit durable metadata here
+├── plugin.toml
+├── doctypes/
 ├── fixtures/
 ├── hooks.json
+├── locales/
+├── docperm.toml
+├── grants.toml
 ├── reports/
 ├── print_formats/
 ├── actions/
 ├── server_scripts/
 └── client_scripts/
+
+<runtime world>/         # projection read by the host and mounted at /world
+├── <same metadata entries>
+├── customizations/
+├── data/
+├── files/
+└── secrets/             # never served over HTTP
 ```
 
-It is mounted at `/world` inside the sandbox and it is the only thing the guest
-can write. Its layout and its rules are in
+A site does not use the source directory: when the app is installed, the
+`world/` template is copied to `sites/<site>/plugins/<app>/`, which becomes the
+site's world. See [Sites](/configuracion/sites/). Its layout and its rules are in
 [World, routes and methods](/apps/mundo-y-rutas/).
-
-A site does not use this directory: when the app is installed, the `world/`
-template is copied to `sites/<site>/plugins/<app>/`, which becomes the site's
-world. See [Sites](/configuracion/sites/).
 
 ## The `--standalone` layout
 
@@ -193,7 +203,7 @@ several sites.
 | Validation, permissions, naming, hooks | yes | declares rules |
 | Sockets, TLS, outbound HTTP | yes | requests policy |
 | Scheduler, jobs, notifications | yes | invokes them |
-| DocTypes | the framework's | its own, in `doctypes/*.json` |
+| DocTypes | the framework's | its own, in `world/doctypes/*.json` |
 | Frontend | Solid Desk (`ferris-desk-web`) | optional assets and widgets |
 
 The app is **pure compute**: it requests services through the WIT imports and the

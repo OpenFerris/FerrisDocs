@@ -305,7 +305,7 @@ la transición, el workflow, los permisos y `allow-on-submit` igual que
 `POST /api/resource/.../{action}`. Para atomicidad usa `apply` con
 `submit`/`cancel`; `amend` sigue siendo `set-status`.
 
-## 6. Descriptor
+## 6. Descriptor y fixtures
 
 ```wit
 record descriptor {
@@ -315,18 +315,11 @@ record descriptor {
 }
 ```
 
-`declarations` es una lista plana; cada variante declara una cosa:
+`declarations` es una lista plana de declaraciones de runtime:
 
 ```wit
 variant declaration {
-    route(route),
     theme(theme),
-    folder(folder),
-    workspace(workspace),
-    method(method),
-    form-view(form-view),
-    widget(widget-def),
-    dashboard(dashboard),
     website(website-route),
     config(config-item),
     locale(string),
@@ -340,94 +333,87 @@ variant declaration {
 }
 ```
 
-El host llama `describe()` **una vez por app**, no por request. La respuesta se
-cachea para todas las instancias; un reload es una instancia nueva y se describe
-otra vez. Un cambio de declaración exige recargar.
+Las definiciones de rutas, métodos, folders, workspaces, form views, widgets y
+dashboards son **fixtures** (`fixtures/*.json`) de los DocTypes `Route`,
+`Method`, `Folder`, `Workspace`, `UI Extension`, `Widget` y `Dashboard`. El
+pipeline sella el `app` de esas filas. El host llama `describe()` **una vez por
+app**; un reload es una instancia nueva.
 
 `GET /plugins/<app>` devuelve una proyección estable: agrupa las declaraciones
-por tipo y **redacta** material TLS inline y valores de `config` (solo su schema).
-Un `auth` no declarado aparece como `inherit`; una sección vacía se omite. No
-incluye `doctypes`: esa lista viene de la metadata en archivos y del registry
-(`GET /api/doctype`).
+por tipo, añade las rutas y métodos de fixtures y **redacta** material TLS inline
+y valores de `config`. Un `auth` no declarado aparece como `inherit`; una
+sección vacía se omite.
 
-### `route`
+### `Route` (fixture)
 
-```wit
-record route {
-    id: string,
-    method: string,          // GET, POST, … o "*"
-    path: string,            // prefix, e.g. "/notes"
-    kind: route-kind,        // http | %stream
-    auth: option<route-auth>,
-    body-limit: option<u32>,
-    tls-server: option<tls-server>,
-    listener: option<stream-listen>,
+```json
+{
+  "doctype": "Route",
+  "records": [{
+    "name": "api",
+    "method": "*",
+    "path": "/notes",
+    "kind": "http",
+    "auth": "session",
+    "body_limit": 262144
+  }]
 }
 ```
 
 - `path` es un prefijo comparado por segmentos; gana el match más largo.
 - El host **no** interpreta placeholders: entrega el `route-id` y el `path`
   restante.
-- Sin `auth`, hereda el `auth-mode` (ausente = `session`).
-- `none` despacha como invitado anónimo; `session` exige sesión y responde `401`
-  antes de despachar; `capability("<name>")` exige
-  `x-ferris-capability` contra el secreto `route.<name>.token` (`401` si falta o
-  no coincide, `403` si la app no provisionó la clave; la cabecera no se reenvía
-  al guest).
-- Un `%stream` lleva `listener` y sus conexiones llegan por `handle-stream` y
-  `handle-stream-event`.
-
-Se rechazan, con log y sin montar:
-
-- un primer segmento del framework: `api`, `desk`, `plugins`, `static`, `files`,
-  `events`, `socket.io`, `pkg`, `health`, `login`, `logout`, `assets`,
-  `favicon.ico`;
-- `path = "/"`, que reclamaría todo el namespace;
-- una ruta duplicada (mismo método y patrón) de la misma app u otra;
-- un `path` que no es un prefijo URL montable;
-- un `%stream` sin `listener`.
+- `auth` vacío hereda del `auth-mode` (ausente = `session`); valores `none`,
+  `session` o `capability:<name>`.
+- Un `kind` `stream` lleva `listener` y sus conexiones llegan por
+  `handle-stream` y `handle-stream-event`.
+- Se rechazan rutas con prefijo del framework, `/`, duplicadas o sin listener.
 
 Una **ruta nueva** no se monta con hot reload: exige reiniciar.
 
-### `method`
+### `Method` (fixture)
 
-```wit
-record method {
-    name: string,
-    params: list<tuple<string, string>>,
-    returns: string,
-    description: string,
-    overrides: bool,
+```json
+{
+  "doctype": "Method",
+  "records": [{
+    "name": "notes.summary",
+    "params": [],
+    "returns": "object",
+    "description": "Counts the notes"
+  }]
 }
 ```
 
 Se publica en `POST /api/method/<name>` y se despacha a `handle-request` con el
 `route-id` reservado `method:<name>`, autorizado como el llamador. El body es el
-JSON de params.
-
-`overrides = true` **no** crea: reemplaza el handler de ese nombre. Exige la
-capability `overrides` (declarada y aprobada) y un método debajo. Si no hay
-ninguno, el host registra el error y **no** publica el handler. `data::call` es
-el `super`: ejecuta el handler inmediatamente inferior; no hay fallback
-automático y no se puede reentrar en la propia entrada.
+JSON de params. `overrides = true` **no** crea: reemplaza el handler de ese
+nombre; exige la capability `overrides` y un método debajo. `data::call` es el
+`super`: ejecuta el handler inmediatamente inferior.
 
 ### Otras declaraciones
 
-- `form-view`, `widget`, `dashboard` y `website` alimentan el feed
-  `/api/ui-extensions`.
+- `theme`, `website`, `config`, `locale`, `asset` y `subscription` siguen en
+  `describe()`.
 - `config` es schema, nunca valor. `value-type`: `string`, `number`, `bool` o
-  `secret`. Un `secret` pertenece al operador: el guest no lo lee ni escribe.
+  `secret`.
 - `locale` declara un idioma y debe tener `locales/<tag>.toml` en el paquete.
-- `asset` es una ruta de asset same-origin que el Desk puede cargar.
-- `subscription` es un canal pubsub: `events::publish` rechaza uno no declarado.
-- `requires-app` son dependencias entre apps; se validan al cargar/instalar y un
-  ciclo falla el arranque.
+- `requires-app` son dependencias entre apps; un ciclo falla el arranque.
+
+### `Workspace` y `Folder` (fixtures)
+
+El `Workspace` DocType guarda `name`, `label`, `title`, `module`, `icon`,
+`folder` (nombre de una fila `Folder`), `dashboard`, `standard`, `public` y las
+filas hijas `links` (`type`, `label`, `icon`, `link_type`, `link_to`, `url`,
+`filters`, `roles`). `filters` solo aplica a items `doctype` y viaja como filtros
+base visibles y no removibles. `Workspace.default_links` decide qué enlace abre
+al entrar.
 
 ## 7. Espacios URL de la app
 
 | Prefijo | `route-id` | Auth del host | Disponible |
 |---|---|---|---|
-| rutas declaradas (`path`) | el `id` de la ruta | la de la ruta | siempre |
+| rutas de `fixtures/*.json` (`Route.path`) | el `name`/id de la ruta | la de la ruta | siempre |
 | `/api/plugins/<app>/*` | el `id` de la ruta que case, o `api` | la de la ruta; sin match, sesión (y CSRF en mutaciones) | siempre |
 | `/plugins/<app>/*` | `plugins` | ninguna impuesta; decide la app | **solo `ferris dev`** |
 | `/desk/<app>/*` | — (ruta de cliente) | sesión del Desk | siempre |

@@ -8,7 +8,7 @@ when its sources change. It must run in a **bench** or inside an app (with
 `Cargo.toml` and `wit/ferris.wit`); from the bench root you have to name the app
 with `--app`, unless `apps/` contains exactly one.
 
-The scaffold contract is `ferris:framework@0.4.5`: the nine exports and the 62
+The scaffold contract is `ferris:framework@0.5.0`: the nine exports and the 62
 imported functions are `async fn`, the bodies of `request`/`response` are
 `stream<u8>` and the default target is `wasm32-wasip3`. See
 [asynchrony and threads](/apps/async-y-hilos/).
@@ -51,12 +51,17 @@ ferris dev [--app NAME] [--site NAME] [--host HOST] [--port PORT] [--open]
    used in development — and builds the settings with the database and session
    from `config/ferris.toml`.
 5. Seeds a development operator if the user table is empty.
-6. Prepares the app's world in `<wasm_dir>/<app>/` and publishes the component
-   through the same path as `ferris serve`. In a bench the world is
-   `apps/<app>/`; in a site, `sites/<site>/plugins/<app>/`.
-7. Watches `src/`, `wit/`, `Cargo.toml` and `Cargo.lock`; on every change it
-   waits for 250 ms of silence and rebuilds once. Only `.rs`, `.wit`, `.toml` and
-   `.lock` files that are not editor temporary files count.
+6. Mirrors the app's durable `world/` into its runtime world and publishes the
+   component through the same path as `ferris serve`. In a standalone app the
+   runtime world is `plugins/<app>/` (or `<wasm_dir>/<app>/`); in a bench it is
+   `<bench>/plugins/<app>/` so the source `apps/<app>/world/` is never duplicated;
+   in a site, `sites/<site>/plugins/<app>/`.
+7. Watches `src/`, `wit/`, `Cargo.toml`, `Cargo.lock` and `world/`; on every
+   change it waits for 250 ms of silence and rebuilds/reapplies once. Only
+   `.rs`, `.wit`, `.toml`, `.json`, `.md` and `.lock` files that are not editor
+   temporary files count. A change in `world/` (doctypes, fixtures, hooks,
+   locales, docperm, grants, scripts or `plugin.toml`) is mirrored into the
+   runtime world and reapplied; the i18n catalogues are reloaded in place.
 
 The server sets `dev = true`: `index.html` and the Desk assets are served without
 caching while the bundle is rebuilt.

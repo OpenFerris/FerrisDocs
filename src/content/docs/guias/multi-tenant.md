@@ -7,7 +7,7 @@ A **tenant** is an installation with its own database, its own file directory, i
 own Redis and its own admin. `ferris tenant` administers the registry; it does not
 turn one process into a multi-tenant virtual server.
 
-:::caution[What 0.4.5 does and does not do]
+:::caution[What 0.5.0 does and does not do]
 `ferris tenant` creates and maintains each tenant's **configuration** and
 provisions its database and its directory. The server boots with **one**
 configuration (`[database]`, `[files]`), so serving several tenants means running

@@ -68,13 +68,7 @@ func describe() (Descriptor, error) {
     return Descriptor{
         Capabilities: []Capability{},
         Declarations: []Declaration{
-            Route(Route{
-                ID:     "api",
-                Method: "*",
-                Path:   "/notas",
-                Kind:   RouteKindHTTP,
-                Auth:   RouteAuthSession,
-            }),
+            Locale("en"),
         },
         Version: "0.1.0",
     }, nil
@@ -92,10 +86,11 @@ func handleRequest(routeID string, req HTTPRequest) (Response, error) {
 }
 ```
 
-The identifiers (`Descriptor`, `RouteKindHTTP`, `RouteAuthSession`, …) are
+Routes, methods, folders, workspaces, form views, widgets and dashboards are
+fixtures in `fixtures/*.json`. The identifiers (`Descriptor`, `Locale`, …) are
 representative: the generated package may add prefixes or use constructors. Do not
 write them from memory; open the `bindings` code and copy its names.
-`respuestaStream` is also a placeholder: in `0.4.5` the request and response
+`respuestaStream` is also a placeholder: in `0.5.0` the request and response
 bodies are `stream<u8>` and the generated package fixes their exact type.
 
 A DocType is **not** a `declaration`: it lives in `plugins/<app>/doctypes/*.json`
@@ -147,7 +142,7 @@ wasm-tools validate main.wasm
 wasm-tools component wit main.wasm | head -20
 ```
 
-The `ferris:framework/*@0.4.5` imports, the nine exports and the 62 imported
+The `ferris:framework/*@0.5.0` imports, the nine exports and the 62 imported
 functions must appear, all declared `async func`. The `request`/`response` bodies
 appear as `stream<u8>`; outbound HTTP stays as `list<u8>`.
 

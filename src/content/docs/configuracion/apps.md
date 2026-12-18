@@ -4,11 +4,14 @@ description: WASM components in the apps/ catalogue or in plugins/, their world,
 ---
 
 A Ferris **app** is a WebAssembly component that declares its runtime surface
-—routes, methods, widgets, dashboards and capabilities— in `describe()`, and its
-durable metadata —DocTypes, workflows, fixtures, hooks, reports and scripts— in files inside
-its world. It implements the host's `ferris:framework@<version>` contract (see
-[The WIT contract](/apps/wit/)). The server discovers it on disk, publishes it and
-isolates it in its own directory, called the **world**.
+—capabilities, locales, assets, subscriptions, website routes, themes, config
+schemas and network policy— in `describe()`, and its durable metadata —DocTypes,
+workflows, fixtures, hooks, reports and scripts— in files inside its world.
+Routes, methods, folders, workspaces, form views, widgets and dashboards are
+fixtures of their framework DocTypes. The app implements the host's
+`ferris:framework@<version>` contract (see [The WIT contract](/apps/wit/)). The
+server discovers it on disk, publishes it and isolates it in its own directory,
+called the **world**.
 
 ```toml
 [apps]
@@ -29,7 +32,10 @@ refuses to start.
 
 A relative `wasm_dir` is resolved against the bench root (or against the app
 directory in a `--standalone`). `FERRIS_PLUGINS_DIR` can move the worlds outside
-the project; the components directory is still `wasm_dir`.
+the project; the components directory is still `wasm_dir`. `world/` in the app
+source is the durable metadata source; the runtime world is a projection of it
+(`ferris dev` mirrors it into `<wasm_dir>/<app>/`, and in a bench uses
+`<bench>/plugins/<app>/` so the source `apps/<app>/world/` is never duplicated).
 
 ## Two catalogues, two layouts
 
@@ -89,7 +95,7 @@ move an existing app.
 
 - an app created before `0.4.0` that declares `wasm32-wasip2` still builds there;
   the host links the preview 2 and preview 3 surfaces at the same time. To load it
-  into a `0.4.5` host it has to be rebuilt against the `0.4.5` contract (new WIT,
+  into a `0.5.0` host it has to be rebuilt against the `0.5.0` contract (new WIT,
   `async` exports and imports and `stream<u8>` bodies): the target does not
   change, the contract does;
 - without a declaration, the CLI uses a single component target from
@@ -99,31 +105,38 @@ move an existing app.
   compiles the component with minimal optimisation.
 
 The p3 surface of `wasmtime-wasi` 49 is experimental and incomplete. In the
-`0.4.5` contract the nine exports and the 62 imported functions are `async func`;
+`0.5.0` contract the nine exports and the 62 imported functions are `async func`;
 the bodies of `request`/`response` are `stream<u8>` and outbound HTTP stays at
 `list<u8>`. The detail is in [asynchrony and threads](/apps/async-y-hilos/).
 
 ## The world
 
-Each enabled app owns `<wasm_dir>/<app>/` with four base subdirectories and, if it
-declares metadata, the bundle of files:
+Durable metadata lives in the app's `world/` directory, which is the single
+source of truth and the package template. The runtime world is a projection of
+that tree:
 
-| Directory | Content |
+| Entry | Content |
 |---|---|
+| `plugin.toml` | The app manifest: name, version, `[config]` defaults and `service_roles`. `ferris build` generates the package-root copy from this file. |
 | `customizations/` | Exported Custom Fields and Property Setters, one JSON per DocType. |
-| `data/` | The app's own data. |
-| `files/` | Blobs it attaches. |
-| `secrets/` | Sensitive material; never served over HTTP. |
 | `doctypes/` | One `DoctypeMeta` JSON per file. |
-| `fixtures/` | Reference rows, `create` by default and `upsert` opt-in per file. `Workflow` rows (the DocType) go here, in grouped form. |
+| `fixtures/` | Reference rows and app definitions (`Route`, `Method`, `Folder`, `Workspace`, `Widget`, `Dashboard`, `UI Extension`), `create` by default and `upsert` opt-in per file. `Workflow` rows (the DocType) go here, in grouped form. |
 | `hooks.json` | `doc_events`, `scheduler` and `patch`. |
 | `reports/`, `print_formats/`, `actions/`, `server_scripts/`, `client_scripts/` | One row of the same-named DocType per file; `actions/` reconciles the app's `managed` rows. |
+| `locales/` | `locales/<tag>.toml` translation catalogues; validated against `descriptor.locales`. |
+| `docperm.toml` | Access rules applied by `ferris site install-app`. |
+| `grants.toml` | The operator's grant approval. In development it lives in the source world; `ferris app install` writes the approved copy. |
+| `data/`, `files/`, `secrets/` | Runtime-only directories: app data, blobs and sensitive material; never shipped from the source template and never served over HTTP. |
 
-In a bench the world is `apps/<app>/`; in an installed site,
-`sites/<site>/plugins/<app>/`; in a `--standalone`, `plugins/<app>/`. The CLI
-creates the four folders when `serve`, `run` and `dev` start. The guest sees it
-mounted, read/write, at `/world` (absolute paths: WASI has no global working
-directory).
+In a bench the source is `apps/<app>/world/`; in a `--standalone`, `world/`. The
+runtime world the guest sees mounted at `/world` is a copy/mirror:
+`plugins/<app>/` in flat and standalone dev, `apps/<app>/` in the catalogue and
+`sites/<site>/plugins/<app>/` in a site. `ferris dev` watches `world/` and mirrors
+the durable metadata entries into that runtime world before applying them, so
+editing `world/` is all it takes; runtime `data/`, `files/` and `secrets/` stay
+in the runtime world. The CLI creates the four runtime folders when `serve`, `run`
+and `dev` start. The guest sees the runtime world mounted, read/write, at
+`/world` (absolute paths: WASI has no global working directory).
 
 The mount **is** the sandbox: wasmtime rejects `..`, paths that leave the root and
 a root that is a symlink. The mount is per instance, so an app does not see
@@ -159,11 +172,11 @@ The route writes `<world>/customizations/<doctype>.json`. The file name is
 sanitised, which is why the JSON carries the explicit `doctype`: the stem cannot
 be reversed.
 
-`ferris migrate` reads `customizations/*.json` from each enabled world and upserts
-into `tab_custom_field` / `tab_property_setter`. It is Frappe's fixtures model: the
-app owns the payload and the database is a projection. In a bench, `ferris build`
-copies those JSON files into `apps/<app>/world/customizations/` so they travel in
-the package; a site receives them when it is installed.
+`ferris migrate` reads `world/customizations/*.json` from each enabled world and
+upserts into `tab_custom_field` / `tab_property_setter`. It is Frappe's fixtures
+model: the app owns the payload and the database is a projection. `ferris build`
+packages `world/` as the template, so the customizations travel in the package;
+a site receives them when its instance is installed.
 
 :::note
 The import of `customizations/` happens in **migrate**, not on every boot. An edit
@@ -175,10 +188,11 @@ from the JSON does **not** delete the row; that is an explicit action in the Des
 ## Metadata in files {#metadata-en-archivos}
 
 `describe()` is runtime: it does not declare DocTypes. Durable metadata lives in
-the world, one file per record:
+`world/`, one file per record:
 
 ```text
-plugins/mi-app/
+world/
+  plugin.toml
   doctypes/Factura.json
   fixtures/workflows.json
   fixtures/divisas.json
@@ -188,13 +202,21 @@ plugins/mi-app/
   actions/acciones.json
   server_scripts/valida.json
   client_scripts/aviso.json
+  locales/en.toml
+  docperm.toml
 ```
+
+Editable source vs runtime copy: the files above live in the app's `world/`
+(`apps/<app>/world/` in a bench); the runtime world the host reads is a projection
+of it (`plugins/<app>/` or `sites/<site>/plugins/<app>/`). There is no metadata
+root next to `plugin.toml` and no generator/sync step.
 
 | File | Content |
 |---|---|
 | `doctypes/*.json` | The complete JSON `DoctypeMeta` accepts: `name`, `fields`, `permissions`, `is_submittable`, `is_child_table`, `is_single`, `is_virtual`, naming, indexes. |
 | `fixtures/*.json` | An array `[{ "doctype", "name", … }]` or `{ "doctype", "mode", "records": [ … ] }`; identity by `name`, `create` by default and `upsert` opt-in. `Workflow` rows must use the grouped form `{ "doctype": "Workflow", "records": [ … ] }`, because each row carries its own `doctype` (the governed DocType). |
 | `Workflow` (DocType) | Declared through `fixtures/*.json` rows of `doctype: "Workflow"`; there is no `workflows` folder. |
+| Definition DocTypes | `Route`, `Method`, `Folder`, `Workspace`, `UI Extension`, `Widget` and `Dashboard` rows seed the runtime registries and UI feed. The fixture pipeline stamps the app name on these rows automatically. |
 | `hooks.json` | `{ "doc_events": { "<DocType>": { "<event>": ["app.mod.fn"] } }, "scheduler": { "daily": ["app.mod.fn"] }, "patch": { "<DocType>": ["app.mod.fn"] } }`. |
 | `reports/*.json` and the rest | One row of the same-named DocType (`Report`, `Print Format`, `DocType Action`, `Server Script`, `Client Script`). |
 
@@ -210,9 +232,10 @@ the app no longer declares. The `scheduler` entries of `hooks.json` are register
 as `schedules` rows with a deterministic id per `(app, handler, cadence)`;
 removing them from the file prunes them.
 
-`ferris app install` **validates** the package bundle; `ferris site install-app`
-and `ferris migrate` apply it, `serve` applies it at boot (and fails if it does not
-validate) and `ferris dev` reapplies it on every reload. The `hooks.json` handlers
+`ferris app install` **validates** the package's `world/` bundle; `ferris site
+install-app` and `ferris migrate` apply it, `serve` applies it at boot (and fails
+if it does not validate) and `ferris dev` watches `world/`, mirrors it into the
+runtime world and reapplies it on every reload. The `hooks.json` handlers
 are wired after the component is published, because the host needs the descriptor
 to distinguish a real method from a typo. The detail is in
 [lifecycle](/apps/ciclo-de-vida/#hooks-de-documento).
@@ -239,7 +262,9 @@ file declares what to do with a row that already exists:
 
 The flat form (`[{ "doctype", "name", … }]`) has no header where `mode` can be
 declared, so it always creates. A value other than `create`/`upsert` aborts the
-load naming the file. System fields are ignored: the engine sets them.
+load naming the file. System fields are ignored: the engine sets them. Definition fixtures
+(`Route`, `Method`, `Folder`, `Workspace`, `UI Extension`, `Widget`, `Dashboard`)
+also receive the owning app automatically in their `app` field.
 
 ## Routes and methods
 
@@ -247,7 +272,7 @@ With the `wasm` feature, the server publishes:
 
 | Route | Function | Production? |
 |---|---|---|
-| Declared routes (`path`) | `handle-request` with the route's `route-id`. | Yes. |
+| `Route` fixtures (`path`) | `handle-request` with the route's `name` as `route-id`. | Yes. |
 | `/plugins/{app}` | Projected descriptor of the app. | Yes. |
 | `/plugins/{app}/asset/{*path}` | Static assets, same-origin. | Yes. |
 | `/plugins/{app}/widget/{widget}` | HTML of a widget rendered by the guest. | Yes. |
@@ -255,14 +280,14 @@ With the `wasm` feature, the server publishes:
 | `/plugins/{app}/{*rest}` | Direct forward to the guest. | **Only in `ferris dev`.** |
 | `/api/method/{method}` | Method from the registry; an app can replace a base one. | Yes. |
 
-The routes `describe()` declares are mounted at the **root** of the router and
-each one carries its method, its `auth` and its body limit. `/` is rejected: it
-would claim the whole namespace. The scaffold declares `/apps/<app>` and a `/ws`
-stream. `/plugins/<app>/*` is a development surface with optional session: in
-production it would expose the guest without the per-route policy that the declared
-routes and `/api/plugins` do apply, so `serve` responds `404` there. The production
-entry point is the declared route (for example `/apps/<app>`) or
-`/api/plugins/<app>/*`.
+The `Route` fixture rows are mounted at the **root** of the router and each one
+carries its method, its `auth` and its body limit. `/` is rejected: it would
+claim the whole namespace. The scaffold ships `world/fixtures/route.json` for
+`/apps/<app>`. `/plugins/<app>/*` is a development surface with optional
+session: in production it would expose the guest without the per-route policy
+that the fixture routes and `/api/plugins` do apply, so `serve` responds `404`
+there. The production entry point is the fixture route (for example
+`/apps/<app>`) or `/api/plugins/<app>/*`.
 
 The detail of authorization, reserved prefixes and `%stream` is in
 [World, routes and methods](/apps/mundo-y-rutas/).

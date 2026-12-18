@@ -11,38 +11,40 @@ nothing from a registry: it reads the directory `[apps] wasm_dir` names.
 ## The package
 
 ```text
-apps/mi-app/                 # global catalogue
+apps/mi-app/                 # source + global catalogue package
 ├── mi-app.wasm              # the component (mandatory)
-├── plugin.toml              # name + version + [config]
-├── world/                   # TEMPLATE copied to the site
+├── plugin.toml              # generated from world/plugin.toml (name + version + [config])
+├── world/                   # durable metadata source + TEMPLATE copied to the site
+│   ├── plugin.toml          # manifest source (name, version, [config], service_roles)
 │   ├── customizations/
-│   ├── data/
+│   ├── data/                # runtime-only, created empty in an instance
 │   ├── files/
 │   ├── secrets/
-│   ├── doctypes/            # DocTypes and durable metadata
+│   ├── doctypes/            # DocTypes (one DoctypeMeta JSON per file)
 │   ├── fixtures/            # reference rows, including Workflow rows
 │   ├── hooks.json
 │   ├── reports/
 │   ├── print_formats/
 │   ├── actions/
 │   ├── server_scripts/
-│   └── client_scripts/
-├── assets/                  # UI assets
-├── locales/                 # the app's translations (optional)
-│   ├── en.toml
-│   └── es.toml
-└── docperm.toml             # permissions of its DocTypes (optional)
+│   ├── client_scripts/
+│   ├── locales/             # the app's translations
+│   │   ├── en.toml
+│   │   └── es.toml
+│   └── docperm.toml         # permissions of its DocTypes
+└── assets/                  # UI assets
 ```
 
-`ferris build --app mi-app` writes this package next to the sources. A loose
-`.wasm` is also accepted by `ferris app install`; it is wrapped in a minimal
-package with version `0.1.0` and an empty `world/`.
+`ferris build --app mi-app` writes this package next to the sources, generating
+the package-root `plugin.toml` from `world/plugin.toml`; metadata next to the
+sources is never read. A loose `.wasm` is also accepted by `ferris app install`;
+it is wrapped in a minimal package with version `0.1.0` and an empty `world/`.
 
-`locales/<tag>.toml` carries the app's messages and the `locale` `declaration`
-declares them; both must match and `ferris app install` checks it (tags, TOML,
-keys and size). `ferris site install-app` copies the folder to the site and
-startup merges it with the embedded catalogues. Details in
-[i18n and locales](/configuracion/i18n/).
+`world/locales/<tag>.toml` carries the app's messages and the `locale`
+`declaration` declares them; both must match and `ferris app install` checks it
+(tags, TOML, keys and size). `ferris site install-app` copies the world (including
+`locales/` and `docperm.toml`) to the site and startup merges it with the embedded
+catalogues. Details in [i18n and locales](/configuracion/i18n/).
 
 The flat layout (`plugins/mi-app.wasm` + `plugins/mi-app/`) is still valid for a
 `--standalone`: the flat file wins if both exist, so that an old copy inside the
@@ -58,7 +60,7 @@ There are two numbers and they are not the same:
 
 | Where | What it is |
 |---|---|
-| `plugin.toml` → `version` | The **package** version in the catalogue. `ferris build` writes `0.1.0` if the manifest does not exist; edit it when bumping the version. |
+| `world/plugin.toml` → `version` | The **package** version in the catalogue. `ferris build` copies `world/plugin.toml` to the package-root `plugin.toml` (and writes `0.1.0` into `world/plugin.toml` if missing); edit it when bumping the version. |
 | `site_config.json` → `app_versions` | The version **that site** installed, captured when copying its component. |
 | `describe().version` | The version the component declares live; it appears in `GET /plugins/<app>`. |
 
@@ -131,19 +133,19 @@ Content-Type: application/json
 { "app": "mi-app" }
 ```
 
-They stay in `<world>/customizations/Nota.json`; in a bench,
-`apps/mi-app/customizations/Nota.json`. `ferris build` copies them to
-`apps/mi-app/world/customizations/`, so they travel in the package. The host
-applies them in `ferris migrate` (with upsert), not at startup.
+They stay in `<world>/customizations/Nota.json`; in a bench that is
+`apps/mi-app/world/customizations/Nota.json`. `ferris build` packages `world/`
+as the template, so they travel in the package. The host applies them in
+`ferris migrate` (with upsert), not at startup.
 
 When upgrading an app in a site, run `ferris site migrate --site <site>` again: it
 applies the customizations of that site's instances.
 
 ## Permissions (`docperm.toml`)
 
-The app's metadata bundle declares its DocTypes (in `doctypes/*.json`), but the
-access rules can travel separately. To make the permissions go with the package,
-put a `docperm.toml` next to `plugin.toml`:
+The app's metadata bundle declares its DocTypes (in `world/doctypes/*.json`),
+but the access rules can travel separately. To make the permissions go with the
+package, put `docperm.toml` in `world/`:
 
 ```toml
 [[permissions]]
@@ -169,8 +171,8 @@ evaluated when the context explicitly presents `User::guest()`; the
 the file to **that site's database** with upsert, so reinstalling is idempotent and
 removing an entry from the file does not revoke the permission already granted:
 revoking is an explicit operator action (`ferris role-permissions delete`).
-`ferris build` leaves the file in the package and `ferris app install` also copies
-it to the catalogue.
+`ferris build` leaves the file in the package world and `ferris app install` also
+mirrors it into the catalogue's runtime world.
 
 ## Secrets and operator configuration
 

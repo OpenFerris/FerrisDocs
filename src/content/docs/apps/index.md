@@ -18,7 +18,7 @@ own page under [languages](/apps/languages/).
 
 ## The contract in one sentence
 
-The `ferris:framework@0.4.5` package defines sixteen interfaces; the world
+The `ferris:framework@0.5.0` package defines fifteen interfaces; the world
 imports fourteen (`types`, `data`, `http`, `streams`, `datagrams`, `dns`,
 `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events` and
 `descriptor`) and exports nine **`async func`** functions. The 62 imported
@@ -47,24 +47,26 @@ compile in your language. With it the app declares its **runtime** surface:
 
 | `declaration` | Effect |
 |---|---|
-| `route` | HTTP endpoints that the host mounts and hands to you |
-| `method` | handlers at `/api/method/<name>` |
-| `workspace`, `folder`, `theme` | Desk navigation and palette |
-| `form-view`, `dashboard`, `widget`, `website` | visual surface (`form-view` is the Desk's only UI slot) |
+| `theme`, `website` | Desk palette and public-site routes |
 | `config` | schema of the settings the Desk renders |
 | `subscription` | pubsub channels the app publishes to |
 | `locale`, `asset` | languages it translates and files served by `ui-asset` |
+| `auth-mode`, `http-policy`, `tls-client`, `tls-server` | network policy and defaults |
 | `requires-app` | apps that must load first |
 | `capabilities` | **specific** capabilities the app asks for (outside `declarations`) |
 | `version` | the app's version |
 
-**DocTypes are not declared here.** They live in
-`plugins/<app>/doctypes/*.json`, next to `fixtures/` (including `Workflow` rows),
-`hooks.json`, `reports/`, `print_formats/`, `actions/`, `server_scripts/` and
-`client_scripts/`. The host reads the world tree, validates it in full and
-applies it; `describe()` is runtime only. The details, field by field, are in
-[descriptor and describe()](/apps/descriptor/) and in
-[apps on disk](/configuracion/apps/#metadata-en-archivos).
+**DocTypes and app definitions are not declared here.** Durable metadata lives in
+the app's `world/`: `world/doctypes/*.json`; routes, methods, folders,
+workspaces, form views, widgets and dashboards are `world/fixtures/*.json` rows
+of their framework DocTypes, next to `Workflow` rows, `world/hooks.json`,
+`world/reports/`, `world/print_formats/`, `world/actions/`, `world/server_scripts/`,
+`world/client_scripts/`, `world/locales/`, `world/docperm.toml`,
+`world/grants.toml` and `world/plugin.toml`. `ferris dev` mirrors that tree into
+the runtime world (`plugins/<app>/` or `apps/<app>/`); the host reads the runtime
+world, validates it in full and applies it; `describe()` is runtime only. The
+details, field by field, are in [descriptor and describe()](/apps/descriptor/)
+and in [apps on disk](/configuracion/apps/#metadata-en-archivos).
 
 ## Where it lives
 
@@ -79,13 +81,13 @@ The flat one wins when both exist:
 ```text
 plugins/
   mi-app.wasm          # loose component — takes precedence
-  mi-app/
-    mi-app.wasm        # the component inside its own world
+  mi-app/              # runtime world (mirrored from world/)
+    mi-app.wasm        # optional: the component inside its own world
     customizations/
     data/
     files/
     secrets/
-    doctypes/          # durable metadata: DocTypes, Workflow rows (as fixtures), hooks, …
+    doctypes/          # durable metadata: DocTypes, fixtures, hooks, locales, …
     hooks.json
 ```
 
@@ -97,8 +99,8 @@ slashes or spaces is not valid: it is not sanitised, it is rejected.
 
 A loaded app gets, without configuring anything:
 
-- **DocTypes** from `doctypes/*.json`, with list and form in the Desk and their
-  API at `/api/resource/<doctype>`;
+- **DocTypes** from `world/doctypes/*.json` (mirrored into the runtime world),
+  with list and form in the Desk and their API at `/api/resource/<doctype>`;
 - its own **routes** at the root, at the `path` it declares, plus
   `/api/plugins/<app>/*` and `/desk/<app>/*`;
 - **methods** at `/api/method/<name>`;
@@ -110,8 +112,9 @@ A loaded app gets, without configuring anything:
   declares and the operator approves — `threads` is specific and cannot be
   published today, see
   [threads](/apps/async-y-hilos/#hilos-opt-in-y-decidido-por-el-artefacto);
-- **widgets, dashboards, workspaces and pages** inside the Desk;
-- **its own document view** (`form.view`) that replaces the body of the form
+- **widgets, dashboards, workspaces and pages** inside the Desk, defined by
+  fixtures of their DocTypes;
+- **its own document view** (`UI Extension`) that replaces the body of the form
   without touching its chrome or its save path.
 
 `/plugins/<app>/*` (the direct forward to the guest) only exists in `ferris dev`;
@@ -154,8 +157,8 @@ host ── resolves the app ── applies the policy ── limits the body
 
 The host does not interpret your routes: it hands you the `route-id` it
 resolved and the `path` that follows the prefix. Parsing the rest is your job.
-If the route is declared as a `route` in `describe()`, the `route-id` is that
-route's `id` and the host mounts it at the root, with its `auth` and its limit.
+If the route is a `Route` fixture row, the `route-id` is its `name` and the host
+mounts it at the root, with its `auth` and its limit.
 
 ## Assets are trusted code
 

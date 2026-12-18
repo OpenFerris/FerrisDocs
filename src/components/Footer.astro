@@ -2,6 +2,7 @@
 import Default from '@astrojs/starlight/components/Footer.astro';
 import { Icon } from '@astrojs/starlight/components';
 import { footerColumns } from '../data/footer';
+import { withBase } from '../lib/base';
 
 const version = __FERRIS_VERSION__;
 const year = new Date().getFullYear();
@@ -14,7 +15,7 @@ const year = new Date().getFullYear();
 <footer class="ferris-footer">
   <div class="ferris-footer__inner">
     <div class="ferris-footer__brand">
-      <a class="ferris-footer__logo" href="/">
+      <a class="ferris-footer__logo" href={withBase('/')}>
         <span class="ferris-footer__mark" aria-hidden="true">F</span>
         Ferris
       </a>
@@ -31,7 +32,7 @@ const year = new Date().getFullYear();
         <ul>
           {column.links.map((link) => (
             <li>
-              <a href={link.href}>{link.label}</a>
+              <a href={withBase(link.href)}>{link.label}</a>
             </li>
           ))}
         </ul>

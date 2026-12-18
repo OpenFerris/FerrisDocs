@@ -72,7 +72,7 @@ class App(wit.WorldExports):
         return Ok(None)
 
     async def handle_request(self, route_id, req):
-        if route_id != "api":
+        if route_id != "app":
             return Err(wit.Error_NotFound(route_id))
         # `req.body` arrives as a stream: read it before answering.
         # `Response.body` is also a `stream<u8>`; the concrete helper is
@@ -93,7 +93,7 @@ binding exposes.
 A `result` is returned as `Ok(value)` or `Err(variant)`. In `doctype_event` and in
 the exports that return `result<_, error>`, success is `Ok(None)`.
 
-Since the `0.4.5` contract, the nine exports **and** the 62 imported functions are
+Since the `0.5.0` contract, the nine exports **and** the 62 imported functions are
 `async func`: declare the methods as `async def` and await every host call with
 `await`. The `request`/`response` bodies are `stream<u8>`; outbound HTTP stays as
 `list<u8>`.
@@ -103,13 +103,11 @@ Since the `0.4.5` contract, the nine exports **and** the 62 imported functions a
 `describe()` returns the `descriptor` record with three fields: `capabilities`
 (only the specific ones you need), `declarations` and `version`.
 
-A minimal descriptor with one route declares an entry in `declarations`:
-
-- `route`: `id`, `method`, `path`, `kind`, `auth`, `body-limit`.
-
-A DocType is **not** a `declaration`: it lives in `plugins/<app>/doctypes/*.json`
-and the host applies it from the world. Each `declaration` variant is optional: if
-you do not use it, it does not appear.
+A minimal descriptor declares runtime surfaces such as `locale`, `asset` or
+`subscription`. Routes (`Route`) and methods (`Method`), like folders,
+workspaces, form views, widgets and dashboards, are **fixtures** in
+`fixtures/*.json` of their framework DocTypes. Each `declaration` variant is
+optional: if you do not use it, it does not appear.
 
 The full shape, with every field, is in [descriptor](/apps/descriptor/).
 
@@ -138,7 +136,7 @@ wasm-tools validate app.wasm
 wasm-tools component wit app.wasm | head -20
 ```
 
-The `ferris:framework/*@0.4.5` imports and the nine exports must appear, declared
+The `ferris:framework/*@0.5.0` imports and the nine exports must appear, declared
 `async func`.
 
 The contract requires an asynchronous lift in the nine exports and in the 62

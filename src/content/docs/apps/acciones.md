@@ -25,7 +25,7 @@ The file contains **one object** or **an array** of `DocType Action` rows; the
 host applies it at startup and in `ferris migrate`. The first recipe is a complete
 row of that file.
 
-`action` is the name of a method the app publishes in `describe()`, one of its
+`action` is the name of a method the app publishes from a `Method` fixture, one of its
 routes or `app/widget`, depending on `action_type`; for a method, the host
 resolves it at `/api/method/<name>`
 ([methods](/apps/descriptor/#method)). The client only sends the row's name.

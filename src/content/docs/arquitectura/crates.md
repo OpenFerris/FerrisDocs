@@ -4,7 +4,7 @@ description: What each crate of the two workspaces does, what it depends on, and
 ---
 
 Ferris is distributed as **two workspaces** that share `resolver = "2"`,
-edition 2024 and version `0.4.5`:
+edition 2024 and version `0.5.0`:
 
 | Repository | Crates | Role |
 |---|---:|---|

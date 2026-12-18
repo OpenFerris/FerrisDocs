@@ -1,6 +1,6 @@
 ---
 title: Installation
-description: Requirements for Ferris 0.4.5 and how to prepare the development environment with Docker and Docker Compose.
+description: Requirements for Ferris 0.5.0 and how to prepare the development environment with Docker and Docker Compose.
 ---
 
 Ferris has no installer or bootstrap script: it is compiled from the two

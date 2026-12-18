@@ -84,7 +84,7 @@ server-side rendering of the Desk.
 
 | ID | Frappe feature | Status | Where / note |
 |---|---|---|---|
-| D1 | List View: pagination, filters, sort, columns, selection, bulk edit | Implemented | Search box, previous/next page, page size, filters, sort, columns and selection; bulk update sets one field per batch on the server. |
+| D1 | List View: virtual scroll, filters, sort, columns, selection, bulk edit | Implemented | Search box, virtualized list with infinite append, filters, sort, columns and selection; bulk update sets one field per batch on the server. |
 | D2 | Form View: layout, attachments, PDF, comments, email | Implemented | Form with tabs/sections, attachments, Print Center, comments, activity, versions and a minimal email dialog over the document. |
 | D3 | Grid / editable child table | Implemented | `ChildTable` adds, removes and reorders rows; the save is the whole document. |
 | D4 | Tree View | Implemented | Real hierarchy, search, create, **move** to another parent and delete; every gesture is a `PATCH`/`DELETE` of the document and the server reauthorizes. |

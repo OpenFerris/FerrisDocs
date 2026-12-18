@@ -4,7 +4,7 @@ description: The app's world in <wasm_dir>/<app> mounted at /world, the URL spac
 ---
 
 An app is not just a `.wasm`. It has a **world** on disk, two URL spaces of its
-own, the routes it declares and the methods it publishes.
+own, and the routes and methods its fixtures define.
 
 ## The world on disk
 
@@ -26,7 +26,7 @@ declares:
   files/            blobs it attaches
   secrets/          secret material (never served)
   doctypes/         one DoctypeMeta JSON per file
-  fixtures/         reference rows (create by default; opt-in upsert; Workflow rows go here)
+  fixtures/         reference rows and definitions (Route, Method, Folder, Workspace, Widget, Dashboard, UI Extension)
   hooks.json        doc_events, scheduler and patch
   reports/          Report rows
   print_formats/    Print Format rows
@@ -125,6 +125,9 @@ that does not exist aborts without leaving half-applied metadata.
 ```text
 plugins/mi-app/
   doctypes/Factura.json       { "name": "Factura", "fields": [ … ] }
+  fixtures/route.json         { "doctype": "Route", "records": [{ "name": "app", "path": "/apps/mi-app", "method": "*", "kind": "http" }] }
+  fixtures/method.json        { "doctype": "Method", "records": [{ "name": "mi-app.ping", "returns": "string" }] }
+  fixtures/workspace.json     { "doctype": "Workspace", "records": [{ "name": "mi-app", "label": "mi-app", "links": [ … ] }] }
   fixtures/workflows.json     { "doctype": "Workflow", "mode": "upsert", "records": [ … ] }
   fixtures/paises.json        [{ "doctype": "Country", "name": "ES" }]
   fixtures/divisas.json       { "doctype": "Currency", "mode": "upsert", "records": […] }
@@ -177,14 +180,15 @@ your declared routes: a route with `auth: none` whose `path` matches makes that
 endpoint public; with no match, the host requires a session. `/desk/<app>/*` is
 for pages and goes through the Desk session.
 
-### Declared routes
+### Fixture-defined routes
 
-Besides those spaces, the `route` `declaration` declares endpoints with `path`,
-`method`, `kind`, `auth` and `body-limit`. The host mounts them at the **root** of
-the router, at the declared `path`, and compares segment by segment: the longest
-match wins. It does not interpret placeholders; you parse the remaining `path`.
-The scaffold declares `/apps/<app>` for HTTP and `/ws` for a stream, so the
-production entry point of a new app is `http://host:8000/apps/<app>`.
+Besides those spaces, `fixtures/*.json` rows of the `Route` DocType define
+endpoints with `name` (the route id), `path`, `method`, `kind`, `auth`,
+`body_limit`, `tls_server` and `listener`. The host mounts them at the **root**
+of the router, at the declared `path`, and compares segment by segment: the
+longest match wins. It does not interpret placeholders; you parse the remaining
+`path`. The scaffold ships `fixtures/route.json` for `/apps/<app>` over HTTP,
+so the production entry point of a new app is `http://host:8000/apps/<app>`.
 
 These are rejected, with a log and without mounting:
 
@@ -221,25 +225,29 @@ caller brings a session.
 
 ## Inheritable methods
 
-A method with `overrides = true` creates nothing: it replaces the handler of the
-same name. The host keeps an ordered chain: the host base, then the apps. A normal
-call reaches the last entry.
+Methods are `Method` fixtures in `fixtures/*.json`, and the scaffold ships
+`fixtures/method.json` for `<app>.ping`. A method with `overrides = true`
+creates nothing: it replaces the handler of the same name. The host keeps an
+ordered chain: the host base, then the apps. A normal call reaches the last
+entry.
 
-```wit
-declarations: [
-    method({
-        name: "files.list",
-        params: [("path", "string")],
-        returns: "array",
-        description: "Own selector",
-        overrides: true,
-    }),
-],
+```json
+{
+  "doctype": "Method",
+  "records": [{
+    "name": "files.list",
+    "params": [["path", "string"]],
+    "returns": "array",
+    "description": "Own selector",
+    "overrides": true
+  }]
+}
 ```
 
 There is **one entry per app**: a reload replaces its own, it does not stack
 another. An `overrides` with no base below is not registered, and the error stays
-in the log.
+in the log. Declaring `overrides = true` requires the `overrides` capability in
+`describe()`.
 
 ### `data::call` is the `super`
 

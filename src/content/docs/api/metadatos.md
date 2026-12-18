@@ -39,7 +39,7 @@ Payload shape (`DynMeta`):
 | `allow_delete` / `allow_copy` / `allow_print` | bool | Same |
 | `allow_rename` | bool | Enables `POST …/rename` |
 | `in_list_view` / `in_calendar` / `in_kanban` / `in_gantt` / `in_tree_view` / `in_report_view` | bool | Views the top bar offers |
-| `default_view` | string? | Collection view that opens `/desk/{module}/{doctype}` (`list`, `kanban`, `calendar`, `tree`, `gantt`, `report`) |
+| `default_view` | string? | Collection view that opens `/desk/{module}/{doctype}` (`list`, `kanban`, `calendar`, `tree`, `gantt`, `report`; default `list`) unless the account already has a remembered last view |
 | `kanban_group_field` | string? | Board grouping field: `Select` with several options or `Link` |
 | `kanban_card_fields` | string[] | Fields visible on each card |
 | `calendar_end_field` / `calendar_title_field` | string? | Event end and calendar card title (`date_field` is the start) |

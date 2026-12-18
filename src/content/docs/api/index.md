@@ -29,7 +29,7 @@ only in the OpenAPI document:
 curl -s http://localhost:8000/api/openapi.json | jq '.info'
 ```
 
-`info.version` is the package version (`0.4.5`). A breaking change is
+`info.version` is the package version (`0.5.0`). A breaking change is
 communicated with the package version and with the WIT contract, not with a URL
 prefix.
 

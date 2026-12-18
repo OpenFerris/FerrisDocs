@@ -66,17 +66,23 @@ DoctypeMeta::new("Proyecto", "Projects")
     .field(FieldMeta::check("archivado").label("Archivado").in_standard_filter())
 ```
 
-A new filter is declared once and appears in both surfaces. Filtering resets the
-page: asking for "page 3 of the new filter" would return rows from another set.
+A new filter is declared once and appears in both surfaces. Filtering starts
+the result set over: the rows loaded for the previous query no longer belong to
+the new one, so the list reloads from its first row.
 
-## 2.1 Search, pagination and size
+## 2.1 Search and virtual scroll
 
 The list has its own search box: the term travels as `search` and the server
 applies it with the same `Permission::Read` filter as the rest of the query, so it
-does not reveal other people's rows. The bottom bar offers previous/next page and
-a size picker; `page`, `page_size` and the total come from the response envelope
-(`data`, `total`, `limit`, `offset`, `page`, `page_size`). Changing page does not
-reset the filters, and changing filter or search goes back to page 1.
+does not reveal other people's rows.
+
+The table is virtualised and works as one continuous scroll: when the viewport
+approaches the end of the loaded prefix it requests the next page and appends it,
+and a page shorter than the viewport is topped up until the list scrolls. `total`
+is the authority for "there is more"; there is no pager and no page size control.
+Changing the filter, the search term or the order starts the result set over and
+returns the viewport to the top. The HTTP contract keeps the `limit_start` /
+`limit_page_length` offsets, which is how each appended page is asked for.
 
 The Desk's **global search** (the palette) is not the list's search: it queries
 `GET /api/search`, groups the results into pages, reports and documents, and adds
@@ -111,9 +117,13 @@ The short forms (`/kanban/:doctype`, `/calendar/:doctype`, `/tree/:doctype`,
 `/gantt/:doctype`, `/report/:doctype`) still exist for external links and saved
 bookmarks; the view picker in the top bar always navigates to the canonical form.
 
-The view the index opens is declared by the DocType (`default_view`). The
-session's first visit to `/desk/{module}/{doctype}` redirects to that view;
-`…/list` remains the explicit way to open the list and is not redirected.
+The index `/desk/{module}/{doctype}` opens the view the account last opened for
+that DocType, if the DocType still enables it. Otherwise it opens the DocType's
+`default_view`, which defaults to `list`. Once a view loads, the Desk remembers
+it per account and DocType in `User.view_preferences`; switching to another view
+updates what the next visit opens. Explicit routes (`…/list`, `…/calendar`, …,
+and `?view=list` inside a workspace) never redirect and also become the
+remembered view.
 
 ## 4. Per-view settings
 
@@ -199,8 +209,8 @@ one.
 
 ## 9. Collection actions
 
-The collection bar belongs to the host: reload, export page, export selection and
-delete. There is no `list.toolbar.bulk` slot, so an app does not inject a button:
+The collection bar belongs to the host: reload, export loaded rows, export
+selection and delete. There is no `list.toolbar.bulk` slot, so an app does not inject a button:
 it declares a `DocType Action` row with `context = Collection` or
 `Document + Collection` in `actions/*.json` and the Desk paints it according to
 its `placement`. The recipe is in
@@ -234,8 +244,8 @@ selection, the same button is not drawn. Rules:
 - confirm before destroying and announce the result in a toast; `refresh: "List"`
   reloads the collection when done.
 
-There are two exports and the dialog distinguishes them. **Page/selection** is
-generated in the browser with the visible columns and is deliberately small.
+There are two exports and the dialog distinguishes them. **Loaded rows/selection**
+is generated in the browser with the visible columns and is deliberately small.
 **Filtered** respects the active filter, search and order, not just the visible
 page: CSV or JSON come out of `GET /api/data/export/{doctype}` with those same
 parameters, paginate the whole set and require `Export` and `allow_export`. The

@@ -4,15 +4,15 @@ description: The exact shape of the runtime descriptor, its `declarations`, the 
 ---
 
 `describe()` is the first export the host calls and the only mandatory one. Its
-result is the app's **runtime** surface: which routes it mounts, which methods it
-registers, which widgets it provides and which capabilities it asks for. It is
-returned as the typed `descriptor` record; the host does not decode guest JSON for
-this.
+result is the app's **runtime** surface: capabilities, locales, assets,
+subscriptions, website routes, themes, config schemas and network policy. It is
+returned as the typed `descriptor` record; the host does not decode guest JSON
+for this.
 
-Durable metadata — DocTypes, Workflow rows (as fixtures), hooks, reports, formats, actions and
-scripts — is not declared here: it lives in files inside the app's world
-(`plugins/<app>/`) and the host reads and applies it. `describe()` has no
-`doctype` variant and the `schema` interface does not exist.
+Durable metadata — DocTypes, Workflow rows, hooks, reports, formats, actions,
+scripts and the **definitions** of routes, methods, folders, workspaces, form
+views, widgets and dashboards — is not declared here: it lives in files inside
+the app's world (`plugins/<app>/`) and the host reads and applies it.
 
 ## The shape
 
@@ -26,22 +26,15 @@ record descriptor {
 
 `capabilities` are the **specific** capabilities the app asks for (the primordial
 ones are already granted; see [capabilities](/apps/capacidades/)). `declarations`
-is a flat list: each entry declares one thing and the host projects it by its
-type. `version` is the app's version, when it has one.
+is a flat list: each entry declares one runtime thing and the host projects it
+by its type. `version` is the app's version, when it has one.
 
 Each `declaration` variant is optional. An app lists only what it uses and the
 absence of a type is an empty section, never an invented default value.
 
 ```wit
 variant declaration {
-    route(route),                    // an HTTP endpoint or a listener
     theme(theme),                    // a palette of CSS variables
-    folder(folder),                  // a group of grid icons
-    workspace(workspace),            // a sidebar section
-    method(method),                  // a method of /api/method
-    form-view(form-view),            // the body of a DocType's form
-    widget(widget-def),              // a definition of the widget catalogue
-    dashboard(dashboard),            // a board
     website(website-route),          // a route of the public site
     config(config-item),             // a configuration key
     locale(string),                  // a language the app translates
@@ -55,17 +48,26 @@ variant declaration {
 }
 ```
 
+Routes, methods, folders, workspaces, form views, widgets and dashboards are
+**fixtures**, not descriptor declarations. The app writes them under
+`fixtures/*.json` targeting the framework DocTypes `Route`, `Method`, `Folder`,
+`Workspace`, `UI Extension`, `Widget` and `Dashboard`; the fixture pipeline
+applies them and the host builds its registries from those rows. The app's
+owning name is stamped automatically on the definition rows that carry `app`.
+
 The host calls `describe()` **once per app**, not once per request. With an
 instance pool, the response is cached and applied to all of them; a reload is a
-new instance and it is described again. A declaration change requires reloading
-the app.
+new instance and it is described again. A runtime declaration change requires
+reloading the app; a fixture definition change is picked up by reapplying the
+world's bundle.
 
 ## How it looks from outside
 
 `GET /plugins/<app>` returns a stable projection: the host groups the
-`declarations` by type and **redacts** inline TLS material and the values of
-`config` (only their schema). An `auth` you did not declare appears as `inherit`
-and a section with no entries is omitted.
+`declarations` by type, adds the fixture-defined routes and methods, and
+**redacts** inline TLS material and the values of `config` (only their schema).
+An `auth` you did not declare appears as `inherit` and a section with no entries
+is omitted.
 
 ```json
 {
@@ -89,74 +91,18 @@ and a section with no entries is omitted.
 The projection uses the names `routes`, `auth_mode`, `http_policy`, `tls_client`,
 `tls_server`, `themes`, `folders`, `workspaces`, `methods`, `form_views`,
 `dashboards`, `widgets`, `website`, `assets`, `subscriptions`, `config`,
-`locales`, `version` and `requires_apps`. It does not include `doctypes`: that
-list comes from the metadata in files and from the registry
-(`GET /api/doctype`). It includes no section the app did not declare.
+`locales`, `version` and `requires_apps`. It does not include `doctypes`. It
+includes no section the app did not declare.
 
 ## Section by section
 
-### `route`
+### `theme`, `website` and `config`
 
-```wit
-record route {
-    id: string,
-    method: string,          // GET, POST, … or "*"
-    path: string,            // prefix, e.g. "/notas"
-    kind: route-kind,        // http | %stream
-    auth: option<route-auth>,
-    body-limit: option<u32>,
-    tls-server: option<tls-server>,
-    listener: option<stream-listen>,
-}
-```
-
-`path` is a prefix compared segment by segment; the longest match wins. The host
-does not interpret placeholders: it hands you the `route-id` and the remaining
-`path`. A route with no `auth` inherits the `auth-mode` `declaration` (absent =
-`session`).
-
-| `route-auth` | Behaviour |
-|---|---|
-| `none` | dispatched as an anonymous guest; the app decides |
-| `session` | requires a Desk session; the host answers `401` before dispatching |
-| `capability("<name>")` | requires `x-ferris-capability` against the secret key `route.<name>.token` |
-
-A `%stream` route carries a `listener` and its connections arrive through
-`handle-stream` and `handle-stream-event`.
-
-### `method` {#method}
-
-```wit
-record method {
-    name: string,
-    params: list<tuple<string, string>>,
-    returns: string,
-    description: string,
-    overrides: bool,
-}
-```
-
-They are published at `POST /api/method/<name>` and dispatched to
-`handle-request` with the reserved route id `method:<name>`, authorised as the
-caller. The request body is the params JSON.
-
-`overrides = true` does not create a method: it replaces the handler of the same
-name. It requires the `overrides` capability — declared and approved — and an
-existing method below it. If there is none, the host logs the error and does
-**not** publish the handler.
-
-### `form-view`, `widget`, `dashboard` and `website`
-
-They feed the `/api/ui-extensions` feed. `form-view` is the only UI slot the Desk
-mounts; the `name` of a `widget-def` is kebab-case and `component` becomes the
-custom element `<ferris-…>`. Details and examples in
-[UI extensions](/apps/ui-extensions/).
-
-### `config`
-
-Schema, never values. `value-type` is `string`, `number`, `bool` or `secret`. A
-`secret` key belongs to the **operator**: the guest cannot read or write it, and
-its own secrets go in `/world/secrets/`.
+`theme` is a palette of CSS variables. `website` is one public route with a
+`path`, `component` and `kind` (`page` or `bare`). `config` is a **schema**, never
+a value: `value-type` is `string`, `number`, `bool` or `secret`. A `secret` key
+belongs to the **operator**: the guest cannot read or write it, and its own
+secrets go in `/world/secrets/`.
 
 ### `locale`, `asset` and `subscription`
 
@@ -165,69 +111,62 @@ its own secrets go in `/world/secrets/`.
 the Desk can load. `subscription(string)` is a pubsub channel: `events::publish`
 rejects one you did not declare, so the `declaration` is the authorisation.
 
-### `version` and `requires-app`
+### Network policy and identity
 
-`version` is the app's version, the one you see in the projection and the one
-that helps diagnose an installation.
+`auth-mode` sets the default authentication of routes (`session` when absent).
+`http-policy`, `tls-client` and `tls-server` declare the app-wide defaults.
+`version` is the app's version in the projection. `requires-app("<app>")` names
+app dependencies: the loader orders them and fails when one is missing or the
+graph has a cycle.
 
-`requires-app("<app>")` are **dependencies between apps**, by name. The loader
-resolves them before publishing: it validates that every required app is
-installed and enabled, loads the dependencies before the app that asks for them
-and fails startup if one is missing or if the graph has a cycle.
-`ferris site install-app` performs the same check at install time. Apps without
-dependencies keep their order; duplicates are ignored.
+## Fixture definitions
 
-## Where the metadata is
+The app world's `fixtures/*.json` files use the normal fixture format (flat
+array or grouped `{ "doctype", "mode", "records" }`); see
+[apps on disk](/configuracion/apps/#metadata-en-archivos). The definition
+DocTypes are:
 
-The file bundle the host reads from the app's world:
+| DocType | Purpose | Key fields |
+|---|---|---|
+| `Route` | HTTP or stream route mounted at the server root | `name` (route id), `method`, `path`, `kind`, `auth`, `body_limit`, `tls_server`, `listener` |
+| `Method` | API method at `/api/method/<name>` or override | `name`, `params` (`[[name, type]]`), `returns`, `description`, `overrides` |
+| `Folder` | Group of workspace icons in the Desk grid | `name`, `label`, `icon` |
+| `Workspace` | Sidebar section and its links | `name`, `label`, `title`, `module`, `icon`, `folder`, `dashboard`, `links` child rows |
+| `UI Extension` | Form body replacement (`form.view`) | `name`, `slot`, `target_doctype`, `component`, `label`, `props`, `requires` |
+| `Widget` | Reusable widget definition | `name` (`app.widget`), `app`, `widget_name`, `component`, `kind`, `params` child rows, `span`/`rows`/`min_span`/`min_rows` and mobile equivalents, `visible_in_editor` |
+| `Dashboard` | Board with desktop and mobile widget lists | `name`, `label`, `route`, `is_default`, `style`, `widgets`, `mobile_widgets` child rows (`Dashboard Widget`) |
 
-```text
-plugins/<app>/
-  doctypes/*.json
-  fixtures/*.json
-  hooks.json
-  reports/*.json
-  print_formats/*.json
-  actions/*.json
-  server_scripts/*.json
-  client_scripts/*.json
-```
+A route is what makes `handle-request` reachable: each dispatch names the
+matched `route-id` (API methods arrive as `method:<name>`), and the guest parses
+`request.path` itself. `%stream` routes carry a `listener` instead, and their
+connections arrive through `handle-stream` and `handle-stream-event`.
 
-A `doctypes/*.json` is the full JSON that `DoctypeMeta` accepts (fields,
-permissions, `is_submittable`, `is_child_table`, `is_single`, `is_virtual`,
-naming, indexes…). A `Workflow` is a DocType: its rows live in
-`fixtures/*.json` in grouped form (`{ "doctype": "Workflow", "records": [ … ] }`),
-because each row carries its own `doctype` (the governed DocType). A
-`fixtures/*.json` is otherwise a flat array or
-`{ "doctype", "mode", "records" }`; `mode` is `create` (default) or `upsert`.
-`hooks.json` declares `doc_events`, `scheduler` and `patch`. The other folders are
-rows of the homonymous DocType; `actions/` additionally reconciles its `managed`
-rows. The application order, the validation and the examples are in
-[apps on disk](/configuracion/apps/#metadata-en-archivos).
+`overrides = true` does not create a method: it replaces the handler of the same
+name. It requires the `overrides` capability — declared and approved — and an
+existing method below it. A route or method definition is validated at load; a
+reserved route id or an override without the capability aborts the load.
 
 ## What the host validates
 
 | Situation | Result |
 |---|---|
-| `overrides` without the `overrides` capability | the app **does not load** |
-| `overrides` with no method below | the error is logged and it is not published |
+| `overrides` method without the `overrides` capability | the app **does not load** |
+| `overrides` method with no method below | the error is logged and it is not published |
 | route with a framework prefix (`api`, `desk`, `plugins`, …) | route rejected, with a log |
 | route with `path = "/"` | rejected: it would claim the whole namespace |
 | two routes with the same method and pattern | the second rejected |
 | `%stream` route without `listener` | reported at startup, not mounted |
-| widget or `form-view` with a malformed name | discarded with a warning |
+| malformed `Widget` or `UI Extension` definition | the fixture loader aborts naming the file |
 | `requires-app` to an absent or disabled app | startup or installation **fails** |
 | cycle in `requires-app` | startup or installation **fails**, with the cycle path |
 
-No rejection is silent: there is always a log line with the app and the reason.
-The app keeps loading except in the `overrides` case, which is an instantiation
-error.
+No rejection is silent: there is always a log line with the app and the reason,
+except for the `overrides` capability check, which is an instantiation error.
 
 :::caution[A new route needs a restart]
-The route table is built at startup. A hot reload replaces the descriptor, the
-capabilities and the handlers, and reapplies the world's file bundle, but a
-**new** route is not mounted until a restart: it answers the usual 404 instead of
-risking an inconsistent router.
+The route table is built at startup. A hot reload re-applies fixture
+definitions and handlers, but a **new** route is not mounted until a restart: it
+answers the usual 404 instead of risking an inconsistent router.
 :::
 
 ## Good practices
@@ -238,5 +177,6 @@ risking an inconsistent router.
   call.
 - Do not ask for specific capabilities "just in case"; each one requires the
   operator's approval, widens a host limit and stays visible at `/plugins/<app>`.
-- A DocType is declared in `doctypes/*.json`, not in the descriptor; if you change
-  its shape, the path is the file and `ferris migrate`, not a new `describe()`.
+- DocTypes, routes, methods, folders, workspaces, widgets, dashboards and UI
+  extensions are files/fixtures; a change to their shape is a file change
+  followed by `ferris migrate`, not a new `describe()`.

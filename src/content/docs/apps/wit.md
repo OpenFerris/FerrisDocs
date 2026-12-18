@@ -1,13 +1,13 @@
 ---
 title: The WIT contract
-description: The ferris-app world, the sixteen interfaces, the nine async exports, the metadata that lives in files and the compatibility rule.
+description: The ferris-app world, the fifteen interfaces, the nine async exports, the metadata that lives in files and the compatibility rule.
 ---
 
 The contract is a WIT file with a package version and a world. Everything else —
 your language, your runtime, your project structure — is irrelevant.
 
 ```wit
-package ferris:framework@0.4.5;
+package ferris:framework@0.5.0;
 
 world ferris-app {
     use types.{error, request, response, stream-event};
@@ -40,13 +40,13 @@ world ferris-app {
 }
 ```
 
-The package declares **sixteen interfaces**; the world imports fourteen. The
-remaining two (`descriptor-ui` and `descriptor-network`) are composed by the
-`descriptor` interface that `describe()` returns. The **62 functions** of the
+The package declares **fifteen interfaces**; the world imports fourteen. The
+remaining one (`descriptor-ui`) is composed by the `descriptor` interface that
+`describe()` returns. The **62 functions** of the
 twelve interfaces that have functions are `async func`, just like the nine
 exports: the guest awaits every imported call.
 
-## The sixteen interfaces
+## The fifteen interfaces
 
 | Interface | What it provides | Imported | Capability |
 |---|---|---|---|
@@ -63,14 +63,14 @@ exports: the guest awaits every imported call.
 | `pki` | `sign`, `ca`, `revoke`, `is-revoked` with the host CA | yes | `pki` |
 | `process` | `run`, `spawn`, `wait`, `kill` of world programs | yes | `process` |
 | `events` | `publish` to a declared channel and `notify` to a recipient | yes | `pubsub`, `notifications` |
-| `descriptor-ui` | `doc-view`, themes, navigation, methods, `form-view`, widgets, dashboards, web and `config-item` | no | — |
-| `descriptor-network` | `route` and `route-kind` | no | — |
+| `descriptor-ui` | `doc-view`, themes, website routes and `config-item` | no | — |
 | `descriptor` | `declaration` and the record that `describe()` returns | yes | — |
 
 There is no `schema` interface and no `declaration::doctype` variant: DocTypes,
-fixtures, hooks, reports, print formats and scripts **do not travel through
-`describe()`**. They live as files in the app's world and the host reads and
-validates them (see the next section).
+fixtures, hooks, reports, print formats, scripts and the definitions of routes,
+methods, folders, workspaces, form views, widgets and dashboards **do not travel
+through `describe()`**. They live as files in the app's world and the host reads
+and validates them (see the next section).
 
 The interfaces are always declared so that the contract is static, but a host can
 be compiled without a vertical (realtime, jobs, email…). `platform::features()`
@@ -86,7 +86,8 @@ besides `data/`, `files/` and `secrets/`:
 ```text
 plugins/<app>/
   doctypes/*.json         one complete DoctypeMeta per file
-  fixtures/*.json         reference rows, create by default and opt-in upsert (Workflow rows go here, grouped)
+  fixtures/*.json         reference rows and runtime definitions (Route, Method, Folder, Workspace, Widget, Dashboard, UI Extension)
+  locale files            world/locales/<tag>.toml
   hooks.json              doc_events, scheduler and patch
   reports/*.json          Report rows
   print_formats/*.json    Print Format rows
@@ -195,14 +196,7 @@ an invented default value.
 
 | `declaration` | What it mounts |
 |---|---|
-| `route(route)` | an HTTP endpoint or a stream listener |
 | `theme(theme)` | a palette of CSS variables |
-| `folder(folder)` | a group of icons in the Desk grid |
-| `workspace(workspace)` | a sidebar section |
-| `method(method)` | a method at `/api/method/<name>`, or the override of an existing one |
-| `form-view(form-view)` | the body of a DocType's form; the only UI slot |
-| `widget(widget-def)` | a definition in the global widget catalogue |
-| `dashboard(dashboard)` | a board of widget instances |
 | `website(website-route)` | a route of the public site |
 | `config(config-item)` | a non-secret configuration key |
 | `locale(string)` | a language the app translates (BCP 47) |
@@ -213,6 +207,10 @@ an invented default value.
 | `tls-client(tls-client)` | the default outbound TLS values |
 | `tls-server(tls-server)` | the default inbound TLS values |
 | `requires-app(string)` | an app that must load first |
+
+Routes, methods, folders, workspaces, form views, widgets and dashboards are
+fixture rows of their framework DocTypes; see
+[descriptor and describe()](/apps/descriptor/#fixture-definitions).
 
 The details of each record and its full example are in
 [descriptor and describe()](/apps/descriptor/).
@@ -452,7 +450,7 @@ explained in [capabilities](/apps/capacidades/).
 ## Compatibility
 
 - **Same package version.** The host links the interfaces of
-  `ferris:framework@0.4.5`. A component compiled against an incompatible package
+  `ferris:framework@0.5.0`. A component compiled against an incompatible package
   does not instantiate: the import and export names do not match. While Ferris is
   on `0.x`, each minor is treated as a distinct contract and the component is
   recompiled.
@@ -473,7 +471,7 @@ explained in [capabilities](/apps/capacidades/).
 wasm-tools component wit mi-app.wasm
 ```
 
-It must list the `ferris:framework` imports with version `0.4.5`, the nine exports
+It must list the `ferris:framework` imports with version `0.5.0`, the nine exports
 and the 62 imported functions, all with `async` signatures. If another package
 appears or exports are missing, the component is not a Ferris app even if it
 compiles.

@@ -19,7 +19,7 @@ wasm-tools component wit mi-app.wasm
 ```
 
 The second command prints the component's world. It must list the
-`ferris:framework/*@0.4.5` imports and the nine exports; the nine exports and
+`ferris:framework/*@0.5.0` imports and the nine exports; the nine exports and
 the 62 imported functions are `async func`. If not, the binary is not the one the
 host expects.
 
@@ -35,7 +35,7 @@ mi-app/
 
 The file is the source of truth for the contract. Do not adapt it, do not trim it
 and do not change its `package`: the host links exactly the
-`ferris:framework@0.4.5` interfaces.
+`ferris:framework@0.5.0` interfaces.
 
 :::caution[Do not invent the WIT]
 A paraphrased contract produces a component that compiles and does not
@@ -83,21 +83,24 @@ version: none
 ```
 
 That is already a valid app: it loads and exposes nothing. From there, add
-sections. A minimal `describe()` with one route looks like this in the contract:
+runtime declarations such as `locale`, `asset`, `subscription`, `theme` or
+`website`. Routes and methods are fixtures: a minimal route is a row of the
+`Route` DocType in `fixtures/route.json`:
 
-```wit
-declarations: [
-    route({
-        id: "api",
-        method: "*",
-        path: "/notas",
-        kind: http,
-        auth: session,
-    }),
-]
+```json
+{
+  "doctype": "Route",
+  "records": [{
+    "name": "api",
+    "method": "*",
+    "path": "/notas",
+    "kind": "http",
+    "auth": "session"
+  }]
+}
 ```
 
-`auth` can be omitted: it then inherits the `auth-mode` `declaration`. Check
+`auth` can be omitted: it then inherits the `auth-mode` declaration. Check
 [descriptor](/apps/descriptor/) for every field and its defaults.
 
 A DocType does **not** go in `describe()`. The scaffold writes it in the app's
@@ -114,8 +117,9 @@ world and the host applies it:
 }
 ```
 
-`ferris new` also generates `fixtures/`, an empty `hooks.json` and the report,
-format and script folders. The full format is in
+`ferris new` also generates `fixtures/` with `Route`, `Method`, `Folder` and
+`Workspace` definitions, an empty `hooks.json` and the report, format and script
+folders. The full format is in
 [apps on disk](/configuracion/apps/#metadata-en-archivos).
 
 ## Step 4 — Implement a handler
@@ -183,7 +187,7 @@ wasm-tools component wit mi-app.wasm
 
 Acceptance criteria:
 
-- it validates without errors and the output imports `ferris:framework/*@0.4.5`
+- it validates without errors and the output imports `ferris:framework/*@0.5.0`
   (the synthesised world may be called `root`; the interfaces are what matters);
 - the nine `async` exports are present (`describe`, `handle-request`,
   `doctype-event`, `handle-stream`, `handle-stream-event`, `handle-datagram`,
@@ -281,7 +285,7 @@ the toolchains.
 | `404` at `/plugins/<app>/something` under `serve` | the forward only exists in `ferris dev`; use the declared route or `/api/plugins` |
 | failure to instantiate | it is a core module, not a component, or the world is not the contract |
 | `403` with `permission-denied` | a specific capability is missing from `describe()` |
-| the route answers `404` | there is no `route` `declaration` for it, or it clashes with a framework prefix |
+| the route answers `404` | there is no `Route` fixture row for it, or it clashes with a framework prefix |
 | the event does not arrive | the DocType is not the one you declared, or the point is not emitted |
 
 Continue in [Debugging](/apps/depuracion/) for the details of each one.

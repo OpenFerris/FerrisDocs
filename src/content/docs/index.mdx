@@ -9,16 +9,17 @@ hero:
     alt: Ferris logo
   actions:
     - text: Get started in 10 minutes
-      link: /getting-started/inicio-rapido/
+      link: /FerrisDocs/getting-started/inicio-rapido/
       icon: rocket
     - text: Write a WASM app
-      link: /apps/
+      link: /FerrisDocs/apps/
       variant: minimal
       icon: puzzle
 ---
 
 import { Aside, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 import HeroMeta from '../../components/landing/HeroMeta.astro';
+import { withBase } from '../../lib/base';
 
 <HeroMeta />
 
@@ -39,12 +40,12 @@ world.
 <CardGrid>
   <LinkCard
     title="Use Ferris"
-    href="/getting-started/"
+    href={withBase('/getting-started/')}
     description="Install it, declare DocTypes and serve the Desk and the API with the framework."
   />
   <LinkCard
     title="Build a WASM app"
-    href="/apps/"
+    href={withBase('/apps/')}
     description="The WIT contract, the descriptor, the routes and the widgets of an external component."
   />
 </CardGrid>

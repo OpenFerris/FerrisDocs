@@ -1,6 +1,6 @@
 ---
 title: Recipe — widgets
-description: Declare a widget in describe(), give it parameters and code, mount it on a dashboard and debug why it does not appear.
+description: Declare a widget fixture, give it parameters and code, mount it on a dashboard and debug why it does not appear.
 ---
 
 A widget is a **reusable definition**; a dashboard holds *instances* of it. N
@@ -9,31 +9,35 @@ parameters: that is what makes a widget reusable.
 
 ## 1. Declare it
 
-A widget is declared in the app's `describe()` and the host migrates it to the
-`Widget` DocType row on the first read of the feed. From then on the row wins: its
-label, its parameters or its JavaScript can be edited from the Desk without
-recompiling the app.
+A widget is a `Widget` DocType row seeded by a fixture
+(`fixtures/widgets.json`). From then on the row wins: its label, its parameters
+or its JavaScript can be edited from the Desk without recompiling the app.
 
 ```json
 {
-  "widgets": [{
-    "name": "ventas-mes",
+  "doctype": "Widget",
+  "records": [{
+    "name": "mi-app.ventas-mes",
+    "app": "mi-app",
+    "widget_name": "ventas-mes",
     "label": "Ventas del mes",
     "component": "ventas-mes",
-    "type": "stat",
+    "kind": "stat",
     "category": "Ventas",
-    "icon": "📈",
+    "icon": "chart-line",
     "version": "1",
+    "span": 16, "rows": 3,
+    "min_span": 11, "min_rows": 3,
+    "mobile_span": 9, "mobile_rows": 5,
+    "mobile_min_span": 6, "mobile_min_rows": 3,
     "params": [
-      { "name": "doctype", "label": "DocType", "value-type": "doctype",
+      { "param_name": "doctype", "label": "DocType", "value_type": "doctype",
         "required": true },
-      { "name": "moneda", "label": "Moneda", "value-type": "string",
+      { "param_name": "moneda", "label": "Moneda", "value_type": "string",
         "default": "EUR", "options": ["EUR", "USD"] },
-      { "name": "limite", "label": "Límite", "value-type": "number",
+      { "param_name": "limite", "label": "Límite", "value_type": "number",
         "default": "30", "group": "Datos" }
     ],
-    "size": { "span": 3, "rows": 2 },
-    "min":  { "span": 2, "rows": 2 },
     "code_path": "ui/widgets/ventas.js",
     "script": "export default class extends HTMLElement { connectedCallback(){ /* … */ } }",
     "stylesheet": ":host { display: block; padding: 0; }"
@@ -45,11 +49,14 @@ Fields that matter:
 
 | Field | Effect |
 |---|---|
-| `name` | id inside the app; the global reference is `owner.name` |
+| `name` | document name; the global reference is `owner.name` |
+| `widget_name` | id inside the app (`kebab-case`) |
+| `app` | owning app (stamped automatically by the fixture pipeline) |
 | `component` | the host mounts `<ferris-{component}>` |
-| `type` | `stat`/`chart`/`table` decide the default span and the frame |
-| `params` | what an instance can configure |
-| `size`/`min` | starting size and minimum for the builder |
+| `kind` | `stat`/`chart`/`table` decide the default stage-cell footprint and frame |
+| `params` | child `Widget Param` rows: what an instance can configure |
+| `span`/`rows`/`min_span`/`min_rows` | desktop 64 × 36 starting size and minimum, in exact cells |
+| `mobile_span`/`mobile_rows`/`mobile_min_span`/`mobile_min_rows` | mobile 36 × 64 cells |
 | `requires` | permission or capability to mount it |
 | `category` | group in the palette |
 | `preview` | image for the catalogue card |

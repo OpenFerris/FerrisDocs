@@ -206,7 +206,7 @@ critical failure returns a non-zero code, so it is useful in CI.
 ## 9. Next step
 
 The scaffold declares a `Task` DocType with three fields (`subject`, `status`,
-`due_date`) in `doctypes/Task.json`. To understand it and declare yours:
+`due_date`) in `world/doctypes/Task.json`. To understand it and declare yours:
 
 → [Your first DocType](/getting-started/primer-doctype/)
 

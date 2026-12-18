@@ -50,17 +50,18 @@ The command resolves the app and runs:
 ```text
 apps/mi-app/
 ├── mi-app.wasm      # the component
-├── plugin.toml      # name + version + default [config]
-├── world/           # template: customizations, data, files, secrets
+├── plugin.toml      # generated from world/plugin.toml (name + version + [config])
+├── world/           # durable metadata source + package template
 └── assets/          # UI assets
 ```
 
-`plugin.toml` is not rewritten if it already exists, and `world/` keeps what it
-already had; only the app's `customizations/*.json` are copied (or replaced).
-The package is exactly what `ferris site install-app mi-app --site <site>`
-copies.
+`world/` is the single durable source and is packaged as-is. The package-root
+`plugin.toml` is regenerated from `world/plugin.toml` (which gets
+`name`/`version` defaults if it does not exist yet); metadata next to the
+sources is never read or copied. The package is exactly what `ferris site
+install-app mi-app --site <site>` copies.
 
-A new app produces a component of the `ferris:framework@0.4.5` contract for
+A new app produces a component of the `ferris:framework@0.5.0` contract for
 `wasm32-wasip3`; in that contract the nine exports and the 62 imported functions
 are `async func`, and the bodies of `request`/`response` are `stream<u8>`. The
 build converts none of that: if the component declares another contract, the

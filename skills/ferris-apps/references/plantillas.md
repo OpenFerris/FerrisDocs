@@ -222,7 +222,7 @@ sustituye.
 }
 ```
 
-- `mi-app.invoice.validate` debe existir como método publicado en `describe()`.
+- `mi-app.invoice.validate` debe existir como fila `Method` publicada en `fixtures/*.json`.
 - `server_script:<name>` debe existir como fila.
 - Los eventos de `doc_events` van en `snake_case`.
 - No metas trabajo largo en un handler: encola.
@@ -455,16 +455,20 @@ fila y el cliente no elige qué se ejecuta.
 
 ## 15. `form-view` mínimo (elemento custom)
 
-Descriptor (Rust):
+Fixture (`fixtures/ui.json`):
 
-```rust
-descriptor::Declaration::FormView(descriptor_ui::FormView {
-    doctype: Some("Task".to_string()),
-    component: "task-editor".to_string(),
-    label: Some("app.mi-app.form.task".to_string()),
-    props: vec![("mode".to_string(), "compact".to_string())],
-    requires: None,
-}),
+```json
+{
+  "doctype": "UI Extension",
+  "records": [{
+    "name": "task-editor",
+    "slot": "form.view",
+    "target_doctype": "Task",
+    "component": "task-editor",
+    "label": "app.mi-app.form.task",
+    "props": [["mode", "compact"]]
+  }]
+}
 ```
 
 Elemento (JS, servido como asset same-origin):

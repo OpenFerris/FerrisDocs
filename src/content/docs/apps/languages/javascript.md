@@ -52,26 +52,18 @@ export async function describe() {
   return {
     capabilities: [],
     declarations: [
-      {
-        tag: "route",
-        val: {
-          id: "api",
-          method: "*",
-          path: "/notas",
-          kind: "http",
-          auth: { tag: "session" },
-        },
-      },
+      { tag: "locale", val: "en" },
     ],
     version: "0.1.0",
   };
 }
 ```
 
-`declarations` is a flat list of tagged variants (`{ tag, val }`); a variant you do
-not use is not declared. `version` is optional. A DocType is **not** a
-`declaration`: it lives in `plugins/<app>/doctypes/*.json` and the host applies it
-from the world.
+`declarations` is a flat list of tagged runtime variants (`{ tag, val }`); a
+variant you do not use is not declared. `version` is optional. A DocType is
+**not** a `declaration`: it lives in `plugins/<app>/doctypes/*.json`; routes,
+methods, folders, workspaces, form views, widgets and dashboards are fixture rows
+in `fixtures/*.json`.
 
 ### A handler
 
@@ -173,7 +165,7 @@ wasm-tools validate dist/mi-app.wasm
 wasm-tools component wit dist/mi-app.wasm | head -20
 ```
 
-The `ferris:framework/*@0.4.5` imports and the nine exports must appear, declared
+The `ferris:framework/*@0.5.0` imports and the nine exports must appear, declared
 `async func`.
 
 The contract requires an asynchronous lift in the nine exports and in the 62

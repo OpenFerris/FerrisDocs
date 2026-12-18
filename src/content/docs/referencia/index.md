@@ -26,7 +26,7 @@ with data taken from the code, and links to the guide that explains the why.
 | Plugin contract | the same number, `ferris:framework@<versión>` |
 | Workspace crates | 25 |
 | Canonical fieldtypes | 47 |
-| WIT interfaces | `types`, `data`, `http`, `streams`, `datagrams`, `dns`, `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events`, `descriptor-ui`, `descriptor-network`, `descriptor` |
+| WIT interfaces | `types`, `data`, `http`, `streams`, `datagrams`, `dns`, `platform`, `config`, `cache`, `jobs`, `pki`, `process`, `events`, `descriptor-ui`, `descriptor` |
 
 The version is not repeated here: `astro.config.mjs` reads it from `project.json` (the
 datum the release syncs with the two `Cargo.toml` files and the WIT) and injects it

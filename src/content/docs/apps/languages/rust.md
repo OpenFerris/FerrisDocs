@@ -73,7 +73,7 @@ wit_bindgen::generate!({
     path: "wit/ferris.wit",
 });
 
-use ferris::framework::{descriptor, descriptor_network, types};
+use ferris::framework::{descriptor, types};
 ```
 
 The macro generates the contract's types (`descriptor::Descriptor`,
@@ -93,18 +93,7 @@ impl Guest for App {
         Ok(descriptor::Descriptor {
             // Only the specific ones: the primordial ones are already granted.
             capabilities: vec![],
-            declarations: vec![
-                descriptor::Declaration::Route(descriptor_network::Route {
-                    id: "api".to_string(),
-                    method: "*".to_string(),
-                    path: "/notas".to_string(),
-                    kind: descriptor_network::RouteKind::Http,
-                    auth: Some(types::RouteAuth::Session),
-                    body_limit: Some(256 * 1024),
-                    tls_server: None,
-                    listener: None,
-                }),
-            ],
+            declarations: vec![descriptor::Declaration::Locale("en".to_string())],
             version: Some("0.1.0".to_string()),
         })
     }
@@ -112,6 +101,13 @@ impl Guest for App {
     // The other eight exports of the trait go here (handle-request, …, ui-widget).
 }
 ```
+
+The generated records do not implement `Default`: every field is written. A
+DocType is **not** a `declaration`: it lives in `plugins/<app>/doctypes/*.json`
+and the host applies it from the world. Routes, methods, folders, workspaces,
+form views, widgets and dashboards are fixture rows in `fixtures/*.json`; the
+scaffold ships `fixtures/route.json` for its `/apps/<app>` route. Each
+`declaration` variant is optional; if you do not use it, it does not appear.
 
 The generated records do not implement `Default`: every field is written. A
 DocType is **not** a `declaration`: it lives in `plugins/<app>/doctypes/*.json`

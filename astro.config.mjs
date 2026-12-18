@@ -8,8 +8,37 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import starlightVersions from 'starlight-versions';
+import { satteri } from '@astrojs/markdown-satteri';
 
 const repo = 'https://github.com/OpenFerris/FerrisDocs';
+const base = '/FerrisDocs';
+
+/** Prefix one root-relative local path with the project-page base. */
+function withBase(path) {
+  if (!path.startsWith('/') || path.startsWith('//')) return path;
+  const trimmed = base.replace(/\/+$/, '');
+  if (path === trimmed || path.startsWith(`${trimmed}/`) || path.startsWith(`${trimmed}?`) || path.startsWith(`${trimmed}#`)) {
+    return path;
+  }
+  return `${trimmed}${path}`;
+}
+
+/** HAST plugin: apply the base to Markdown/MDX `<a href>` links.
+ *  Starlight prefixes its own navigation, but plain Markdown links are
+ *  authored root-relative and must resolve in dev as well as after a build. */
+const prefixBaseLinks = {
+  name: 'ferris-prefix-base-links',
+  element: {
+    filter: ['a'],
+    visit(node, ctx) {
+      const href = node.properties?.href;
+      if (typeof href === 'string') {
+        const next = withBase(href);
+        if (next !== href) ctx.setProperty(node, 'href', next);
+      }
+    },
+  },
+};
 
 // One source of truth for the facts the shell repeats. The docs repo is
 // standalone: `project.json` is bumped by the release process together with
@@ -23,7 +52,7 @@ if (!version || !crates || !toolchain) {
 
 export default defineConfig({
   site: 'https://openferris.github.io',
-  base: '/FerrisDocs',
+  base,
   // No `site` is hardcoded: the public domain is decided when the site is
   // published. Set it there (for example in the deploy environment) so
   // canonical URLs and the sitemap use the real origin instead of a guess.
@@ -43,7 +72,7 @@ export default defineConfig({
       },
       social: [{ icon: 'github', label: 'GitHub', href: repo }],
       editLink: {
-        baseUrl: `${repo}/edit/master/src/content/docs/`,
+        baseUrl: `${repo}/edit/master/`,
       },
       customCss: ['./src/styles/custom.css'],
       plugins: [
@@ -64,7 +93,7 @@ export default defineConfig({
           attrs: {
             rel: 'alternate',
             type: 'text/markdown',
-            href: '/llms.txt',
+            href: `${base}/llms.txt`,
             title: 'Ferris documentation for LLMs',
           },
         },
@@ -288,6 +317,9 @@ export default defineConfig({
       ],
     }),
   ],
+  markdown: {
+    processor: satteri({ hastPlugins: [prefixBaseLinks] }),
+  },
   // Astro's dev server and build are Vite underneath. Keeping the block here
   // documents that the pipeline is Vite and gives one place to tune it.
   vite: {

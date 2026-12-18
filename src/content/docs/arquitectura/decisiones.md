@@ -86,10 +86,14 @@ through CSS and only an app-registered theme injects variables.
 
 ## 0011 — Workspace pages as documents
 
-A `Workspace` is a page with shortcuts, links, charts, number cards, quick lists
-and blocks, stored in its child tables and served by `/api/workspaces` and
-`/api/workspace/{name}`. The limit: `content` is a derived cache that
-`prepare_write` rebuilds; editing `content` by hand does not change the page.
+A `Workspace` keeps its identity, roles and navigation `links`; it no longer
+carries its own body (shortcuts, charts, number cards, quick lists or custom
+blocks) and gains `dashboard`, the id of the native dashboard painted at
+`/desk/workspace/:workspace` (a dashboard declared by an app or a `Dashboard`
+document; builtin workspaces get a host-generated one). It is stored in its child
+tables and served by `/api/workspaces` and `/api/workspace/{name}`. The limit:
+`content` is a derived cache that `prepare_write` rebuilds; editing `content` by
+hand does not change the page.
 
 ## 0012 — Read-only System Console
 

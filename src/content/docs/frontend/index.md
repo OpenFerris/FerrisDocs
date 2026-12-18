@@ -51,8 +51,8 @@ ferris-desk-web/
 │   │   ├── form/         # body, tabs, fields, layout, tours, versions
 │   │   ├── list/         # virtual table, filters, columns, import/update
 │   │   ├── collections/  # kanban, calendar, tree, gantt, reports
-│   │   ├── dashboard/    # 12-column grid, widgets, builder
-│   │   ├── workspace/    # blocks of a workspace page
+│   │   ├── dashboard/    # fixed 16:9/9:16 stages, widgets, builder
+│   │   ├── workspace/    # workspace page (dashboard + links)
 │   │   └── settings/     # /settings sections
 │   ├── lib/              # pure logic: effects.ts, wasm.ts, meta, filters, csv…
 │   └── styles/           # tokens.css, app.css, components.css, solid-ui.css
@@ -114,5 +114,5 @@ works, but the pages show the "engine not built" screen instead of data.
 
 ## Versions
 
-Ferris `0.4.5`, SolidJS `2.0`, `@solidjs/router` `2`, Rust `1.100.0` and Bun
+Ferris `0.5.0`, SolidJS `2.0`, `@solidjs/router` `2`, Rust `1.100.0` and Bun
 `1.4.5`. The Rust edition is 2024.
